@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 8,
+  "id": "021-frontend-architecture-engine",
+  "name": "021 Frontend Architecture Engine",
+  "purposeMarkdown": "021 提供可嵌入 Next.js 项目的可复用前端组件与基础结构，帮助项目快速搭建界面，并保留按需定制和扩展的自由。",
+  "startupInstructionsMarkdown": "进入 `Frontend Engine/`，运行 `npm run dev`，然后打开终端显示的本地地址。首页是组件演示工作台，使用 `ArchitectureEngine` Domain 内的 `@021/frontend-engine-ui` 公共组件包。",
+  "environmentIds": [
+    "frontend-engine"
+  ],
+  "projectGraph": {
+    "environments": [
+      {
+        "id": "frontend-engine",
+        "name": "Frontend Engine"
+      }
+    ],
+    "externalEnvironments": [],
+    "domains": [
+      {
+        "id": "architecture-engine",
+        "environmentId": "frontend-engine",
+        "name": "ArchitectureEngine",
+        "accent": "#3a91c4"
+      }
+    ],
+    "interfaces": [],
+    "callbackRelations": []
+  }
+}

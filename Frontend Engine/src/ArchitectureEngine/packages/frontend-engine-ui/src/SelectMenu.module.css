@@ -1,0 +1,12 @@
+.root { position: relative; min-width: 0; }
+.trigger { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--fe-select-border, #465463); border-radius: var(--fe-select-radius, 5px); background: var(--fe-select-background, #19212a); color: var(--fe-select-color, #e0e8ef); font: inherit; text-align: left; cursor: pointer; }
+.trigger:hover,.trigger[aria-expanded="true"] { border-color: var(--fe-select-active-border, #81afd1); }
+.trigger:focus-visible { outline: 2px solid var(--fe-focus-color, #80b6df); outline-offset: 2px; }
+.trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chevron { flex: none; color: var(--fe-select-chevron, #9cadbc); }
+.menu { position: fixed; z-index: 2147483000; display: flex; min-width: 0; box-sizing: border-box; flex-direction: column; overflow: auto; border: 1px solid var(--fe-select-border, #465463); border-radius: var(--fe-select-radius, 5px); background: var(--fe-select-menu-background, #19212a); box-shadow: var(--fe-select-shadow, 0 10px 28px #0009); }
+.option { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 0; background: transparent; color: var(--fe-select-color, #e0e8ef); font: inherit; text-align: left; cursor: pointer; }
+.option:hover,.option:focus-visible,.option[aria-selected="true"] { outline: none; background: var(--fe-select-option-active, #283746); }
+.option:disabled { opacity: .5; cursor: not-allowed; }
+.optionLabel { width: 100%; overflow-wrap: anywhere; font-weight: 600; }
+.optionDescription { width: 100%; color: var(--fe-select-description, #a3b1be); font-size: .9em; line-height: 1.45; white-space: normal; }

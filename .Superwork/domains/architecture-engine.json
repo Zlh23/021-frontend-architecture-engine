@@ -1,0 +1,42 @@
+{
+  "id": "architecture-engine",
+  "environmentId": "frontend-engine",
+  "name": "ArchitectureEngine",
+  "intro": "维护可嵌入项目使用的前端组件包、快速启动基础和集成方式；默认约定帮助提速，项目可自行扩展与定制。",
+  "data": [],
+  "features": [
+    {
+      "id": "frontend-engine-profile",
+      "title": "项目介绍与组件示例",
+      "sections": [
+        {
+          "title": "项目定位",
+          "contentMarkdown": "`src/ArchitectureEngine/engineProfile.ts` 集中记录项目名称、Next.js App Router 基线和面向使用者的定位：首页将 021 展示为可复用且可扩展的前端基础框架。"
+        },
+        {
+          "title": "公共组件演示",
+          "contentMarkdown": "`src/app/page.tsx` 从 `@021/frontend-engine-ui` 导入组件包并展示可拖动分栏、标签页、滚动渐隐和带详情的选择菜单，作为组件的实际消费页面。"
+        }
+      ]
+    },
+    {
+      "id": "frontend-engine-ui-package",
+      "title": "可复用前端组件包",
+      "sections": [
+        {
+          "title": "组件能力",
+          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 导出 `ResizableSplit`、`Tabs`、`ScrollFadeViewport` 和 `SelectMenu`。组件提供可调整分栏、键盘可操作标签页、溢出边缘渐隐，以及带说明的浮层选择菜单。"
+        },
+        {
+          "title": "按需扩展",
+          "contentMarkdown": "组件支持受控或内部状态，并提供 `className` 钩子和 `--fe-*` CSS 自定义属性。包内没有要求消费项目采用某个全局主题、固定页面结构或业务行为。API 和集成说明见同目录 `USAGE.md`。"
+        },
+        {
+          "title": "项目集成与回流",
+          "contentMarkdown": "设计为 Git 子模块中的 npm workspace 包。消费项目可锁定 021 提交，在项目内分支修改并验证；通用改进推回 021 后，消费项目再更新子模块引用。"
+        }
+      ]
+    }
+  ],
+  "interfaces": []
+}

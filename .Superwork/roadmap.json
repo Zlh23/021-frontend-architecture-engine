@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 6,
+  "roadmap": {
+    "milestones": [
+      {
+        "id": "frontend-engine-direction",
+        "title": "建立可嵌入、可扩展的前端基础框架",
+        "details": "提供可在不同项目中直接复用的前端组件与基础结构。默认约定帮助快速启动，但允许消费项目按需扩展；框架自身可逐步增加轻量检查。消费项目将 021 作为 GitHub 子项目集成，在本地验证改动，并把通用改进贡献回 021。",
+        "status": "in_progress"
+      }
+    ]
+  },
+  "launchPlans": {
+    "current": {
+      "summary": "确定组件与集成方式",
+      "overview": "定义可在 Next.js 项目中直接复用的前端组件包及其扩展方式，并用 021 的示例页面验证消费项目如何集成、定制和贡献通用改进。",
+      "milestoneIds": [
+        "frontend-engine-direction"
+      ],
+      "tasks": [
+        {
+          "id": "define-frontend-engine-boundary",
+          "title": "确定公共组件包、扩展点与子项目工作流",
+          "details": "021 作为可嵌入具体项目的快速前端框架，提供可直接复用的布局、交互和内容展示组件。组件提供合理默认行为，但允许消费项目通过属性、样式和组合方式扩展。以 Git 子模块集成为目标：消费项目锁定 021 提交，在本地集成验证后，将通用改进推回 021。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "定义公共组件包的边界和导出方式，并确保它复用 Next.js/React 的运行能力，不另造路由或服务端框架。",
+            "明确首批通用组件覆盖的场景，包括可调整分栏、标签页、滚动视口和选择菜单；具体样式可以由消费项目覆盖。",
+            "每个公共组件提供易理解的默认值与明确扩展点，消费项目可以组合、定制样式和替换局部呈现，不被全局主题或固定页面结构锁定。",
+            "021 自带的示例页面通过公共导出使用这些组件，展示默认外观和项目级扩展示例。",
+            "记录 Git 子模块的锁定、分支修改、本地验证、通用改进回推及消费项目更新步骤。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-engine-profile"
+            }
+          ],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "公共包 @021/frontend-engine-ui 已实现四个可复用组件：ResizableSplit、Tabs、ScrollFadeViewport 和 SelectMenu。",
+            "021 首页已作为 Next.js App Router 消费者导入公共包，展示组件组合与项目级 CSS 变量定制；本地页面返回 HTTP 200。",
+            "npm run lint 和 npm run build 均通过，TypeScript 编译与静态页面生成通过。",
+            "USAGE.md 记录 Git 子模块集成、workspace 使用、项目内修改验证和通用改进回推流程。"
+          ]
+        },
+        {
+          "id": "generalize-scroll-and-select-components",
+          "title": "按 019 使用反馈完善滚动视口与选择菜单",
+          "details": "依据 019 的只读组件盘点，通用化 FAE 的 ScrollFadeViewport 与 SelectMenu。ScrollFadeViewport 对 viewport 和其完整后代建立 ResizeObserver，并追踪整个内容树的 childList/characterData/attributes 变化，以覆盖动态嵌套消费内容；在 scroll/resize/尺寸变化时按 overflowY 为 auto 或 scroll 且确有溢出决定上下渐隐。通过 CSS 变量和独立 scoped class hooks 暴露样式定制。SelectMenu 保留既有受控值、描述、键盘导航、portal、className 与 menuWidth 契约，补足定位约束/宽高 CSS 定制和通用 trigger/option 呈现扩展；不加入 019 项目数据或加载规则。用真实自动化测试和首页示例验证，并为 019 写明准确 API、依赖与集成方式。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "ScrollFadeViewport 对滚动位置、overflowY auto/scroll 状态、容器及任意深度后代尺寸变化正确更新边缘渐隐；MutationObserver 追踪动态嵌套内容、文本及影响布局的属性变化，断开所有 observer 与监听器。",
+            "ScrollFadeViewport 暴露 viewport/content/region 样式钩子与渐隐 CSS 变量，保留受控 div 属性、转发 ref 和 onScroll 行为，不依赖消费项目专属类名。",
+            "SelectMenu 保留受控/非受控值、选项描述、键盘导航、portal、外部点击及 Escape 关闭/焦点恢复和现有菜单宽度契约；新增的定制入口支持 trigger/option 呈现与 CSS 变量、class hooks。",
+            "SelectMenu 菜单在 viewport 边界内定位，按 trigger 上下空间自适应，滚动/resize 后重新定位；宽高约束可配置并保留默认行为，不引入 019 数据或加载/错误语义。",
+            "021 示例页从公共包导入并展示 ScrollFadeViewport 动态嵌套消费及 SelectMenu 的定制用法；自动化测试覆盖契约与交互。",
+            "Frontend Engine lint、TypeScript typecheck 和 build 通过；USAGE.md 记录 019 可直接采用的 exports、API、样式入口、依赖安装和 Git 子模块/workspace 流程，并给出本次提交/ref。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-engine-profile"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "ScrollFadeViewport 已对 viewport 全后代建立 ResizeObserver 并通过 subtree MutationObserver 覆盖嵌套内容/文本/属性变化；SelectMenu 保留受控/非受控值、键盘、portal 和旧宽度入口，新增 renderer hooks 与定位参数。",
+            "SelectMenu 示例的 renderer 位于 Client Component，Server Component 仅传 serializable options；SelectMenuOptionState 已从包根导出。USAGE.md 对齐了 content 宽度上限例外、renderer 状态字段和实际 CSS 变量/布局 props。",
+            "本轮串行 npm test：2 项因测试 Next dev server 启动失败而 skipped（无子进程 stderr）；本机直接启动时已观察到 listen EPERM 127.0.0.1:3221。浏览器交互证据仍未验证。npm run lint 与 npm run typecheck 通过。",
+            "本轮 NODE_ENV=production npm run build 编译通过，但本执行环境在 Next TypeScript CLI --showConfig 阶段报 Could not parse output from TypeScript's --showConfig；主 Agent 已报告其独立 build 成功。"
+          ]
+        }
+      ]
+    }
+  }
+}

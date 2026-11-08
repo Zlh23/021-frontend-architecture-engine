@@ -1,0 +1,8 @@
+.root { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+.list { display: flex; min-width: 0; gap: var(--fe-tabs-gap, 4px); border-bottom: 1px solid var(--fe-tabs-border, #34404c); }
+.tab { position: relative; min-width: 0; padding: var(--fe-tab-padding, 8px 12px); border: 1px solid transparent; border-bottom: 0; border-radius: var(--fe-tab-radius, 5px 5px 0 0); background: var(--fe-tab-background, transparent); color: var(--fe-tab-color, #aab7c4); font: inherit; cursor: pointer; }
+.tab:hover:not(:disabled) { background: var(--fe-tab-hover-background, #1a242e); color: var(--fe-tab-hover-color, #e2edf5); }
+.selected { border-color: var(--fe-tabs-border, #34404c); background: var(--fe-tab-active-background, #202b35); color: var(--fe-tab-active-color, #edf4fa); }
+.tab:focus-visible { outline: 2px solid var(--fe-focus-color, #80b6df); outline-offset: -2px; }
+.tab:disabled { cursor: not-allowed; opacity: .45; }
+.panel { min-width: 0; min-height: 0; flex: 1 1 auto; outline: none; }

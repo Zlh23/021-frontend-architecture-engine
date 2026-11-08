@@ -1,0 +1,14 @@
+{
+  "name": "@021/frontend-engine-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "sideEffects": false
+}

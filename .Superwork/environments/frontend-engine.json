@@ -1,0 +1,14 @@
+{
+  "id": "frontend-engine",
+  "name": "Frontend Engine",
+  "file": ".Superwork/environments/frontend-engine.json",
+  "introduction": "为 Next.js 项目提供可直接复用、可按需扩展的组件和前端基础结构。",
+  "dependencies": [
+    "Node.js",
+    "Next.js",
+    "React"
+  ],
+  "domainIds": [
+    "architecture-engine"
+  ]
+}

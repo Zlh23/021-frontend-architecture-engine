@@ -1,0 +1,6 @@
+.region { --fe-fade-background: #121920; --fe-fade-size: 16px; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.viewport { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.edge { position: absolute; z-index: 1; right: 0; left: 0; height: var(--fe-fade-size); opacity: 0; pointer-events: none; transition: opacity 100ms linear; }
+.top { top: 0; background: linear-gradient(to bottom, var(--fe-fade-background), transparent); }
+.bottom { bottom: 0; background: linear-gradient(to top, var(--fe-fade-background), transparent); }
+.region[data-edge-top="true"] .top,.region[data-edge-bottom="true"] .bottom { opacity: 1; }
