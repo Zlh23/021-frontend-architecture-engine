@@ -63,7 +63,7 @@
             "021 示例页从公共包导入并展示 ScrollFadeViewport 动态嵌套消费及 SelectMenu 的定制用法；自动化测试覆盖契约与交互。",
             "Frontend Engine lint、TypeScript typecheck 和 build 通过；USAGE.md 记录 019 可直接采用的 exports、API、样式入口、依赖安装和 Git 子模块/workspace 流程，并给出本次提交/ref。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [
             {
               "kind": "feature",
@@ -80,8 +80,8 @@
           "acceptanceEvidence": [
             "ScrollFadeViewport 已对 viewport 全后代建立 ResizeObserver 并通过 subtree MutationObserver 覆盖嵌套内容/文本/属性变化；SelectMenu 保留受控/非受控值、键盘、portal 和旧宽度入口，新增 renderer hooks 与定位参数。",
             "SelectMenu 示例的 renderer 位于 Client Component，Server Component 仅传 serializable options；SelectMenuOptionState 已从包根导出。USAGE.md 对齐了 content 宽度上限例外、renderer 状态字段和实际 CSS 变量/布局 props。",
-            "本轮串行 npm test：2 项因测试 Next dev server 启动失败而 skipped（无子进程 stderr）；本机直接启动时已观察到 listen EPERM 127.0.0.1:3221。浏览器交互证据仍未验证。npm run lint 与 npm run typecheck 通过。",
-            "本轮 NODE_ENV=production npm run build 编译通过，但本执行环境在 Next TypeScript CLI --showConfig 阶段报 Could not parse output from TypeScript's --showConfig；主 Agent 已报告其独立 build 成功。"
+            "主 Agent 独立浏览器验收（2026-11-08）：npm test 串行运行 ScrollFadeViewport 与 SelectMenu 两项 Chromium 用例，2 通过、0 失败、0 跳过。测试使用独立 FE_TEST_DIST_DIR 隔离 Next 开发缓存，覆盖深层动态内容的上下渐隐、滚动位置与 overflow 变化，以及 SelectMenu 的菜单定位、边界约束、Escape 关闭、焦点恢复和外部点击关闭。",
+            "主 Agent 独立验收（2026-11-08）：npm run lint、npm run typecheck 通过；FE_TEST_DIST_DIR=.next-build-check NODE_ENV=production npm run build 通过，TypeScript 检查完成并生成 4/4 静态页面。USAGE.md 和包根导出经 Agent 与主 Agent 核对。代码提交：a3097e8（Establish reusable frontend engine components）。"
           ]
         }
       ]
