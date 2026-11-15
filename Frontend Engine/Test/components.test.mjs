@@ -91,3 +91,33 @@ test("SelectMenu keeps custom content, constrains its portal, and restores focus
   await page.locator("h1").click();
   await menu.waitFor({ state: "detached" });
 });
+
+test("Environment graph packs interfaces inside their Domain without stretching the frame", async t => {
+  if (setupError) { t.skip(`Browser environment unavailable: ${setupError.message}`); return; }
+  const nodeRect = async id => {
+    const rect = page.locator(`[data-graph-node-id="${id}"] > rect`);
+    await rect.waitFor();
+    return rect.evaluate(element => ({
+      x: Number(element.getAttribute("x")),
+      y: Number(element.getAttribute("y")),
+      width: Number(element.getAttribute("width")),
+      height: Number(element.getAttribute("height")),
+    }));
+  };
+  const domain = await nodeRect("domain:workspace");
+  const interfaces = await Promise.all([
+    "interface:workspace-api",
+    "interface:preferences-api",
+    "interface:workspace-activity-api",
+    "interface:settings-api",
+  ].map(nodeRect));
+  const gaps = interfaces.slice(1).map((node, index) => node.y - (interfaces[index].y + interfaces[index].height));
+  const domainBottom = domain.y + domain.height;
+  const interfaceBottom = interfaces.at(-1).y + interfaces.at(-1).height;
+
+  assert.ok(interfaces.every(node => Math.abs(node.x - interfaces[0].x) < 0.5), JSON.stringify(interfaces));
+  assert.ok(gaps.every(gap => gap >= 7.5 && gap <= 8.5), JSON.stringify(gaps));
+  assert.ok(interfaces[0].y >= domain.y + 24, JSON.stringify({ domain, interfaces }));
+  assert.ok(domainBottom - interfaceBottom <= 12, JSON.stringify({ domain, interfaces }));
+  assert.ok(domainBottom - interfaceBottom >= 7, JSON.stringify({ domain, interfaces }));
+});

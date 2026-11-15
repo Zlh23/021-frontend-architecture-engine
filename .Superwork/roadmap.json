@@ -122,6 +122,41 @@
             "主 Agent 独立核验：npm run lint 通过；npm run typecheck 通过；npm run build 完整通过，含 TypeScript 检查、4/4 静态页面生成和 Finalizing page optimization。没有运行测试。",
             "MCP 项目诊断 errors=0；唯一 warning 是既存测试目录名称 tests/ 建议采用 Test/，与本次图模块无关。主 Agent 已创建本地提交，尚未推送、打 Tag 或发布。"
           ]
+        },
+        {
+          "id": "compact-domain-interface-groups",
+          "title": "按所属 Domain 紧凑排列 Environment 图的 Interface",
+          "details": "修正 Environment 图中同一 Domain 的 Interface 被稀疏摆放、进而把 Domain 容器撑成大块空白的问题。实现前以 ArchitectureEngine Feature「通用图布局与 Worker 引擎」中的「Environment 图中的 Domain 与 Interface 分组」作为唯一视觉和布局契约。相同 Domain 的 Interface 必须保持为连续、紧凑的竖向组；布局可在不同排序候选间优化连线，但不得拆散接口组或为了路由留白拉大组内间距。Domain 容器应紧贴标题与接口组的实际边界加一致内边距；为路径留出的空间应位于内容组外部。保留接口端口、共享分支、避开无关 Domain/Environment、垂直阅读顺序和零交叉优先的既有约束。布局尺寸和间距由 FAE 几何选项控制并参与缓存键，不得通过宿主专用 CSS 假修正布局。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "同一 Domain 的全部 Interface 在 Environment 图中形成连续的竖向组，节点边缘对齐、组内间距一致且紧凑；相邻 Domain 的组间距明显更大，满足 Feature 中的间距比例目标。布局优化可以调整组内顺序，但不能把同组 Interface 拆到 Domain 容器的不同角落。",
+            "Domain 容器由标题、接口组的测量边界和统一内边距决定；没有为了凑画布比例、满足路由走廊或拉开同组接口而增加的大块空白。接口数量、标签文本长度或视口尺寸改变后，容器仍紧贴实际内容且节点不重叠、不裁切。",
+            "重构后的连线仍从正确接口和实际端口出发/到达；共享调用保持真实分叉；为接口组紧凑化不能新增交叉、穿过无关 Domain/Environment 或破坏既有避障与 Interface 顺序约束。",
+            "021 Environment 示例包含多个 Domain、一个至少有三个 Interface 的 Domain、外部调用方和连接；用真实渲染检查紧凑组、容器边界、长短标签和连线。项目图模式不受本布局规则影响。",
+            "自动化回归覆盖单接口、多接口、长标签、不同容器宽高和接口数量变化；断言接口组间距、Domain 包围范围、端口连接和无节点重叠，并验证受影响布局选项进入稳定缓存键。",
+            "实现后在 021 示例和 019 实际 Environment 图分别进行浏览器验收并记录具体图、缩放及输入状态；相关测试、lint、typecheck 与 production build 结果如实记录。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "主 Agent 修复实现并对照 Feature「Environment 图中的 Domain 与 Interface 分组」独立复核：Environment 模式下以 FAE 几何参数 `environmentInterfaceGap` 默认 8 图单位，将同一 Domain 的 Interface 重新对齐成连续竖向组；Domain 宽高按实测子节点、ELK padding 与输入最小尺寸重新计算，不再仅用 `Math.max` 保留重排前的过大高度。接口排序候选在紧凑化后重新完整路由，保留既有端口、避障和交叉优先逻辑。参数纳入 GraphLayoutRequest 类型与稳定缓存键；布局算法缓存版本升级为 v3。四接口 Environment 示例用于展示此视觉契约。",
+            "已修复目录诊断：将 Frontend Engine/tests 改为 Frontend Engine/Test，并同步 package.json 测试脚本。MCP read_project_map(includeDiagnostics=true) 返回 errors=0、warnings=0。",
+            "验证结果：npm test 3/3 通过（含四个同域接口的对齐、8 图单位紧凑间距和 Domain 紧贴内容边界的浏览器回归）；npm run lint、npm run typecheck 和隔离 FE_TEST_DIST_DIR 的 Next.js production build 均通过；git diff --check 通过。生产 build 与测试运行分开执行，避免 Next.js 并发改写 tsconfig include。尚未推送、打 Tag 或发布。"
+          ]
         }
       ]
     }

@@ -1,6 +1,6 @@
 import type { GraphLayoutRequest } from "./graphTypes";
 
-export const GRAPH_LAYOUT_ENGINE_VERSION = "graph-worker-layout-v2";
+export const GRAPH_LAYOUT_ENGINE_VERSION = "graph-worker-layout-v3";
 
 function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);

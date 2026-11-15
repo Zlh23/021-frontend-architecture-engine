@@ -10,6 +10,7 @@ const CLEARANCE = 5;
 const ROUTE_STROKE_HALF_WIDTH = 0.75;
 const OBSTACLE_EPSILON = 0.5;
 export const ENVIRONMENT_INTERFACE_CARD_GAP = 24;
+export const DEFAULT_DOMAIN_INTERFACE_GAP = 8;
 const ROUTE_CLEARANCE_TARGET = CLEARANCE + 6;
 const ROUTE_MARGIN = 28;
 const FANOUT_CLEARANCE = 18;
@@ -570,7 +571,60 @@ function interfaceAlignmentCost(layout: ElkNode): number {
 }
 
 /** Put connected Interface cards in the order of their real routed target ports. */
-function applyAnchorInterfaceOrder(layout: ElkNode): boolean {
+export type EnvironmentGraphLayoutOptions = {
+  interfaceGap?: number;
+  minimumNodeSizes?: Record<string, { width: number; height: number }>;
+};
+
+function containerPadding(container: ElkNode) {
+  const padding = String(container.layoutOptions?.["elk.padding"] || "");
+  const read = (side: "top" | "left" | "bottom" | "right", fallback: number) => {
+    const match = padding.match(new RegExp(`${side}\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`, "i"));
+    return match ? Math.max(0, Number(match[1])) : fallback;
+  };
+  return { top: read("top", 24), left: read("left", 8), bottom: read("bottom", 8), right: read("right", 8) };
+}
+
+/** Repack an interface group and shrink its parent to measured content bounds. */
+function fitInterfaceContainer(
+  container: ElkNode,
+  order: ElkNode[],
+  gap: number,
+  minimumSize?: { width: number; height: number },
+): void {
+  const padding = containerPadding(container);
+  let y = padding.top;
+  let contentWidth = 0;
+  for (const child of order) {
+    child.x = padding.left;
+    child.y = y;
+    y += (child.height || 0) + gap;
+    contentWidth = Math.max(contentWidth, child.width || 0);
+  }
+  container.children = order;
+  const contentHeight = order.length ? y - gap + padding.bottom : padding.top + padding.bottom;
+  container.width = Math.max(minimumSize?.width || 0, contentWidth + padding.left + padding.right);
+  container.height = Math.max(minimumSize?.height || 0, contentHeight);
+}
+
+/** Compact Domain children even when no connected Interface needs reordering. */
+export function compactEnvironmentDomainInterfaceGroups(
+  layout: ElkNode,
+  interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
+  minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
+): void {
+  for (const { node } of childrenWithin(layout).values()) {
+    if (!node.id?.startsWith("domain:") || !node.children?.length) continue;
+    const ordered = [...node.children].sort((a, b) => (a.y || 0) - (b.y || 0));
+    fitInterfaceContainer(node, ordered, interfaceGap, minimumNodeSizes?.[node.id]);
+  }
+}
+
+function applyAnchorInterfaceOrder(
+  layout: ElkNode,
+  interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
+  minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
+): boolean {
   const connections = interfaceConnections(layout);
   if (!connections) return false;
   const { nodes, scores } = connections;
@@ -579,32 +633,40 @@ function applyAnchorInterfaceOrder(layout: ElkNode): boolean {
     if (!isInterfaceContainerId(container.id || "")) continue;
     const row = [...(container.children || [])].sort((a, b) => (a.y || 0) - (b.y || 0));
     const connected = row.filter(child => scores.has(child.id || ""));
-    if (connected.length < 2) continue;
-    const averageAnchor = (node: ElkNode) => {
-      const anchors = scores.get(node.id || "") || [];
-      return anchors.reduce((sum, value) => sum + value, 0) / Math.max(1, anchors.length);
-    };
-    const sorted = [...connected].sort((a, b) => averageAnchor(a) - averageAnchor(b));
-    const alreadyInOrder = sorted.every((node, index) => node === connected[index]);
-    const hasRequiredGap = connected.slice(1).every((node, index) =>
-      (node.y || 0) - ((connected[index].y || 0) + (connected[index].height || 0)) >= ENVIRONMENT_INTERFACE_CARD_GAP);
-    if (alreadyInOrder && hasRequiredGap) continue;
-    const connectedIds = new Set(connected.map(node => node.id));
-    const orderBySlot = new Map(connected.map((slot, index) => [slot.id, sorted[index]]));
-    const next = row.map(node => connectedIds.has(node.id) ? orderBySlot.get(node.id) || node : node);
-    let y = row[0]?.y || 0;
-    for (const child of next) {
-      child.y = y;
-      y += (child.height || 0) + ENVIRONMENT_INTERFACE_CARD_GAP;
+    const gap = container.id?.startsWith("domain:") ? interfaceGap : ENVIRONMENT_INTERFACE_CARD_GAP;
+    let next = row;
+    if (connected.length >= 2) {
+      const averageAnchor = (node: ElkNode) => {
+        const anchors = scores.get(node.id || "") || [];
+        return anchors.reduce((sum, value) => sum + value, 0) / Math.max(1, anchors.length);
+      };
+      const sorted = [...connected].sort((a, b) => averageAnchor(a) - averageAnchor(b));
+      const alreadyInOrder = sorted.every((node, index) => node === connected[index]);
+      const hasRequiredGap = connected.slice(1).every((node, index) =>
+        (node.y || 0) - ((connected[index].y || 0) + (connected[index].height || 0)) >= gap);
+      if (!alreadyInOrder || !hasRequiredGap) {
+        const connectedIds = new Set(connected.map(node => node.id));
+        const orderBySlot = new Map(connected.map((slot, index) => [slot.id, sorted[index]]));
+        next = row.map(node => connectedIds.has(node.id) ? orderBySlot.get(node.id) || node : node);
+      }
     }
-    container.children = next;
-    container.height = Math.max(container.height || 0, y - ENVIRONMENT_INTERFACE_CARD_GAP + 8);
-    changed = true;
+    const before = { width: container.width || 0, height: container.height || 0,
+      positions: row.map(node => `${node.id}:${node.x || 0},${node.y || 0}`).join("|") };
+    fitInterfaceContainer(container, next, gap, minimumNodeSizes?.[container.id || ""]);
+    const after = { width: container.width || 0, height: container.height || 0,
+      positions: next.map(node => `${node.id}:${node.x || 0},${node.y || 0}`).join("|") };
+    changed ||= before.width !== after.width || before.height !== after.height || before.positions !== after.positions;
   }
   return changed;
 }
 
-function setInterfaceCardOrder(layout: ElkNode, domainId: string, order: string[]): boolean {
+function setInterfaceCardOrder(
+  layout: ElkNode,
+  domainId: string,
+  order: string[],
+  interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
+  minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
+): boolean {
   const container = findNodeById(layout, domainId);
   if (!container) return false;
   const row = [...(container.children || [])].sort((a, b) => (a.y || 0) - (b.y || 0));
@@ -612,13 +674,8 @@ function setInterfaceCardOrder(layout: ElkNode, domainId: string, order: string[
   const byId = new Map(row.map(card => [card.id || "", card]));
   const next = order.map(id => byId.get(id));
   if (next.some(card => !card)) return false;
-  let y = row[0]?.y || 0;
-  for (const child of next as ElkNode[]) {
-    child.y = y;
-    y += (child.height || 0) + ENVIRONMENT_INTERFACE_CARD_GAP;
-  }
-  container.children = next as ElkNode[];
-  container.height = Math.max(container.height || 0, y - ENVIRONMENT_INTERFACE_CARD_GAP + 8);
+  const gap = container.id?.startsWith("domain:") ? interfaceGap : ENVIRONMENT_INTERFACE_CARD_GAP;
+  fitInterfaceContainer(container, next as ElkNode[], gap, minimumNodeSizes?.[domainId]);
   return true;
 }
 
@@ -641,6 +698,8 @@ function interfaceSwapCandidates(layout: ElkNode): Array<{ domainId: string; fir
 function interfaceOrderCandidates(
   layout: ElkNode,
   exhaustiveCardLimit = 4,
+  interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
+  minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
 ): Array<{ domainId: string; order: string[]; alignment: number }> {
   const connections = interfaceConnections(layout);
   if (!connections) return [];
@@ -675,7 +734,7 @@ function interfaceOrderCandidates(
       const order = [...currentOrder];
       connectedSlots.forEach((slot, index) => { order[slot] = connectedCandidate[index]; });
       const candidate = structuredClone(layout);
-      if (!setInterfaceCardOrder(candidate, container.id!, order)) continue;
+      if (!setInterfaceCardOrder(candidate, container.id!, order, interfaceGap, minimumNodeSizes)) continue;
       output.push({ domainId: container.id!, order, alignment: interfaceAlignmentCost(candidate) });
     }
   }
@@ -734,6 +793,8 @@ function optimizeInterfaceCardOrder(
   hardBaseline: { crossings: number; nodeIntersections: number; errorCount: number; fanoutBends: number; fanoutReversalDistance: number },
   fallbackLayout: ElkNode,
   fallbackErrors: string[],
+  interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
+  minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
 ): { layout: ElkNode; errors: string[]; crossings: number; nodeIntersections: number } {
   let best = fallbackLayout;
   let bestErrors = fallbackErrors;
@@ -744,7 +805,7 @@ function optimizeInterfaceCardOrder(
   // First test a candidate ordered by actual routed target anchors, then
   // compare model-order permutations against the visible starting layout.
   const anchorOrdered = structuredClone(layout);
-  if (applyAnchorInterfaceOrder(anchorOrdered)) {
+  if (applyAnchorInterfaceOrder(anchorOrdered, interfaceGap, minimumNodeSizes)) {
     const candidateErrors: string[] = [];
     refineEnvironmentGraphLayoutInPlace(anchorOrdered, candidateErrors, true);
     const crossings = edgeCrossingCount(anchorOrdered);
@@ -754,7 +815,7 @@ function optimizeInterfaceCardOrder(
       && crossings === 0 && nodeIntersections === 0
       && fanoutReversalDistance <= hardBaseline.fanoutReversalDistance) {
       if (crossings < bestCrossings || (crossings === bestCrossings
-        && compareEnvironmentQuality(anchorOrdered, best) < 0)) {
+        && compareEnvironmentQuality(anchorOrdered, best, interfaceGap) < 0)) {
         best = anchorOrdered;
         bestErrors = candidateErrors;
         bestCrossings = crossings;
@@ -770,7 +831,7 @@ function optimizeInterfaceCardOrder(
   let improved: ReturnType<typeof optimizeInterfaceCardOrder> | undefined;
   const searchSeeds = [layout];
   if (best !== layout) searchSeeds.push(best);
-  const candidates = searchSeeds.flatMap(seed => interfaceOrderCandidates(seed).map(orderCandidate => ({ ...orderCandidate, seed })))
+  const candidates = searchSeeds.flatMap(seed => interfaceOrderCandidates(seed, 4, interfaceGap, minimumNodeSizes).map(orderCandidate => ({ ...orderCandidate, seed })))
     .sort((a, b) => a.alignment - b.alignment);
   const uniqueCandidates = candidates.filter((candidate, index) => candidates.findIndex(item => item.domainId === candidate.domainId
     && item.order.join("\u0000") === candidate.order.join("\u0000")) === index);
@@ -791,7 +852,7 @@ function optimizeInterfaceCardOrder(
     .slice(0, 3);
   for (const orderCandidate of selectedCandidates) {
     const candidate = structuredClone(orderCandidate.seed);
-    if (!setInterfaceCardOrder(candidate, orderCandidate.domainId, orderCandidate.order)) continue;
+    if (!setInterfaceCardOrder(candidate, orderCandidate.domainId, orderCandidate.order, interfaceGap, minimumNodeSizes)) continue;
     const candidateErrors: string[] = [];
     refineEnvironmentGraphLayoutInPlace(candidate, candidateErrors, true);
     const crossings = edgeCrossingCount(candidate);
@@ -803,9 +864,9 @@ function optimizeInterfaceCardOrder(
     const currentBestCrossings = improved?.crossings ?? bestCrossings;
     if (crossings > currentBestCrossings
       || (crossings === currentBestCrossings
-        && compareEnvironmentQuality(candidate, improved?.layout || best) >= 0)) continue;
+        && compareEnvironmentQuality(candidate, improved?.layout || best, interfaceGap) >= 0)) continue;
     if (!improved || crossings < improved.crossings
-      || (crossings === improved.crossings && compareEnvironmentQuality(candidate, improved.layout) < 0)) {
+      || (crossings === improved.crossings && compareEnvironmentQuality(candidate, improved.layout, interfaceGap) < 0)) {
       improved = { layout: candidate, errors: candidateErrors, crossings, nodeIntersections };
     }
   }
@@ -829,7 +890,7 @@ function optimizeInterfaceCardOrder(
     const nodeIntersections = edgeNodeIntersectionCount(candidate);
     if (!hasCompleteEdgeRoutes(candidate) || candidateErrors.length !== 0
       || crossings !== 0 || nodeIntersections !== 0) continue;
-    if (crossings === bestCrossings && compareEnvironmentQuality(candidate, best) >= 0) continue;
+    if (crossings === bestCrossings && compareEnvironmentQuality(candidate, best, interfaceGap) >= 0) continue;
     best = candidate;
     bestErrors = candidateErrors;
     bestCrossings = crossings;
@@ -1420,7 +1481,7 @@ export type EnvironmentRouteMetrics = {
 
 /** Metrics used to compare complete Environment layouts and to keep the
  * ordering search honest about visible detours and cramped routes. */
-export function environmentRouteMetrics(graph: ElkNode): EnvironmentRouteMetrics {
+export function environmentRouteMetrics(graph: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): EnvironmentRouteMetrics {
   const refs = graphEdgeRefs(graph);
   const nodes = childrenWithin(graph);
   let routeBends = 0;
@@ -1471,7 +1532,8 @@ export function environmentRouteMetrics(graph: ElkNode): EnvironmentRouteMetrics
     for (let index = 1; index < cards.length; index += 1) {
       const gap = (cards[index].y || 0) - ((cards[index - 1].y || 0) + (cards[index - 1].height || 0));
       minimumInterfaceGap = Math.min(minimumInterfaceGap, gap);
-      clearancePenalty += Math.max(0, ENVIRONMENT_INTERFACE_CARD_GAP - gap) * 20;
+      const requiredGap = container.id?.startsWith("domain:") ? interfaceGap : ENVIRONMENT_INTERFACE_CARD_GAP;
+      clearancePenalty += Math.max(0, requiredGap - gap) * 20;
     }
   }
   return {
@@ -1483,8 +1545,8 @@ export function environmentRouteMetrics(graph: ElkNode): EnvironmentRouteMetrics
   };
 }
 
-export function environmentRouteScore(layout: ElkNode): number {
-  const metrics = environmentRouteMetrics(layout);
+export function environmentRouteScore(layout: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): number {
+  const metrics = environmentRouteMetrics(layout, interfaceGap);
   // Keep candidate-order scoring consistent with the orthogonal router: a
   // turn has a real but bounded cost, so a shorter, clearer route can outweigh
   // one extra bend instead of being rejected by an arbitrary 1000px penalty.
@@ -1492,28 +1554,28 @@ export function environmentRouteScore(layout: ElkNode): number {
     + interfaceAlignmentCost(layout) * 0.05;
 }
 
-function environmentSpaceUtilization(layout: ElkNode): number {
+function environmentSpaceUtilization(layout: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): number {
   const visibleNodes = [...childrenWithin(layout).values()].filter(item => !(item.node.children || []).length);
   const nodeArea = visibleNodes.reduce((sum, item) => sum + item.rect.width * item.rect.height, 0);
   const boundsArea = Math.max(1, (layout.width || 1) * (layout.height || 1));
-  const routedArea = environmentRouteMetrics(layout).totalRouteLength * CLEARANCE * 2;
+  const routedArea = environmentRouteMetrics(layout, interfaceGap).totalRouteLength * CLEARANCE * 2;
   return Math.min(1, (nodeArea + routedArea) / boundsArea);
 }
 
 /** Lexicographic quality applied only after the candidate crossing count ties. */
-function environmentRouteQuality(layout: ElkNode): number[] {
-  const metrics = environmentRouteMetrics(layout);
+function environmentRouteQuality(layout: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): number[] {
+  const metrics = environmentRouteMetrics(layout, interfaceGap);
   return [
     metrics.clearancePenalty,
     metrics.routeBends,
     metrics.totalRouteLength,
-    -environmentSpaceUtilization(layout),
+    -environmentSpaceUtilization(layout, interfaceGap),
     interfaceAlignmentCost(layout),
   ];
 }
 
-function compareEnvironmentQuality(first: ElkNode, second: ElkNode): number {
-  const a = environmentRouteQuality(first), b = environmentRouteQuality(second);
+function compareEnvironmentQuality(first: ElkNode, second: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): number {
+  const a = environmentRouteQuality(first, interfaceGap), b = environmentRouteQuality(second, interfaceGap);
   for (let index = 0; index < a.length; index += 1) {
     if (Math.abs(a[index] - b[index]) > 0.5) return a[index] - b[index];
   }
@@ -1891,16 +1953,28 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
 }
 
 /** Refine an existing ELK result, used for the compact fallback layout. */
-export function refineEnvironmentGraphLayout(layout: ElkNode, errors: string[] = [], forceReroute = false): ElkNode {
+export function refineEnvironmentGraphLayout(
+  layout: ElkNode,
+  errors: string[] = [],
+  forceReroute = false,
+  options: EnvironmentGraphLayoutOptions = {},
+): ElkNode {
+  compactEnvironmentDomainInterfaceGroups(layout, options.interfaceGap ?? DEFAULT_DOMAIN_INTERFACE_GAP, options.minimumNodeSizes);
   return refineEnvironmentGraphLayoutInPlace(layout, errors, forceReroute);
 }
 
 /** Search interface order from an existing ELK arrangement. This allows tests
  * to feed in a known counterexample instead of relying on ELK to reproduce
  * the same initial order on every version. */
-export function optimizeEnvironmentGraphLayout(layout: ElkNode, errors: string[] = []): ElkNode {
+export function optimizeEnvironmentGraphLayout(
+  layout: ElkNode,
+  errors: string[] = [],
+  options: EnvironmentGraphLayoutOptions = {},
+): ElkNode {
+  const interfaceGap = options.interfaceGap ?? DEFAULT_DOMAIN_INTERFACE_GAP;
   const raw = improveStraightFanoutLane(structuredClone(layout));
-  applyAnchorInterfaceOrder(raw);
+  compactEnvironmentDomainInterfaceGroups(raw, interfaceGap, options.minimumNodeSizes);
+  applyAnchorInterfaceOrder(raw, interfaceGap, options.minimumNodeSizes);
   const completeRouteBaseline = structuredClone(raw);
   const completeRouteErrors: string[] = [];
   refineEnvironmentGraphLayoutInPlace(completeRouteBaseline, completeRouteErrors, true);
@@ -1931,6 +2005,8 @@ export function optimizeEnvironmentGraphLayout(layout: ElkNode, errors: string[]
       hardBaseline,
       fallbackLayout,
       fallbackErrors,
+      interfaceGap,
+      options.minimumNodeSizes,
     );
   const bestErrors = optimizedInterfaces.errors;
   const best = optimizedInterfaces.layout;

@@ -70,6 +70,8 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
       { id: "domain:workspace", width: 148, height: 110, layoutOptions: { "elk.padding": "[top=28,left=10,bottom=10,right=10]" }, children: [
         { id: "interface:workspace-api", width: 112, height: 34, graphBoundary: true } as GraphInputNode,
         { id: "interface:preferences-api", width: 112, height: 34 },
+        { id: "interface:workspace-activity-api", width: 112, height: 34 },
+        { id: "interface:settings-api", width: 112, height: 34 },
       ] },
       { id: "domain:identity", width: 138, height: 88, layoutOptions: { "elk.padding": "[top=28,left=10,bottom=10,right=10]" }, children: [
         { id: "interface:identity-api", width: 112, height: 34 },
@@ -105,7 +107,11 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
     ],
     edges: [{ id: "boundary-link:notice-api", sources: ["interface:notice-api"], targets: ["domain:workspace"] }],
   }));
-  return { mode: "environment", viewport, candidates, options: { strategy: "environment-obstacle-routing", candidateCount: candidates.length } };
+  return { mode: "environment", viewport, candidates, options: {
+    strategy: "environment-obstacle-routing",
+    candidateCount: candidates.length,
+    environmentInterfaceGap: 8,
+  } };
 }
 
 const projectLabels: Record<string, string> = {
@@ -123,6 +129,8 @@ const environmentLabels: Record<string, string> = {
   "domain:activity": "Activity domain",
   "interface:workspace-api": "Workspace API",
   "interface:preferences-api": "Preferences API",
+  "interface:workspace-activity-api": "Workspace Activity API",
+  "interface:settings-api": "Settings API",
   "interface:identity-api": "Identity API",
   "interface:activity-api": "Activity API",
   "interface:notice-api": "Notice API",
@@ -140,7 +148,7 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
     const label = labels[id] || id;
     const fill = isFrame ? "#edf5f7" : isInterface ? "#fff7e7" : "#ffffff";
     const selected = selectedNode === id;
-    return <g className={styles.graphNode} data-graph-interactive={project ? "" : undefined}
+    return <g className={styles.graphNode} data-graph-node-id={id} data-graph-interactive={project ? "" : undefined}
       role={project ? "button" : undefined} tabIndex={project ? 0 : undefined} aria-label={project ? `Select ${label}` : undefined}
       aria-pressed={project ? selected : undefined} onClick={project ? () => onSelect(id) : undefined}
       onKeyDown={project ? event => {

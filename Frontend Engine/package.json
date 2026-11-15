@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/*.test.mjs"
+    "test": "node Test/*.test.mjs"
   },
   "dependencies": {
     "@021/frontend-engine-ui": "0.1.0",

@@ -2,7 +2,37 @@ import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import { graphLayoutCacheKey } from "./graphLayoutKey";
 import type { GraphLayoutRequest, GraphLayoutResult, GraphViewportSize } from "./graphTypes";
 import { fallbackElkLayout } from "./layoutGeometry";
-import { edgeCrossingCount, edgeNodeIntersectionCount, optimizeEnvironmentGraphLayout, refineEnvironmentGraphLayout } from "./environmentRouting";
+import { compactEnvironmentDomainInterfaceGroups, edgeCrossingCount, edgeNodeIntersectionCount, optimizeEnvironmentGraphLayout, refineEnvironmentGraphLayout, type EnvironmentGraphLayoutOptions } from "./environmentRouting";
+import { DEFAULT_DOMAIN_INTERFACE_GAP } from "./environmentRouting";
+
+function measuredNodeSizes(graph: ElkNode): NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> {
+  const sizes: NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> = {};
+  const visit = (node: ElkNode) => {
+    if (node.id && Number.isFinite(node.width) && Number.isFinite(node.height)) {
+      sizes[node.id] = { width: node.width || 0, height: node.height || 0 };
+    }
+    for (const child of node.children || []) visit(child);
+  };
+  visit(graph);
+  return sizes;
+}
+
+function environmentInterfaceGap(request: GraphLayoutRequest): number {
+  const value = request.options?.environmentInterfaceGap;
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, value)
+    : DEFAULT_DOMAIN_INTERFACE_GAP;
+}
+
+function applyEnvironmentInterfaceGap(graph: ElkNode, gap: number): void {
+  const visit = (node: ElkNode) => {
+    if (node.id?.startsWith("domain:") && node.children?.length) {
+      node.layoutOptions = { ...node.layoutOptions, "elk.spacing.nodeNode": String(gap) };
+    }
+    for (const child of node.children || []) visit(child);
+  };
+  visit(graph);
+}
 
 function collectLayoutEdges(layout: ElkNode): ElkExtendedEdge[] {
   return [...(layout.edges || []), ...(layout.children || []).flatMap(collectLayoutEdges)];
@@ -76,27 +106,36 @@ function applyMeasuredSizes(graph: ElkNode, sizes: GraphLayoutRequest["measuredN
 
 export async function calculateGraphLayout(request: GraphLayoutRequest, cacheKey = graphLayoutCacheKey(request)): Promise<GraphLayoutResult> {
   const candidates = request.candidates.map(candidate => applyMeasuredSizes(structuredClone(candidate), request.measuredNodeSizes));
-  const rawCandidates: Array<{ graph: ElkNode; errors: string[] } | undefined> = [];
+  const gap = environmentInterfaceGap(request);
+  if (request.mode === "environment") candidates.forEach(candidate => applyEnvironmentInterfaceGap(candidate, gap));
+  type LayoutCandidate = { graph: ElkNode; errors: string[]; minimumNodeSizes: NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> };
+  const rawCandidates: Array<LayoutCandidate | undefined> = [];
   for (let offset = 0; offset < candidates.length; offset += 2) {
     const batch = await Promise.all(candidates.slice(offset, offset + 2).map(async input => {
       try {
-        return { graph: await layoutWithElk(structuredClone(input)), errors: [] as string[] };
+        const minimumNodeSizes = measuredNodeSizes(input);
+        const graph = await layoutWithElk(structuredClone(input));
+        if (request.mode === "environment") compactEnvironmentDomainInterfaceGroups(graph, gap, minimumNodeSizes);
+        return { graph, errors: [] as string[], minimumNodeSizes };
       } catch {
         return undefined;
       }
     }));
     rawCandidates.push(...batch);
   }
-  const ranked = rawCandidates.filter((item): item is { graph: ElkNode; errors: string[] } => Boolean(item))
+  const ranked = rawCandidates.filter((item): item is LayoutCandidate => item !== undefined)
     .sort((a, b) => compareQuality(candidateQuality(a.graph, request.viewport, a.errors, request.mode === "environment"),
       candidateQuality(b.graph, request.viewport, b.errors, request.mode === "environment")));
   if (!ranked.length) throw new Error("No graph layout candidate could be computed.");
-  if (request.mode === "project") return { ...ranked[0], cacheKey };
+  if (request.mode === "project") return { graph: ranked[0].graph, errors: ranked[0].errors, cacheKey };
 
   const routed: Array<{ graph: ElkNode; errors: string[] }> = [];
   for (const seed of ranked.slice(0, 2)) {
     const errors: string[] = [];
-    routed.push({ graph: optimizeEnvironmentGraphLayout(structuredClone(seed.graph), errors), errors });
+    routed.push({ graph: optimizeEnvironmentGraphLayout(structuredClone(seed.graph), errors, {
+      interfaceGap: gap,
+      minimumNodeSizes: seed.minimumNodeSizes,
+    }), errors });
   }
   routed.sort((a, b) => compareQuality(candidateQuality(a.graph, request.viewport, a.errors, true),
     candidateQuality(b.graph, request.viewport, b.errors, true)));
@@ -105,9 +144,13 @@ export async function calculateGraphLayout(request: GraphLayoutRequest, cacheKey
 
 export async function calculateFallbackLayout(request: GraphLayoutRequest, error: unknown, cacheKey = graphLayoutCacheKey(request)): Promise<GraphLayoutResult> {
   const errors = [`ELK layout failed: ${error instanceof Error ? error.message : String(error)}`];
-  let graph = fallbackElkLayout(applyMeasuredSizes(structuredClone(request.candidates[0]), request.measuredNodeSizes), request.viewport.width);
+  const input = applyMeasuredSizes(structuredClone(request.candidates[0]), request.measuredNodeSizes);
+  const minimumNodeSizes = measuredNodeSizes(input);
+  const gap = environmentInterfaceGap(request);
+  if (request.mode === "environment") applyEnvironmentInterfaceGap(input, gap);
+  let graph = fallbackElkLayout(input, request.viewport.width);
   if (request.mode === "environment") {
-    try { graph = refineEnvironmentGraphLayout(graph, errors); }
+    try { graph = refineEnvironmentGraphLayout(graph, errors, false, { interfaceGap: gap, minimumNodeSizes }); }
     catch (refineError) {
       errors.push(`Fallback routing failed: ${refineError instanceof Error ? refineError.message : String(refineError)}`);
       const clearRoutes = (node: ElkNode) => {

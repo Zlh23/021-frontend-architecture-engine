@@ -50,12 +50,16 @@
           "contentMarkdown": "`GraphCanvas` 在客户端 effect 中创建独立模块 Worker client；Worker 内动态导入 ELK，并执行候选评分、Environment 避障和路由优化。`ResizeObserver` 测量实际图视口；尺寸稳定 220ms 后提交带测量宽高与更新后 aspect ratio 的请求。完整稳定缓存键包含算法版本、模式、全部候选节点/边与路由/ELK配置、视口宽高、测量节点尺寸和调用方布局选项。输入变化后只接受当前键的结果，组件卸载时终止 Worker 并清理观察器与请求监听。"
         },
         {
+          "title": "Environment 图中的 Domain 与 Interface 分组",
+          "contentMarkdown": "此布局契约适用于 `mode: \"environment\"`。多个 Interface 属于同一 Domain 时，先按所属关系组成一个连续、紧凑的竖向接口组；接口卡片保持统一对齐和一致的小间距，组内间距应显著小于相邻 Domain 组之间的间距（默认目标不超过其一半）。不得把同组接口散布到 Domain 容器的不同角落，也不得为了给连线留走廊而拉大组内间距或把 Domain 容器撑成大块空白。Domain 容器按标题和接口组的实际边界加一致的内容内边距计算，边界不吸收画布剩余空间或路由通道；接口文字和宿主节点尺寸仍以实测尺寸为准，不得裁切。连接必须落在实际 Interface 端口；路由通道布置在内容组外侧，并继续满足避开无关 Domain/Environment、端点准确、共享分支清楚和无交叉优先。布局引擎定义并缓存影响接口组紧凑度的几何选项；宿主可在不改造节点渲染的情况下通过类型化布局选项调整间距。节点颜色、形状、文字和边框风格由宿主呈现层提供，布局引擎只约束分组、顺序、间距和容器边界。"
+        },
+        {
           "title": "画布导航",
           "contentMarkdown": "画布自动适配视图，保持当前图的相对缩放和平移响应容器或布局变化；新图重置为适配状态。内置按钮可适配、缩小、放大，拖动空白画布平移、滚轮锚点缩放；聚焦画布后可用 +/-、0/Home 和方向键操作。SVG renderNode/renderEdge 内容保留指针命中、React 冒泡与键盘事件；交互节点可标记 `data-graph-interactive` 或配置 `interactiveElementSelector`，其指针起点不会触发画布平移或捕获。宿主可隐藏/样式化控件、监听 `onViewChange`，或通过 `GraphCanvasHandle.fitView/setZoom/panBy` 控制。"
         },
         {
           "title": "宿主示例",
-          "contentMarkdown": "Next.js 示例分别展示项目关系图与 Environment 依赖图，两者都由完整 `GraphCanvas` 承载并包含响应式适配、导航控件、拖动、滚轮和键盘交互。业务数据适配器、节点内容、可见文案、颜色与样式留在示例宿主。"
+          "contentMarkdown": "Next.js 示例分别展示项目关系图与 Environment 依赖图，两者都由完整 `GraphCanvas` 承载并包含响应式适配、导航控件、拖动、滚轮和键盘交互。Environment 示例必须包含同一 Domain 下至少三个 Interface 及外部调用方，以便可视核对紧凑接口组、Domain 紧凑边界、真实端口和路由通道；另包含多个 Domain，验证组间分隔。业务数据适配器、节点内容、可见文案、颜色与样式留在示例宿主。"
         }
       ]
     }
