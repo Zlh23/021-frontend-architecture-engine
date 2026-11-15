@@ -2,7 +2,7 @@
   "id": "frontend-engine",
   "name": "Frontend Engine",
   "file": ".Superwork/environments/frontend-engine.json",
-  "introduction": "为 Next.js 项目提供可直接复用、可按需扩展的组件和前端基础结构。",
+  "introduction": "为 Next.js 项目提供可直接复用、可按需扩展的 UI 组件与异步关系图引擎。图计算在浏览器 Web Worker 内运行，GraphCanvas 使用 ResizeObserver 测量视口并提供适配视图、缩放、平移与可访问键盘控件；宿主负责业务数据适配、节点呈现、颜色和样式。",
   "dependencies": [
     "Node.js",
     "Next.js",

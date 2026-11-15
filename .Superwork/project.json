@@ -23,7 +23,17 @@
         "accent": "#3a91c4"
       }
     ],
-    "interfaces": [],
+    "interfaces": [
+      {
+        "interfaceId": "graph-layout-api",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "domainId": "architecture-engine"
+          }
+        ]
+      }
+    ],
     "callbackRelations": []
   }
 }

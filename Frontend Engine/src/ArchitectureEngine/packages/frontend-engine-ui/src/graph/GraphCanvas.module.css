@@ -1,0 +1,125 @@
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 180px;
+  overflow: hidden;
+  color: var(--fe-graph-color, #283442);
+  background: var(--fe-graph-background, transparent);
+  border: var(--fe-graph-border, 1px solid #dce3ea);
+  border-radius: var(--fe-graph-radius, 10px);
+}
+
+.controls {
+  position: absolute;
+  z-index: 2;
+  top: var(--fe-graph-controls-top, 10px);
+  right: var(--fe-graph-controls-right, 10px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--fe-graph-controls-border, #cbd5df);
+  border-radius: var(--fe-graph-controls-radius, 7px);
+  background: var(--fe-graph-controls-background, #ffffffed);
+  color: var(--fe-graph-controls-color, #263442);
+  box-shadow: 0 2px 8px #17212a22;
+}
+
+.button {
+  display: inline-grid;
+  min-width: 30px;
+  min-height: 28px;
+  place-items: center;
+  padding: 0 7px;
+  border: 1px solid var(--fe-graph-button-border, #d4dce4);
+  border-radius: 5px;
+  background: var(--fe-graph-button-background, #fff);
+  color: inherit;
+  font: 600 12px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.button:hover { background: var(--fe-graph-button-hover-background, #edf3f7); }
+.button:focus-visible, .viewport:focus-visible { outline: 2px solid var(--fe-graph-focus-color, #3484bd); outline-offset: 2px; }
+.zoomValue { min-width: 42px; color: var(--fe-graph-zoom-color, #546579); font: 11px/1 system-ui, sans-serif; text-align: center; }
+
+.viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 180px;
+  overflow: hidden;
+  cursor: grab;
+  outline: none;
+}
+
+.viewport:active { cursor: grabbing; }
+
+.svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+.svg [data-graph-canvas-background] { touch-action: none; }
+
+.edge {
+  fill: none;
+  stroke: var(--fe-graph-edge-color, #718096);
+  stroke-width: var(--fe-graph-edge-width, 1.75);
+}
+
+.node {
+  fill: var(--fe-graph-node-background, #fff);
+  stroke: var(--fe-graph-node-border, #8090a0);
+  stroke-width: var(--fe-graph-node-border-width, 1.5);
+}
+
+.label {
+  fill: currentColor;
+  font: 12px/1.2 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.status {
+  position: absolute;
+  z-index: 1;
+  top: var(--fe-graph-status-top, 10px);
+  left: var(--fe-graph-status-left, 10px);
+  max-width: min(70%, 420px);
+  padding: 1rem;
+  border-radius: 6px;
+  color: var(--fe-graph-status-color, #64748b);
+  background: var(--fe-graph-status-background, #ffffffdf);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+.diagnostics {
+  position: absolute;
+  z-index: 1;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  max-height: 35%;
+  overflow: auto;
+  margin: 0;
+  padding: 0.65rem 1rem 0.65rem 2rem;
+  color: var(--fe-graph-diagnostic-color, #8a5b14);
+  background: var(--fe-graph-diagnostic-background, #fff5da);
+  font: 12px/1.45 system-ui, sans-serif;
+}
+
+.fork {
+  fill: var(--fe-graph-fork-color, #54677e);
+  stroke: var(--fe-graph-fork-keyline, #f5f7fa);
+  stroke-width: 1.75;
+  vector-effect: non-scaling-stroke;
+}

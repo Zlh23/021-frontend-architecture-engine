@@ -36,7 +36,68 @@
           "contentMarkdown": "设计为 Git 子模块中的 npm workspace 包。消费项目可锁定 021 提交，在项目内分支修改并验证；通用改进推回 021 后，消费项目再更新子模块引用。"
         }
       ]
+    },
+    {
+      "id": "frontend-graph-engine",
+      "title": "通用图布局与 Worker 引擎",
+      "sections": [
+        {
+          "title": "公共模块边界",
+          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui/src/graph` 提供类型化 ELK 图候选输入、布局结果、响应式 `GraphCanvas`、共享分支标记及异步布局 client。宿主适配业务结构并提供节点内容、文案、颜色和样式；公共包不读取宿主数据或文档 schema。包根入口导出图请求/结果类型、画布与 ref 控制句柄、稳定缓存键、布局几何与视图变换工具。"
+        },
+        {
+          "title": "Worker 与缓存",
+          "contentMarkdown": "`GraphCanvas` 在客户端 effect 中创建独立模块 Worker client；Worker 内动态导入 ELK，并执行候选评分、Environment 避障和路由优化。`ResizeObserver` 测量实际图视口；尺寸稳定 220ms 后提交带测量宽高与更新后 aspect ratio 的请求。完整稳定缓存键包含算法版本、模式、全部候选节点/边与路由/ELK配置、视口宽高、测量节点尺寸和调用方布局选项。输入变化后只接受当前键的结果，组件卸载时终止 Worker 并清理观察器与请求监听。"
+        },
+        {
+          "title": "画布导航",
+          "contentMarkdown": "画布自动适配视图，保持当前图的相对缩放和平移响应容器或布局变化；新图重置为适配状态。内置按钮可适配、缩小、放大，拖动空白画布平移、滚轮锚点缩放；聚焦画布后可用 +/-、0/Home 和方向键操作。SVG renderNode/renderEdge 内容保留指针命中、React 冒泡与键盘事件；交互节点可标记 `data-graph-interactive` 或配置 `interactiveElementSelector`，其指针起点不会触发画布平移或捕获。宿主可隐藏/样式化控件、监听 `onViewChange`，或通过 `GraphCanvasHandle.fitView/setZoom/panBy` 控制。"
+        },
+        {
+          "title": "宿主示例",
+          "contentMarkdown": "Next.js 示例分别展示项目关系图与 Environment 依赖图，两者都由完整 `GraphCanvas` 承载并包含响应式适配、导航控件、拖动、滚轮和键盘交互。业务数据适配器、节点内容、可见文案、颜色与样式留在示例宿主。"
+        }
+      ]
     }
   ],
-  "interfaces": []
+  "interfaces": [
+    {
+      "id": "graph-layout-api",
+      "title": "Graph Layout API",
+      "subtitle": "@021/frontend-engine-ui · Browser Worker",
+      "descriptionMarkdown": "## 描述\n`@021/frontend-engine-ui` 的异步图布局 Worker API 与响应式图导航画布。计算 ELK 候选布局和 Environment 避障路由；调用方传入可序列化图候选、视口、测量尺寸和布局选项，收到布局图、诊断及稳定缓存键。\n\n## 输入\n`GraphLayoutRequest`: mode、ELK-compatible candidates、viewport、可选 measuredNodeSizes 和 options；client 布局可接收 AbortSignal。`GraphCanvas` 通过 ResizeObserver 覆盖 viewport，并同步根候选的 `elk.aspectRatio`。\n\n## 输出\n`Promise<GraphLayoutResult>`：positioned graph、errors 和 cacheKey。`destroy()` 终止 Worker 并拒绝未完成请求。`GraphCanvasHandle` 提供 `fitView()`、`setZoom(zoom)`、`panBy(x, y)`；`onViewChange` 返回 `{ zoom, panX, panY }`。\n\n## 画布事件契约\nSVG renderNode/renderEdge 保留浏览器 pointer hit testing 和 React event bubbling。平移只从空白 viewport 或带内部背景标记的画布空白开始；交互节点标记 `data-graph-interactive` 或由 `interactiveElementSelector` 匹配，不启动平移/捕获，也不会被画布键盘处理器拦截。宿主可在 SVG 节点实现带 accessible name 和 tabIndex 的 role=button，并自行处理 Enter/Space。\n\n## 输入示例\n`client.layout({ mode: \"environment\", candidates, viewport: { width: 900, height: 600 } }, signal)`\n\n## 输出示例\n`{ graph: positionedGraph, errors: [], cacheKey: \"graph-worker-layout-v2:…\" }`",
+      "operations": [
+        {
+          "name": "createGraphLayoutClient",
+          "input": "Browser-only effect calls createGraphLayoutClient().",
+          "output": "GraphLayoutClient with one dedicated Worker.",
+          "description": "Create a browser Worker client after mount; importing the package does not access browser globals.",
+          "inputExample": "const client = createGraphLayoutClient();",
+          "outputExample": "client.layout(request, signal) returns Promise<GraphLayoutResult>."
+        },
+        {
+          "name": "layout(request, signal?)",
+          "input": "GraphLayoutRequest and optional AbortSignal.",
+          "output": "Promise<GraphLayoutResult>.",
+          "description": "Compute the selected graph candidates asynchronously in the Worker; concurrent request IDs are isolated.",
+          "inputExample": "await client.layout({ mode: \"project\", candidates, viewport: { width: 900, height: 600 } }, signal)",
+          "outputExample": "{ graph: positionedGraph, errors: [], cacheKey: \"graph-worker-layout-v2:…\" }"
+        },
+        {
+          "name": "destroy",
+          "input": "No arguments.",
+          "output": "Terminates the Worker and rejects pending requests.",
+          "description": "Release Worker resources when the owning component unmounts.",
+          "inputExample": "client.destroy();",
+          "outputExample": "No return value."
+        }
+      ],
+      "sections": [
+        {
+          "title": "Environment routing contract",
+          "contentMarkdown": "Environment inputs use structural IDs for `environment-frame`, `domain:`, `interface:`, peer Environment nodes, and optional `interface-junction:` nodes. Boundary Interface nodes carry `graphBoundary: true`. The worker retains exact-port endpoints, zero-crossing preference, hard-obstacle clearance, shared-source branches, and vertical Interface ordering."
+        }
+      ]
+    }
+  ]
 }

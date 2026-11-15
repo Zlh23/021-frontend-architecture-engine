@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "elkjs": "^0.12.1"
+  },
   "peerDependencies": {
     "react": ">=19",
     "react-dom": ">=19"

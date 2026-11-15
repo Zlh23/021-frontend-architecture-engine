@@ -36,6 +36,56 @@ import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
 
 The sample page includes a nested-content toggle and a custom SelectMenu option renderer to show these extension points.
 
+## Relationship graph engine
+
+`@021/frontend-engine-ui` exports `GraphCanvas`, `createGraphLayoutClient`, `GraphLayoutRequest`, `GraphLayoutResult`, and geometry helpers from its package root. The graph API accepts ELK-compatible serializable candidates. The host adapts business records into nodes and edges, supplies measured sizes and available viewport dimensions, and owns every label, node renderer, color, and style.
+
+```tsx
+"use client";
+
+import { GraphCanvas, type GraphLayoutRequest } from "@021/frontend-engine-ui";
+
+const request: GraphLayoutRequest = {
+  mode: "project",
+  viewport: { width: 920, height: 520 },
+  candidates: [projectGraphCandidate],
+  measuredNodeSizes: { "environment:workspace": { width: 180, height: 64 } },
+  options: { strategy: "layered-project-map" },
+};
+
+<GraphCanvas
+  request={request}
+  ariaLabel="Project relationships"
+  renderNode={(node, bounds) => <ProjectNode node={node} bounds={bounds} />}
+  className="project-graph"
+  edgeClassName="project-graph__edge"
+/>;
+```
+
+`GraphCanvas` measures its own inner viewport with `ResizeObserver`. The request's `viewport` is an initial adapter hint; the canvas replaces it with the measured width and height and updates each candidate's `elk.aspectRatio`. Resize changes settle for 220ms before a new Worker request is sent. The measured dimensions are part of the cache key, so a size change reuses a prior matching result or calculates a new layout. Layout initially fits the graph. After a resize or same-graph layout change, the canvas preserves the user's relative zoom and pan as far as the visibility bounds allow; a new graph identity starts fitted. Set `graphKey` when the host needs to define graph identity explicitly.
+
+The default controls support Fit, zoom out, and zoom in. Drag only blank viewport or canvas background to pan; use the wheel to zoom around the pointer. SVG node and edge renderers retain normal pointer hit testing and React event bubbling, so a node can handle its own click without triggering pan. The canvas does not capture pointers that start on rendered content. When the viewport itself is focused, `+`/`=` and `-` zoom, `0` or `Home` fits, and arrow keys pan (`Shift` plus an arrow moves farther). Key events from interactive descendants are left to the host renderer. `showControls={false}` hides the buttons while preserving wheel, pointer, and keyboard controls. The controls expose button labels and a live zoom percentage. Use `controlsClassName`, `buttonClassName`, and `viewportClassName`, plus the scoped `--fe-graph-controls-*`, `--fe-graph-button-*`, and `--fe-graph-focus-color` variables to style them.
+
+Mark an interactive SVG node with `data-graph-interactive` (recommended) or a semantic role/tab stop; the default `interactiveElementSelector` recognizes those markers and common controls. Customize that selector when the renderer uses another host convention. Give keyboard-operable SVG nodes a `tabIndex`, an accessible name and a role, then handle Enter/Space in the renderer. Pan starts only on the blank canvas backdrop or empty viewport, so interactive content never needs to sacrifice click or keyboard behavior to support navigation. The project example makes its nodes focusable and selectable with click, Enter, and Space.
+
+For host-owned navigation, attach the exported `GraphCanvasHandle` ref. `fitView()` restores the fitted view, `setZoom(zoom)` applies an absolute canvas zoom, and `panBy(x, y)` moves by viewport pixels. `onViewChange` receives `{ zoom, panX, panY }`; the exported `graphFitScale`, `graphPanLimits`, `clampGraphViewTransform`, and `graphZoomAtPoint` functions support custom controls with the same fit and visibility rules.
+
+The Next.js examples use this complete canvas interaction for both the project relationship map and the Environment detail graph. Their host code owns business adapters, node content, labels, and colors.
+
+`mode: "project"` lays out the candidates and ranks them by missing routes, crossings, overlap, aspect fit, and node density. `mode: "environment"` uses the same ELK candidate stage and then runs the full orthogonal obstacle-aware route search in the Worker. The Environment route contract expects these structural node identifiers: `environment-frame`, `domain:<id>`, `interface:<id>`, `peer-environment:<id>` or `peer-external-environment:<id>`, and `interface-junction:<id>` for explicit shared trunks. Use edge IDs beginning with `boundary-link:` and `interface-fanout-trunk:` for those roles. Mark modeled boundary Interface nodes with `graphBoundary: true`. These identifiers carry layout semantics only; they do not prescribe the host's business schema or visible content.
+
+The Environment router preserves the extracted routing rules: it chooses real ports on both endpoints, keeps a shared source's routes eligible to share a geometric fork, ranks crossings ahead of path length, searches around non-endpoint nodes and other Domain/peer/Environment containers, enforces legal parent-container terminal segments, limits boundary crossings to a modeled peer Interface, and reorders Interface cards by their actual vertical route anchors. It checks candidate orders only after rerouting the full graph. When it cannot find a legal route, it hides that edge and returns a diagnostic instead of displaying an invalid route; `GraphCanvas` shows those generic diagnostics.
+
+### Worker, lifecycle, and cache
+
+`GraphCanvas` creates its layout client in `useEffect`, so importing the package from a Next.js Server Component does not construct a Worker or access browser globals. The client starts a dedicated module Worker with `new Worker(new URL("./graphLayout.worker.ts", import.meta.url), { type: "module" })`. The Worker imports ELK and runs both ELK layout and Environment route optimization. The main thread sends cloned serializable requests through `postMessage`; it does not call the ELK or route engine. For direct use, call `createGraphLayoutClient()` from a browser-only effect, call its asynchronous `layout(request, signal)` method, and call `destroy()` during cleanup. One client owns one Worker; request IDs isolate overlapping calls. Aborting suppresses that request's result; destroying the client terminates its Worker and rejects pending calls. Layout search already executing inside the Worker is not preempted by an abort signal, but its result is discarded.
+
+The bounded module-level LRU keeps at most 8 entries and 5 MiB. `graphLayoutCacheKey(request)` canonicalizes object key order and includes the engine version, mode, complete candidate graph (including edge and ELK configuration), viewport width and height, measured node sizes, and caller layout options. Changing any of these inputs produces a cache miss. Cached results are cloned before being returned so consumers cannot mutate later cache hits. Keep the request JSON-serializable; callbacks belong in `renderNode`/`renderEdge`, not in the request.
+
+`GraphCanvas` owns one layout client and Worker for its mounted lifetime, discards responses from aborted or superseded requests, and only renders a result whose full cache key still matches its current input. On unmount it aborts its current request and terminates its Worker. It accepts `renderNode` and `renderEdge` callbacks plus `className`, `svgClassName`, `nodeClassName`, `edgeClassName`, and `style`; the default geometry uses scoped `--fe-graph-*` custom properties and does not impose node content or a product theme.
+
+The Next.js playground demonstrates a project-level relation map and an Environment graph with Domain and Interface nodes, an external peer, and a boundary route. Both adapters and all visible labels and colors live in the example host code.
+
 ## Add 021 as a Git submodule
 
 Add the 021 repository as a Git submodule at a stable path such as `vendor/021-frontend-architecture-engine`. Include `vendor/021-frontend-architecture-engine/Frontend Engine/src/ArchitectureEngine/packages/*` in the consuming project's npm `workspaces`, add `"@021/frontend-engine-ui": "0.1.0"` to dependencies, and run `npm install`. These two components are public exports from `@021/frontend-engine-ui`; their CSS Modules are bundled through the component imports, so no separate stylesheet import is needed. In a Next.js App Router project, add the package name to `transpilePackages` if that project’s bundler does not already transpile workspace packages. React and React DOM 19 or newer are peer dependencies.

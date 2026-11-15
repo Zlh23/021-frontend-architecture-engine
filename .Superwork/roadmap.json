@@ -83,6 +83,45 @@
             "主 Agent 独立浏览器验收（2026-11-08）：npm test 串行运行 ScrollFadeViewport 与 SelectMenu 两项 Chromium 用例，2 通过、0 失败、0 跳过。测试使用独立 FE_TEST_DIST_DIR 隔离 Next 开发缓存，覆盖深层动态内容的上下渐隐、滚动位置与 overflow 变化，以及 SelectMenu 的菜单定位、边界约束、Escape 关闭、焦点恢复和外部点击关闭。",
             "主 Agent 独立验收（2026-11-08）：npm run lint、npm run typecheck 通过；FE_TEST_DIST_DIR=.next-build-check NODE_ENV=production npm run build 通过，TypeScript 检查完成并生成 4/4 静态页面。USAGE.md 和包根导出经 Agent 与主 Agent 核对。代码提交：a3097e8（Establish reusable frontend engine components）。"
           ]
+        },
+        {
+          "id": "extract-project-and-environment-graph-engine",
+          "title": "将项目图与 Environment 图引擎提取到 FAE",
+          "details": "以 019 Superwork 当前工作树的项目图与 Environment 图实现为真实使用场景，在 021 Frontend Architecture Engine 中提取成独立、可组合的通用图模块。完整覆盖图数据适配、ELK/路由计算、Worker 执行、图画布呈现及当前用户交互（缩放、平移、回中/适配视图）；不把图的计算与交互拆成宿主必须重造的部分。先阅读并厘清现有节点模型、ELK 布局、Environment 路由/避障/分叉算法、图表视口、测量、缓存和缩放平移控件的边界，保留当前已验证行为。通用组件接收业务适配后的纯图数据和尺寸，允许宿主替换节点、边、颜色、样式及控件视觉。复杂布局必须在浏览器 Web Worker 异步计算；容器尺寸、节点尺寸、数据或选项变化要触发正确的缓存命中/重算，旧结果不得覆盖新输入，组件卸载时清理 Worker。项目图与 Environment 图各自的数据语义由宿主适配，不把 019 Superwork schema 或业务文案耦合进通用模块。为 021 示例展示两类图的可视效果和交互。先完成 021 内模块/API/文档，暂不修改 019 集成或其 submodule 引用；完成后再由 019 的独立任务接入验证。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "在 021 公共组件包中形成独立图模块，定义稳定且类型明确的输入/输出 API；同时支持项目关系图与 Environment 内部图所需的节点、边、外部节点、接口、分叉和布局尺寸，但不依赖 019 的 Superwork 文档 schema、路径或业务 UI。",
+            "对照 019 的 ProjectGraphView、elkGraphLayout、refineEnvironmentGraphLayout 与现有组件边界逐项移植/抽取；保留当前已确认的端口、分支、避障与无交叉优先行为，不因抽取回退已通过的 019 连线结果。将算法和展示/样式扩展点分层，宿主可以提供节点呈现、颜色、文案与 CSS。",
+            "耗时的 ELK 布局与避障/路由搜索由浏览器 Web Worker 异步执行，不在主线程同步跑完整布局；支持并发调用隔离、输入更新后的旧结果丢弃或取消、销毁时回收 Worker，并处理 Next.js SSR/服务端导入边界。",
+            "布局缓存使用稳定、可序列化的完整键，至少包含图结构与边配置、容器可用宽高、节点测量尺寸和布局选项；键相同时复用结果，任一相关条件变化时重算。",
+            "021 示例页通过公共包 API 展示一张项目图和一张 Environment 图；补充准确的 API/Worker 使用说明、宿主集成步骤、样式定制方式、缓存失效条件和已知边界。",
+            "所有新增源文件、包配置、示例与说明放在 021 的 Frontend Engine 目录及 ArchitectureEngine 公共包边界内；本任务不修改 019 源码、文档、图表表现或 submodule 引用，不推送远端、不发布版本。",
+            "GraphCanvas 提供可配置的平移、缩放、适配视图/回中控制，并通过 ResizeObserver 获取自身可用尺寸；视口尺寸变化要触发布局缓存校验和必要的 Worker 重算。交互由通用组件提供，宿主可通过 CSS hooks/props 定制而不必重写图导航。两个示例能完整显示布局并演示这些交互。",
+            "Next.js production build 完整通过；若环境或 Next.js 自身 TypeScript 检查故障与图模块无关，应给出精确的报错证据并明确隔离，不得将“Compiled successfully”表述为完整 build 通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-engine-ui-package"
+            },
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "主 Agent 只读对照 019 ProjectGraphView、ProjectGraphDiagrams、ELK 与 Environment 路由实现，确认 Worker/API、响应式 GraphCanvas、共享分支标记与缓存均位于 021 Frontend Engine 公共包；019 源码和 vendor/021-FAE 子模块引用未改。",
+            "公共包导出项目图/Environment 图请求类型、GraphCanvas、布局 client、视图控制句柄与几何工具；项目与 Environment 示例均使用公共包组件并提供节点呈现与颜色扩展。",
+            "Environment 路由实现保留结构性 Environment/Domain/Interface/peer/junction 角色、真实路由端口、共享分支、避障与接口排序约束；GraphCanvas 在 Worker 内运行 ELK 和路由优化，完整布局键含图候选/边、尺寸、测量节点和布局选项。",
+            "主 Agent 发现并修复 SVG pointer-events 与拖动画布会阻断宿主节点交互的问题。画布现保留节点 SVG 命中及 React 事件；平移从空白画布开始，默认可交互节点可避免画布截获；项目示例节点支持鼠标、Enter 和 Space，USAGE.md 说明通用标记与 selector。",
+            "主 Agent 独立核验：npm run lint 通过；npm run typecheck 通过；npm run build 完整通过，含 TypeScript 检查、4/4 静态页面生成和 Finalizing page optimization。没有运行测试。",
+            "MCP 项目诊断 errors=0；唯一 warning 是既存测试目录名称 tests/ 建议采用 Test/，与本次图模块无关。主 Agent 已创建本地提交，尚未推送、打 Tag 或发布。"
+          ]
         }
       ]
     }

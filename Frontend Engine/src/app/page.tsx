@@ -1,6 +1,7 @@
 import { ResizableSplit, Tabs } from "@021/frontend-engine-ui";
 import { engineProfile } from "@/ArchitectureEngine/engineProfile";
 import { ScrollContentExample } from "./ScrollContentExample";
+import { GraphExamples } from "./GraphExamples";
 import { SelectMenuExample } from "./SelectMenuExample";
 import styles from "./page.module.css";
 
@@ -73,6 +74,8 @@ export default function Home() {
       <ScrollContentExample />
       <div className={styles.variables}><span>Customize with CSS variables</span><code>--fe-divider-color</code><code>--fe-tabs-gap</code><code>--fe-select-background</code></div>
     </section>
+
+    <GraphExamples />
 
     <footer className={styles.pageFooter}><span>021 · {engineProfile.name}</span><span>Build a foundation, then adapt it to your project.</span></footer>
   </main>;
