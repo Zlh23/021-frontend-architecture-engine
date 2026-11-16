@@ -5,9 +5,10 @@ export type GraphPortSlot = { id: string; x: number; y: number; side: GraphPortS
 export type GraphPortConstraint = { side: GraphPortSide; slotId: string; reorderGroup?: string };
 export type GraphInputNode = ElkNode & {
   graphBoundary?: boolean;
-  /** Fixed port side; only the named legal slots on its owner may be exchanged. */
+  /** Fixed port side; only the named legal ordering ranks on its owner may be exchanged. */
   graphPortConstraint?: GraphPortConstraint;
-  /** Legal local positions for child ports. Positions and IDs are immutable. */
+  /** Legal local slot ranks. Reordering changes only the coordinate along the owner side;
+   * each fixed-size Port keeps its own cross-axis alignment from the input geometry. */
   graphPortSlots?: GraphPortSlot[];
 };
 export type GraphLayoutMode = "project" | "environment";
@@ -32,6 +33,23 @@ export type GraphLayoutSuccess = {
   cacheKey: string;
   diagnostics: [];
   errors: [];
+  optimization?: GraphOptimizationReport;
+};
+export type GraphOptimizationReport = {
+  objective: { crossings: number; aspectRatioError: number; bends: number; routeLength: number; blankArea: number };
+  crossingLowerBound: number;
+  crossingGap: number | null;
+  candidateGenerationComplete: boolean;
+  candidateGenerationReasons: string[];
+  routeOrderSchedules: number;
+  routeCombinationComplete: boolean;
+  exploredStates: number;
+  stateBudget: number;
+  routeSearchExpansions: number;
+  routeSearchBudget: number;
+  exact: boolean;
+  crossingsProvenOptimal: boolean;
+  termination: "state-space-exhausted" | "zero-crossing" | "budget-exhausted" | "route-budget-exhausted";
 };
 export type GraphLayoutInfeasible = {
   status: "infeasible";
@@ -39,5 +57,6 @@ export type GraphLayoutInfeasible = {
   diagnostics: GraphLayoutDiagnostic[];
   conflicts: string[];
   searchComplete: boolean;
+  search?: Omit<GraphOptimizationReport, "objective">;
 };
 export type GraphLayoutResult = GraphLayoutSuccess | GraphLayoutInfeasible;

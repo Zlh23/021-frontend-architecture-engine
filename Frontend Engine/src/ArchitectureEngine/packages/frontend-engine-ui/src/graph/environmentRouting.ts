@@ -44,9 +44,9 @@ function center(rect: Rect): Point {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 }
 
-type BoundaryPort = { point: Point; outside: Point; side: "left" | "right" | "top" | "bottom"; rank: number };
+type BoundaryPort = { point: Point; outside: Point; containerExit?: Point; side: "left" | "right" | "top" | "bottom"; rank: number };
 
-function boundaryPorts(rect: Rect, toward: Point, fixedSide?: BoundaryPort["side"]): BoundaryPort[] {
+function boundaryPorts(rect: Rect, toward: Point, fixedSide?: BoundaryPort["side"], allowFixedSideLanes = false): BoundaryPort[] {
   const origin = center(rect);
   const dx = toward.x - origin.x, dy = toward.y - origin.y;
   const preferred = Math.abs(dx) >= Math.abs(dy)
@@ -60,12 +60,9 @@ function boundaryPorts(rect: Rect, toward: Point, fixedSide?: BoundaryPort["side
   for (const side of sides) {
     const sideLength = side === "left" || side === "right" ? rect.height : rect.width;
     const maxOffset = Math.max(0, sideLength / 2 - offset);
-    const offsets = fixedSide ? [0] : side === preferred
+    const offsets = fixedSide && !allowFixedSideLanes ? [0] : side === preferred
       ? [0, ...Array.from({ length: Math.floor(maxOffset / TARGET_PORT_SPACING) }, (_, index) => (index + 1) * TARGET_PORT_SPACING)
-        .flatMap(value => [-value, value]), ...(maxOffset > 0
-          && Math.min(...Array.from({ length: Math.floor(maxOffset / TARGET_PORT_SPACING) }, (_, index) => (index + 1) * TARGET_PORT_SPACING)
-            .flatMap(value => [Math.abs(maxOffset - value), Math.abs(maxOffset + value)]), maxOffset) >= TARGET_PORT_SPACING / 2
-          ? [-maxOffset, maxOffset] : [])]
+        .flatMap(value => [-value, value]), ...(maxOffset > 0 ? [-maxOffset, maxOffset] : [])]
       : [0];
     for (const laneOffset of [...new Set(offsets)]) {
       const point = side === "left" ? { x: rect.x, y: origin.y + laneOffset }
@@ -100,6 +97,8 @@ function orthogonalRouteBetweenNodes(
   targetContainer?: Rect,
   sourceSide?: BoundaryPort["side"],
   targetSide?: BoundaryPort["side"],
+  targetPoint?: Point,
+  allowTargetSideLanes = false,
 ): Point[] {
   const sourceCenter = center(source), targetCenter = center(target);
   const terminalMargin = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON + 1;
@@ -110,8 +109,15 @@ function orthogonalRouteBetweenNodes(
         : { x: port.point.x, y: container.y + container.height + terminalMargin };
   const sourcePorts = boundaryPorts(source, targetCenter, sourceSide).map(port => sourceContainer
     ? { ...port, outside: escapeFromContainer(port, sourceContainer) } : port);
-  const targetPorts = boundaryPorts(target, sourceCenter, targetSide).map(port => targetContainer
-    ? { ...port, outside: escapeFromContainer(port, targetContainer) } : port);
+  const pinnedTargetSide = targetSide || "left";
+  const targetPorts: BoundaryPort[] = targetPoint
+    ? [{ point: targetPoint, side: pinnedTargetSide, rank: 0,
+      outside: pinnedTargetSide === "left" ? { x: targetPoint.x - terminalMargin, y: targetPoint.y }
+        : pinnedTargetSide === "right" ? { x: targetPoint.x + terminalMargin, y: targetPoint.y }
+          : pinnedTargetSide === "top" ? { x: targetPoint.x, y: targetPoint.y - terminalMargin }
+            : { x: targetPoint.x, y: targetPoint.y + terminalMargin } }]
+    : boundaryPorts(target, sourceCenter, targetSide, allowTargetSideLanes).map(port => targetContainer
+      ? { ...port, outside: escapeFromContainer(port, targetContainer) } : port);
   const blockedOther = obstacles.filter(rect => rect !== sourceContainer && rect !== targetContainer).map(expanded);
   const blocked = [...obstacles, source, target];
   const availableSourcePorts = sourcePorts.filter(port => clearSegment(port.point, port.outside, blockedOther));
@@ -392,13 +398,17 @@ function directContainerTerminalIsValid(points: Point[], container: PositionedNo
   if ((Math.abs(dx) < 0.01) === (Math.abs(dy) < 0.01)) return false;
   const rect = container.rect;
   const buffer = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON;
-  return Math.abs(dy) < 0.01
-    ? (port.y > rect.y + 0.01 && port.y < rect.y + rect.height - 0.01
-      && (atStart ? outside.x <= rect.x - buffer - 0.99 || outside.x >= rect.x + rect.width + buffer + 0.99
-        : outside.x <= rect.x - 0.01 || outside.x >= rect.x + rect.width + 0.01))
-    : (port.x > rect.x + 0.01 && port.x < rect.x + rect.width - 0.01
-      && (atStart ? outside.y <= rect.y - buffer - 0.99 || outside.y >= rect.y + rect.height + buffer + 0.99
-        : outside.y <= rect.y - 0.01 || outside.y >= rect.y + rect.height + 0.01));
+  const clearance = atStart ? buffer + 0.99 : 0.01;
+  if (Math.abs(dy) < 0.01) {
+    if (port.y <= rect.y + 0.01 || port.y >= rect.y + rect.height - 0.01) return false;
+    if (Math.abs(port.x - rect.x) < 0.01) return outside.x <= rect.x - clearance;
+    if (Math.abs(port.x - rect.x - rect.width) < 0.01) return outside.x >= rect.x + rect.width + clearance;
+    return false;
+  }
+  if (port.x <= rect.x + 0.01 || port.x >= rect.x + rect.width - 0.01) return false;
+  if (Math.abs(port.y - rect.y) < 0.01) return outside.y <= rect.y - clearance;
+  if (Math.abs(port.y - rect.y - rect.height) < 0.01) return outside.y >= rect.y + rect.height + clearance;
+  return false;
 }
 
 type RouteRef = { edge: ElkExtendedEdge; points: Point[] };
@@ -544,8 +554,8 @@ function interfaceConnections(layout: ElkNode) {
     if (!isInterfaceContainerId(parentId) || neighbor.parent === interfaceNode.parent) return;
     const list = scores.get(interfaceNode.node.id!) || [];
     // The center of a shared target Domain gives every edge the same score.
-    // Use the actual routed attachment point so multiple Interfaces targeting
-    // one Domain can be ordered by the ports ELK assigned to those edges.
+    // Use actual routed attachment points so Interfaces targeting one Domain
+    // can still be ordered by their selected edge lanes.
     list.push(anchorPosition ?? center(neighbor.rect)[crossAxis]);
     scores.set(interfaceNode.node.id!, list);
   };
@@ -575,6 +585,15 @@ function interfaceAlignmentCost(layout: ElkNode): number {
 export type EnvironmentGraphLayoutOptions = {
   interfaceGap?: number;
   minimumNodeSizes?: Record<string, { width: number; height: number }>;
+  /** Route all candidates once before spending time on bounded order search. */
+  searchInterfaceOrder?: boolean;
+  /** Candidate lane order for root boundary routes sharing a peer container. */
+  alternatePeerLaneOrder?: boolean;
+  /** Which relation class claims shared corridors first. */
+  routeFanoutFirst?: boolean;
+  /** A complete route pass already evaluated by the caller before order search. */
+  routedBaseline?: boolean;
+  routedBaselineErrors?: string[];
 };
 
 /** Assign Port cards to predeclared fixed slots without resizing their owner. */
@@ -583,22 +602,29 @@ function fitInterfaceContainer(
   order: ElkNode[],
   _gap: number,
   _minimumSize?: { width: number; height: number },
-): void {
+): boolean {
   void _gap;
   void _minimumSize;
-  const slots = (container as ElkNode & { graphPortSlots?: Array<{ id: string; x: number; y: number; side: string }> }).graphPortSlots || [];
-  const available = [...slots];
-  for (const child of order) {
+  const slots = [...((container as ElkNode & { graphPortSlots?: Array<{ id: string; x: number; y: number; side: string }> }).graphPortSlots || [])]
+    .sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
+  if (slots.length !== order.length) return false;
+  const assignments = order.map((child, index) => {
     const constraint = (child as ElkNode & { graphPortConstraint?: { side: string; slotId: string } }).graphPortConstraint;
-    if (!constraint) continue;
-    const index = available.findIndex(slot => slot.side === constraint.side);
-    if (index < 0) continue;
-    const slot = available.splice(index, 1)[0];
+    const slot = slots[index];
+    if (!constraint || slot.side !== constraint.side || slot.x < 0 || slot.y < 0
+      || slot.x + (child.width || 0) > (container.width || 0) + 0.5
+      || slot.y + (child.height || 0) > (container.height || 0) + 0.5) return undefined;
+    return { child, slot, constraint };
+  });
+  if (assignments.some(item => !item)) return false;
+  for (const item of assignments) {
+    const { child, slot, constraint } = item!;
     child.x = slot.x;
     child.y = slot.y;
     constraint.slotId = slot.id;
   }
   container.children = order;
+  return true;
 }
 
 /** Compact Domain children even when no connected Interface needs reordering. */
@@ -648,10 +674,10 @@ function applyAnchorInterfaceOrder(
     }
     const before = { width: container.width || 0, height: container.height || 0,
       positions: row.map(node => `${node.id}:${node.x || 0},${node.y || 0}`).join("|") };
-    fitInterfaceContainer(container, next, gap, minimumNodeSizes?.[container.id || ""]);
+    const applied = fitInterfaceContainer(container, next, gap, minimumNodeSizes?.[container.id || ""]);
     const after = { width: container.width || 0, height: container.height || 0,
       positions: next.map(node => `${node.id}:${node.x || 0},${node.y || 0}`).join("|") };
-    changed ||= before.width !== after.width || before.height !== after.height || before.positions !== after.positions;
+    changed ||= applied && (before.width !== after.width || before.height !== after.height || before.positions !== after.positions);
   }
   return changed;
 }
@@ -671,8 +697,7 @@ function setInterfaceCardOrder(
   const next = order.map(id => byId.get(id));
   if (next.some(card => !card)) return false;
   const gap = container.id?.startsWith("domain:") ? interfaceGap : ENVIRONMENT_INTERFACE_CARD_GAP;
-  fitInterfaceContainer(container, next as ElkNode[], gap, minimumNodeSizes?.[domainId]);
-  return true;
+  return fitInterfaceContainer(container, next as ElkNode[], gap, minimumNodeSizes?.[domainId]);
 }
 
 function interfaceSwapCandidates(layout: ElkNode): Array<{ domainId: string; firstIndex: number; secondIndex: number }> {
@@ -791,36 +816,17 @@ function optimizeInterfaceCardOrder(
   fallbackErrors: string[],
   interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
   minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
+  alternatePeerLaneOrder = false,
+  routeFanoutFirst = false,
 ): { layout: ElkNode; errors: string[]; crossings: number; nodeIntersections: number } {
   let best = fallbackLayout;
   let bestErrors = fallbackErrors;
   let bestCrossings = hardBaseline.crossings;
   let bestNodeIntersections = hardBaseline.nodeIntersections;
-  // Candidate ordering is only meaningful after rebuilding the complete route
-  // set. Score every order against the complete reroute of the starting order.
-  // First test a candidate ordered by actual routed target anchors, then
-  // compare model-order permutations against the visible starting layout.
-  const anchorOrdered = structuredClone(layout);
-  if (applyAnchorInterfaceOrder(anchorOrdered, interfaceGap, minimumNodeSizes)) {
-    const candidateErrors: string[] = [];
-    refineEnvironmentGraphLayoutInPlace(anchorOrdered, candidateErrors, true);
-    const crossings = edgeCrossingCount(anchorOrdered);
-    const nodeIntersections = edgeNodeIntersectionCount(anchorOrdered);
-    const fanoutReversalDistance = fanoutRouteReversalDistance(anchorOrdered);
-    if (hasCompleteEdgeRoutes(anchorOrdered) && candidateErrors.length === 0
-      && crossings === 0 && nodeIntersections === 0
-      && fanoutReversalDistance <= hardBaseline.fanoutReversalDistance) {
-      if (crossings < bestCrossings || (crossings === bestCrossings
-        && compareEnvironmentQuality(anchorOrdered, best, interfaceGap) < 0)) {
-        best = anchorOrdered;
-        bestErrors = candidateErrors;
-        bestCrossings = crossings;
-        bestNodeIntersections = nodeIntersections;
-      }
-    }
-  }
-
-  // Evaluate non-adjacent exchanges too. In a multi-interface Domain the
+  // The incoming layout already has anchor-ordered Interfaces. Evaluate
+  // non-adjacent exchanges from that baseline without rerunning an identical
+  // full-graph route pass first.
+  // In a multi-interface Domain the
   // useful exchange can be several rows apart, so limiting search to adjacent
   // cards silently rules out valid orders. Route only the strongest bounded
   // set after cheaply ranking every connected pair by endpoint alignment.
@@ -831,39 +837,55 @@ function optimizeInterfaceCardOrder(
     .sort((a, b) => a.alignment - b.alignment);
   const uniqueCandidates = candidates.filter((candidate, index) => candidates.findIndex(item => item.domainId === candidate.domainId
     && item.order.join("\u0000") === candidate.order.join("\u0000")) === index);
-  // Route scoring is expensive. Keep the best anchor-ranked order from each
-  // container, then fully reroute only the three strongest containers. That
-  // preserves a real search across local Domains and peer Environments while
-  // avoiding dozens of complete graph reroutes for a single paint.
+  // Route scoring is expensive and failures can be coupled across containers.
+  // Compose the strongest independent order for every container into one
+  // topology candidate, then route and verify the complete graph once.
   const candidatesByContainer = new Map<string, typeof uniqueCandidates>();
   for (const candidate of uniqueCandidates) {
     const group = candidatesByContainer.get(candidate.domainId) || [];
     group.push(candidate);
     candidatesByContainer.set(candidate.domainId, group);
   }
-  const selectedCandidates = [...candidatesByContainer.values()]
-    .map(group => group.sort((a, b) => a.alignment - b.alignment)[0])
-    .filter((candidate): candidate is (typeof uniqueCandidates)[number] => Boolean(candidate))
-    .sort((a, b) => a.alignment - b.alignment)
-    .slice(0, 3);
-  for (const orderCandidate of selectedCandidates) {
-    const candidate = structuredClone(orderCandidate.seed);
-    if (!setInterfaceCardOrder(candidate, orderCandidate.domainId, orderCandidate.order, interfaceGap, minimumNodeSizes)) continue;
+  const orderGroups = [...candidatesByContainer.values()]
+    .map(group => group.sort((a, b) => a.alignment - b.alignment).slice(0, 4))
+    .filter(group => group.length > 0);
+  const preferredOrders = orderGroups.map(group => group[0]);
+  const orderTrials = preferredOrders.length ? [preferredOrders] : [];
+  // Independent Domain orders can be ranked per container, but selecting only
+  // the single strongest order can miss a crossing-free joint topology. Try a
+  // small bounded neighborhood where one container advances to its next legal
+  // Port-slot order at a time; every trial reroutes and verifies the complete
+  // edge set before it can replace the current candidate.
+  for (let groupIndex = 0; groupIndex < orderGroups.length; groupIndex += 1) {
+    for (const alternate of orderGroups[groupIndex].slice(1)) {
+      const trial = [...preferredOrders];
+      trial[groupIndex] = alternate;
+      orderTrials.push(trial);
+    }
+  }
+  for (const selectedCandidates of orderTrials) {
+    const candidate = structuredClone(selectedCandidates[0].seed);
+    const applied = selectedCandidates.every(orderCandidate => setInterfaceCardOrder(
+      candidate, orderCandidate.domainId, orderCandidate.order, interfaceGap, minimumNodeSizes,
+    ));
+    if (!applied) continue;
     const candidateErrors: string[] = [];
-    refineEnvironmentGraphLayoutInPlace(candidate, candidateErrors, true);
+    refineEnvironmentGraphLayoutInPlace(candidate, candidateErrors, false, alternatePeerLaneOrder, routeFanoutFirst);
     const crossings = edgeCrossingCount(candidate);
     const nodeIntersections = edgeNodeIntersectionCount(candidate);
     const fanoutReversalDistance = fanoutRouteReversalDistance(candidate);
-    if (!hasCompleteEdgeRoutes(candidate) || candidateErrors.length > hardBaseline.errorCount
-      || crossings !== 0 || nodeIntersections !== 0
-      || fanoutReversalDistance > hardBaseline.fanoutReversalDistance) continue;
-    const currentBestCrossings = improved?.crossings ?? bestCrossings;
-    if (crossings > currentBestCrossings
-      || (crossings === currentBestCrossings
-        && compareEnvironmentQuality(candidate, improved?.layout || best, interfaceGap) >= 0)) continue;
-    if (!improved || crossings < improved.crossings
-      || (crossings === improved.crossings && compareEnvironmentQuality(candidate, improved.layout, interfaceGap) < 0)) {
+    if (hasCompleteEdgeRoutes(candidate) && candidateErrors.length <= hardBaseline.errorCount
+      && crossings === 0 && nodeIntersections === 0
+      && fanoutReversalDistance <= hardBaseline.fanoutReversalDistance
+      && (candidateErrors.length < bestErrors.length
+        || (candidateErrors.length === bestErrors.length
+          && compareEnvironmentQuality(candidate, best, interfaceGap) < 0))) {
       improved = { layout: candidate, errors: candidateErrors, crossings, nodeIntersections };
+      best = candidate;
+      bestErrors = candidateErrors;
+      bestCrossings = crossings;
+      bestNodeIntersections = nodeIntersections;
+      if (!candidateErrors.length) break;
     }
   }
   if (improved) {
@@ -876,12 +898,14 @@ function optimizeInterfaceCardOrder(
   // Domain placement and Interface order affect one another. Try generic
   // assignments of the existing Domain slots, rebuilding every route before
   // comparing them under the same crossings-first objective.
-  // Domain-slot search can trigger several full reroutes for each candidate.
-  // One deterministic assignment is enough as a last attempt before routes
-  // that still intersect are removed and diagnosed.
-  for (const candidate of bestCrossings > 0 ? domainPositionCandidates(layout).slice(0, 1) : []) {
+  // Missing routes are also evidence that the current Domain placement blocks
+  // a legal corridor. Requiring an already detected crossing here skipped
+  // placement search precisely when the router could not produce a path.
+  // Domain slots are finite and retain each fixed-size Domain as a whole.
+  for (const candidate of bestErrors.length > 0 || bestCrossings > 0 || bestNodeIntersections > 0
+    ? domainPositionCandidates(best).slice(0, 1) : []) {
     const candidateErrors: string[] = [];
-    refineEnvironmentGraphLayoutInPlace(candidate, candidateErrors, true);
+    refineEnvironmentGraphLayoutInPlace(candidate, candidateErrors, true, alternatePeerLaneOrder, routeFanoutFirst);
     const crossings = edgeCrossingCount(candidate);
     const nodeIntersections = edgeNodeIntersectionCount(candidate);
     if (!hasCompleteEdgeRoutes(candidate) || candidateErrors.length !== 0
@@ -1373,7 +1397,170 @@ function applyRoute(edge: ElkExtendedEdge, points: Point[]) {
   section.bendPoints = points.slice(1, -1);
 }
 
-function routeEdges(edges: ElkExtendedEdge[], nodes: Map<string, PositionedNode>, allNodes: PositionedNode[], bounds: Rect, routed: Point[][], errors: string[], forceReroute = false) {
+/** Route a modeled Environment boundary link through exactly one frame side. */
+function routeAcrossEnvironmentFrame(
+  source: Rect,
+  target: Rect,
+  allNodes: PositionedNode[],
+  bounds: Rect,
+  routed: Point[][],
+  sourceContainer: Rect | undefined,
+  targetContainer: Rect | undefined,
+  frame: Rect,
+  sourceInside: boolean,
+  sourceSide?: BoundaryPort["side"],
+  targetSide?: BoundaryPort["side"],
+  targetPoint?: Point,
+  sourceJunction = false,
+  allowTargetSideLanes = false,
+  sourceNodeId?: string,
+  targetNodeId?: string,
+): Point[] {
+  const margin = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON + 1;
+  const sourceCenter = center(source), targetCenter = center(target);
+  const frameCenter = center(frame);
+  const outsideCenter = sourceInside ? targetCenter : sourceCenter;
+  // Select the frame side in the direction of the external endpoint. Choosing
+  // the geometrically nearest edge is wrong for peers placed far to the left
+  // or right but close to a top/bottom corner: it can send a horizontal
+  // boundary relationship around a perpendicular frame side.
+  const nearestSide = (point: Point): BoundaryPort["side"] => {
+    const dx = point.x - frameCenter.x, dy = point.y - frameCenter.y;
+    return Math.abs(dx) >= Math.abs(dy)
+      ? (dx < 0 ? "left" : "right")
+      : (dy < 0 ? "top" : "bottom");
+  };
+  const portalSide = nearestSide(outsideCenter);
+  const sideFacingFrame = (point: Point): BoundaryPort["side"] => {
+    const dx = point.x - frameCenter.x, dy = point.y - frameCenter.y;
+    return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "left" : "right") : (dy >= 0 ? "top" : "bottom");
+  };
+  const sourcePorts: BoundaryPort[] = sourceJunction
+    ? [{ point: center(source), outside: center(source), side: portalSide, rank: 0 }]
+    : boundaryPorts(source, targetCenter, sourceSide).map(port => sourceContainer
+      ? { ...port, containerExit: portalExit(port, sourceContainer, margin) } : port);
+  const targetPorts: BoundaryPort[] = targetPoint
+    ? [{ point: targetPoint, side: targetSide || sideFacingFrame(targetCenter), rank: 0,
+      outside: portalExit({ point: targetPoint, side: targetSide || sideFacingFrame(targetCenter) }, target, margin),
+      containerExit: targetContainer ? portalExit({ point: targetPoint, side: targetSide || sideFacingFrame(targetCenter) }, targetContainer, margin) : undefined }]
+    : boundaryPorts(target, sourceCenter, targetSide, allowTargetSideLanes).map(port => targetContainer
+      ? { ...port, containerExit: portalExit(port, targetContainer, margin) } : port);
+  const isEndpoint = (node: PositionedNode) => node.node.id === sourceNodeId || node.node.id === targetNodeId
+    || node.rect === source || node.rect === target;
+  const insideNodes = allNodes.filter(node => node.node.id !== "environment-frame" && pointInside(center(node.rect), frame)
+    && !isEndpoint(node)).map(node => node.rect);
+  const outsideNodes = allNodes.filter(node => node.node.id !== "environment-frame" && !pointInside(center(node.rect), frame)
+    && !isEndpoint(node)).map(node => node.rect);
+  // A Port is nested inside its owner Domain, so its short fixed-side lead is
+  // expected to cross that Domain. Check it against sibling obstacles only;
+  // ownerEscape carries it through the fixed wall, and the A* route starts
+  // beyond the owner while retaining the owner as an obstacle against reentry.
+  const innerObstacles = insideNodes.filter(rect => rect !== sourceContainer && rect !== targetContainer);
+  const clearLead = (points: Point[], obstacles: Rect[]) => {
+    const blocked = obstacles.map(expanded);
+    return points.slice(1).every((point, index) => clearSegment(points[index], point, blocked));
+  };
+  // Endpoints may sit one extra unit closer to the Environment border than a
+  // portal. Keep the visibility search inside the actual expanded-obstacle
+  // clearance, while portal crossings retain the larger routing margin.
+  const insideInset = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON;
+  const insideBounds = { x: frame.x + insideInset, y: frame.y + insideInset,
+    width: Math.max(1, frame.width - insideInset * 2), height: Math.max(1, frame.height - insideInset * 2) };
+  const clampCoordinate = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+  const portal = (side: BoundaryPort["side"], cross: number, inside: boolean): Point => {
+    const offset = inside ? margin : -margin;
+    if (side === "left") return { x: frame.x + offset, y: clampCoordinate(cross, frame.y + margin, frame.y + frame.height - margin) };
+    if (side === "right") return { x: frame.x - offset + frame.width, y: clampCoordinate(cross, frame.y + margin, frame.y + frame.height - margin) };
+    if (side === "top") return { x: clampCoordinate(cross, frame.x + margin, frame.x + frame.width - margin), y: frame.y + offset };
+    return { x: clampCoordinate(cross, frame.x + margin, frame.x + frame.width - margin), y: frame.y - offset + frame.height };
+  };
+  let best: { route: Point[]; score: number } | undefined;
+  for (const sourcePort of sourcePorts) for (const targetPort of targetPorts) {
+    const sourceOutside = sourcePort.containerExit || sourcePort.outside;
+    const targetOutside = targetPort.containerExit || targetPort.outside;
+    // Keep the fixed Port's own escape point distinct from the owner boundary
+    // exit. The first orthogonal run must follow the constrained side through
+    // the entire owner Domain before the portal search starts.
+    const sourceLead = simplify([sourcePort.point, sourcePort.outside, sourceOutside]);
+    const targetLead = simplify([targetOutside, targetPort.outside, targetPort.point]);
+    const sourcePortLead = [sourcePort.point, sourcePort.outside];
+    const targetPortLead = [targetPort.outside, targetPort.point];
+    const sourceLeadObstacles = sourceInside
+      ? innerObstacles
+      : outsideNodes.filter(rect => rect !== sourceContainer && rect !== targetContainer);
+    const targetLeadObstacles = sourceInside
+      ? outsideNodes.filter(rect => rect !== sourceContainer && rect !== targetContainer)
+      : innerObstacles;
+    if (!sourceJunction && sourceSide && !clearLead(sourcePortLead, sourceLeadObstacles)) continue;
+    if (targetSide && !clearLead(targetPortLead, targetLeadObstacles)) continue;
+    const preferredCross = sourceInside
+      ? (portalSide === "left" || portalSide === "right" ? targetPort.point.y : targetPort.point.x)
+      : (portalSide === "left" || portalSide === "right" ? sourcePort.point.y : sourcePort.point.x);
+    const minimum = portalSide === "left" || portalSide === "right" ? frame.y + margin : frame.x + margin;
+    const maximum = portalSide === "left" || portalSide === "right" ? frame.y + frame.height - margin : frame.x + frame.width - margin;
+    const possible = new Set<number>([preferredCross,
+      portalSide === "left" || portalSide === "right" ? sourcePort.point.y : sourcePort.point.x,
+      portalSide === "left" || portalSide === "right" ? targetPort.point.y : targetPort.point.x,
+      (minimum + maximum) / 2]);
+    for (const node of allNodes) if (insideNodes.includes(node.rect)) {
+      const rect = node.rect;
+      if (portalSide === "left" || portalSide === "right") {
+        possible.add(rect.y - margin);
+        possible.add(rect.y + rect.height + margin);
+      } else {
+        possible.add(rect.x - margin);
+        possible.add(rect.x + rect.width + margin);
+      }
+    }
+    for (const route of routed) for (const point of route) {
+      const coordinate = portalSide === "left" || portalSide === "right" ? point.y : point.x;
+      possible.add(coordinate - margin);
+      possible.add(coordinate + margin);
+    }
+    const crossCoordinates = [...possible].filter(value => value >= minimum && value <= maximum)
+      .sort((a, b) => Math.abs(a - preferredCross) - Math.abs(b - preferredCross)).slice(0, 8);
+    for (const crossCoordinate of crossCoordinates) {
+      const portalInside = portal(portalSide, crossCoordinate, true);
+      const portalOutside = portal(portalSide, crossCoordinate, false);
+      const insideStart = sourceInside ? sourceOutside : portalInside;
+      const insideEnd = sourceInside ? portalInside : targetOutside;
+      const outsideStart = sourceInside ? portalOutside : sourceOutside;
+      const outsideEnd = sourceInside ? targetOutside : portalOutside;
+      const allowZeroLength = (start: Point, end: Point, route: Point[]) => route.length >= 2
+        || (route.length === 1 && Math.hypot(start.x - end.x, start.y - end.y) < 0.01);
+      const interiorRoute = orthogonalRoute(insideStart, insideEnd, insideNodes, insideBounds, routed);
+      if (!allowZeroLength(insideStart, insideEnd, interiorRoute)) continue;
+      const exteriorRoute = orthogonalRoute(outsideStart, outsideEnd, outsideNodes, bounds, routed);
+      if (!allowZeroLength(outsideStart, outsideEnd, exteriorRoute)) continue;
+      const points = sourceInside
+        ? simplify([...sourceLead, ...interiorRoute.slice(1), portalOutside,
+          ...exteriorRoute.slice(1), ...targetLead.slice(1)])
+        : simplify([...sourceLead, ...exteriorRoute.slice(1), portalInside,
+          ...interiorRoute.slice(1), ...targetLead.slice(1)]);
+      if (points.length < 2 || routeCrossingCost(points, routed) > 0) {
+        continue;
+      }
+      const score = routeLength(points) + routeBendCount(points) * TURN_COST
+        + targetPortCrowdingCost(targetPort.point, target, routed) + (sourcePort.rank + targetPort.rank) * 2;
+      if (!best || score < best.score) best = { route: points, score };
+      // A shared branch to an unconstrained peer container has no fixed
+      // receiver slot. Port-side and portal ordering already ranks its legal
+      // channels; keep the first obstacle-clear, crossing-free tree branch
+      // instead of rebuilding the same visibility graph for every lane.
+      if (sourceJunction && allowTargetSideLanes) return points;
+    }
+  }
+  return best?.route || [];
+}
+
+function portalExit(port: { point: Point; side: BoundaryPort["side"] }, container: Rect, margin: number): Point {
+  return port.side === "left" ? { x: container.x - margin, y: port.point.y }
+    : port.side === "right" ? { x: container.x + container.width + margin, y: port.point.y }
+      : port.side === "top" ? { x: port.point.x, y: container.y - margin }
+        : { x: port.point.x, y: container.y + container.height + margin };
+}
+
+function routeEdges(edges: ElkExtendedEdge[], nodes: Map<string, PositionedNode>, allNodes: PositionedNode[], bounds: Rect, routed: Point[][], errors: string[], forceReroute = false, environmentFrame?: Rect, alternatePeerLaneOrder = false) {
   const guideNodes = new Map(allNodes.flatMap(node => node.node.id ? [[node.node.id, node] as const] : []));
   const edgesToRoute = edges.flatMap(edge => {
     const sourceId = edge.sources?.[0], targetId = edge.targets?.[0];
@@ -1381,6 +1568,27 @@ function routeEdges(edges: ElkExtendedEdge[], nodes: Map<string, PositionedNode>
     const target = targetId ? nodes.get(targetId) : undefined;
     return source && target && edge.sections?.length ? [{ edge, source, target }] : [];
   }).sort((a, b) => {
+    const peerOwnerId = (item: typeof a, endpoint: "source" | "target") => {
+      const node = endpoint === "source" ? item.source.node : item.target.node;
+      const parent = endpoint === "source" ? item.source.parent : item.target.parent;
+      return node.id?.startsWith("peer-environment:") || node.id?.startsWith("peer-external-environment:")
+        ? node.id : parent?.id?.startsWith("peer-environment:") || parent?.id?.startsWith("peer-external-environment:")
+          ? parent.id : undefined;
+    };
+    const aSourcePeer = peerOwnerId(a, "source"), bSourcePeer = peerOwnerId(b, "source");
+    const aTargetPeer = peerOwnerId(a, "target"), bTargetPeer = peerOwnerId(b, "target");
+    if (aSourcePeer && aSourcePeer === bSourcePeer) {
+      return alternatePeerLaneOrder
+        ? center(a.target.rect).y - center(b.target.rect).y || center(a.source.rect).y - center(b.source.rect).y
+        : center(a.source.rect).y - center(b.source.rect).y
+        || center(a.target.rect).y - center(b.target.rect).y
+        || (a.edge.id || "").localeCompare(b.edge.id || "");
+    }
+    if (aTargetPeer && aTargetPeer === bTargetPeer) {
+      const targetY = (item: typeof a) => sectionPoints(item.edge)[0]?.at(-1)?.y ?? center(item.target.rect).y;
+      return (alternatePeerLaneOrder ? -1 : 1) * (targetY(a) - targetY(b)) || center(a.source.rect).y - center(b.source.rect).y
+        || (a.edge.id || "").localeCompare(b.edge.id || "");
+    }
     const length = (edge: typeof a) => Math.hypot(center(edge.source.rect).x - center(edge.target.rect).x, center(edge.source.rect).y - center(edge.target.rect).y);
     return length(b) - length(a);
   });
@@ -1418,15 +1626,41 @@ function routeEdges(edges: ElkExtendedEdge[], nodes: Map<string, PositionedNode>
     const endpointMoved = !liesOnBoundary(currentStart, source) || !liesOnBoundary(currentEnd, target);
     const routeIsBlocked = currentRoutes.some(route => route.some((point, index) => index > 0 && !clearSegment(route[index - 1], point, blocked)));
     const routeCrossesAnother = currentRoutes.some(route => routeCrossingCost(route, routed) > 0);
-    if (!forceReroute && !endpointMoved && !routeIsBlocked && !routeCrossesAnother) {
+    const routeViolatesContainerTerminal = currentRoutes.some(route =>
+      routeContainerIntersectionCount({ edge: item.edge, points: route }, nodes) > 0);
+    if (!forceReroute && !endpointMoved && !routeIsBlocked && !routeCrossesAnother && !routeViolatesContainerTerminal) {
       routed.push(...currentRoutes);
       continue;
     }
     const sourceSharedRoutes = routed.filter(route => !route.length || !liesOnBoundary(route[0], source));
     const sourceSide = (item.source.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
     const targetSide = (item.target.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
-    const route = orthogonalRouteBetweenNodes(source, target, obstacles, routingBounds(bounds, allNodes), sourceSharedRoutes,
-      routeContainerGuides(guideNodes, item.source, item.target), Boolean(sourceContainer || targetContainer), sourceContainer, targetContainer, sourceSide, targetSide);
+    const isPeerContainer = (node: ElkNode | undefined) => node?.id?.startsWith("peer-environment:")
+      || node?.id?.startsWith("peer-external-environment:");
+    const sourcePeer = isPeerContainer(item.source.node) || isPeerContainer(item.source.parent);
+    const targetPeer = isPeerContainer(item.target.node) || isPeerContainer(item.target.parent);
+    // Only preserve an ELK terminal when the target has a fixed Port side.
+    // An unconstrained Domain endpoint may use any legal boundary point;
+    // retaining ELK's arbitrary point can collapse several incoming routes
+    // onto one narrow wall lane and make a valid fixed-card topology appear
+    // infeasible.
+    const targetPoint = targetPeer || !targetSide ? undefined
+      : currentEnd && liesOnBoundary(currentEnd, target) ? currentEnd : undefined;
+    const exhaustivePortSearch = Boolean(sourceContainer || targetContainer) && !item.edge.id?.startsWith("boundary-link:");
+    // Root peer containers do not declare a fixed Port side. Prefer the side
+    // facing the source through boundaryPorts ordering, but keep all legal
+    // sides available when a neighboring peer blocks that ingress.
+    const effectiveTargetSide = targetSide;
+    const sourceInsideFrame = environmentFrame ? pointInside(center(source), environmentFrame) : false;
+    const targetInsideFrame = environmentFrame ? pointInside(center(target), environmentFrame) : false;
+    const crossesEnvironmentFrame = environmentFrame && sourceInsideFrame !== targetInsideFrame && (sourcePeer || targetPeer);
+    const route = crossesEnvironmentFrame
+      ? routeAcrossEnvironmentFrame(source, target, allNodes, routingBounds(bounds, allNodes), sourceSharedRoutes,
+        sourceContainer, targetContainer, environmentFrame, sourceInsideFrame, sourceSide, effectiveTargetSide, targetPoint,
+        false, targetPeer)
+      : orthogonalRouteBetweenNodes(source, target, obstacles, routingBounds(bounds, allNodes), sourceSharedRoutes,
+        routeContainerGuides(guideNodes, item.source, item.target), exhaustivePortSearch, sourceContainer, targetContainer, sourceSide,
+        effectiveTargetSide, targetPoint, targetPeer);
     if (route.length < 2) {
       errors.push(`Edge "${item.edge.id || "unnamed"}" has no obstacle-clear, crossing-free route in the bounded search.`);
       continue;
@@ -1584,7 +1818,7 @@ function compareEnvironmentQuality(first: ElkNode, second: ElkNode, interfaceGap
  * meant to remove. Score candidate junctions using the actual obstacle-aware
  * routes for the trunk and every branch instead.
  */
-function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<ElkExtendedEdge> {
+function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode, acceptedRoutes?: Point[][], alternateTargetOrder = false): Set<ElkExtendedEdge> {
   const rootNodes = childrenWithin(layout);
   const frameOrigin = { x: frame.x || 0, y: frame.y || 0 };
   const frameEdges = frame.edges || [];
@@ -1593,7 +1827,7 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
   const fanoutSourceIds = new Set(allEdges.filter(edge => edge.id?.startsWith("interface-fanout-trunk:"))
     .map(edge => edge.sources?.[0]).filter((id): id is string => Boolean(id)));
   const routedFanoutEdges = new Set<ElkExtendedEdge>();
-  const existingRoutes: Point[][] = [
+  const existingRoutes: Point[][] = acceptedRoutes || [
     ...rootEdges.filter(edge => !edge.id?.startsWith("interface-fanout-trunk:")
       && !edge.sources?.[0]?.startsWith("interface-junction:")
       && !edge.targets?.[0]?.startsWith("interface-junction:")
@@ -1712,8 +1946,26 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
         addCandidate(obstacle.x + obstacle.width + FANOUT_CLEARANCE + junctionHalfWidth + 2, branchAnchor.y);
       }
     }
+    // A shared split is a real node: an unrelated relationship may not run
+    // through it. Add legal lanes just beyond existing route segments so the
+    // bounded junction search can move the split around otherwise valid direct
+    // links instead of accepting a visually hidden node collision.
+    const junctionRouteClearance = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON
+      + Math.max(junctionHalfWidth, junctionHalfHeight) + 2;
+    for (const route of existingRoutes) for (let index = 1; index < route.length; index += 1) {
+      const start = route[index - 1], end = route[index];
+      if (Math.abs(start.y - end.y) < 0.01 && branchAnchor.x >= Math.min(start.x, end.x)
+        && branchAnchor.x <= Math.max(start.x, end.x)) {
+        addCandidate(branchAnchor.x, start.y - junctionRouteClearance);
+        addCandidate(branchAnchor.x, start.y + junctionRouteClearance);
+      } else if (Math.abs(start.x - end.x) < 0.01 && branchAnchor.y >= Math.min(start.y, end.y)
+        && branchAnchor.y <= Math.max(start.y, end.y)) {
+        addCandidate(start.x - junctionRouteClearance, branchAnchor.y);
+        addCandidate(start.x + junctionRouteClearance, branchAnchor.y);
+      }
+    }
 
-    const pathFor = (from: PositionedNode, to: PositionedNode, routed: Point[][]): Point[] => {
+    const pathFor = (from: PositionedNode, to: PositionedNode, routed: Point[][], pinnedTarget?: Point): Point[] => {
       const containsEndpoint = (container: Rect, endpoint: Rect) => {
         const point = center(endpoint);
         return point.x >= container.x && point.x <= container.x + container.width
@@ -1731,32 +1983,51 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
           || endpoint.parent.id.startsWith("peer-external-environment:"))
         ? rootNodes.get(endpoint.parent.id)?.rect : undefined;
       const guides = routeContainerGuides(rootNodes, from, to);
+      const frameRect = { x: frameOrigin.x, y: frameOrigin.y, width: frame.width || 1, height: frame.height || 1 };
+      const fromInside = pointInside(fromCenter, frameRect), toInside = pointInside(toCenter, frameRect);
       const frameInset = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON + 1;
-      const branchStaysInFrame = startsAtJunction && junctionInsideFrame;
+      // A shared trunk can start at a real Interface Port inside the frame,
+      // while a branch starts at the junction. Both must stay in the frame
+      // whenever both endpoints belong to it; using root bounds for the trunk
+      // lets the search escape the frame and loop back around unrelated peers.
+      const branchStaysInFrame = fromInside && toInside;
+      const fromSide = (from.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
+      const toSide = (to.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
+      if (fromInside !== toInside) {
+        return routeAcrossEnvironmentFrame(startsAtJunction ? from.rect : fromRect, toRect, [...rootNodes.values()], bounds, routed,
+          startsAtJunction ? undefined : endpointContainer(from), endsAtJunction ? endpointContainer(to) : undefined,
+          frameRect, fromInside, fromSide, toSide, pinnedTarget, startsAtJunction,
+          to.node.id?.startsWith("peer-environment:") || to.node.id?.startsWith("peer-external-environment:"),
+          from.node.id, to.node.id);
+      }
       const frameBounds = branchStaysInFrame
         ? { x: frameOrigin.x + frameInset, y: frameOrigin.y + frameInset,
           width: Math.max(1, (frame.width || 1) - frameInset * 2),
           height: Math.max(1, (frame.height || 1) - frameInset * 2) }
         : bounds;
-      const fromSide = (from.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
-      const toSide = (to.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
-      return orthogonalRouteBetweenNodes(fromRect, toRect, obstacles, frameBounds, routed, guides, true,
+      const route = orthogonalRouteBetweenNodes(fromRect, toRect, obstacles, frameBounds, routed, guides, true,
         startsAtJunction ? undefined : endpointContainer(from), endsAtJunction ? undefined : endpointContainer(to), fromSide, toSide);
+      return route;
     };
     const routeCost = (route: Point[]) => route.slice(1).reduce((sum, point, index) =>
       sum + Math.abs(point.x - route[index].x) + Math.abs(point.y - route[index].y), 0)
       + routeBendCount(route) * FANOUT_TURN_COST;
     let best: { point: Point; routes: Map<ElkExtendedEdge, Point[]>; score: number; crossings: number } | undefined;
     const preferredAnchor = `${targetMedian.x},${sourceCenter.y}`;
-    const rankedCandidatePoints = [...candidatePoints.values()]
-      .sort((left, right) => {
+    const eligibleCandidatePoints = [...candidatePoints.values()]
+      .filter(point => {
+        const rect = expanded({ x: point.x - junctionHalfWidth, y: point.y - junctionHalfHeight,
+          width: junction.rect.width || 0, height: junction.rect.height || 0 });
+        return !existingRoutes.some(route => route.some((end, index) => index > 0
+          && segmentIntersectsRect(route[index - 1], end, rect)));
+      });
+    const anchorDistance = (point: Point) => Math.hypot(point.x - branchAnchor.x, point.y - branchAnchor.y);
+    const rankedCandidatePoints = eligibleCandidatePoints.sort((left, right) => {
         if (`${left.x},${left.y}` === preferredAnchor) return -1;
         if (`${right.x},${right.y}` === preferredAnchor) return 1;
-        const anchorDistance = (point: Point) => Math.hypot(point.x - branchAnchor.x, point.y - branchAnchor.y);
         return anchorDistance(left) - anchorDistance(right)
           || Math.hypot(left.x - current.x, left.y - current.y) - Math.hypot(right.x - current.x, right.y - current.y);
-      })
-      .slice(0, 12);
+      }).slice(0, 8);
     for (const point of rankedCandidatePoints) {
       const junctionRect = {
         x: point.x - junctionHalfWidth,
@@ -1764,6 +2035,9 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
         width: junction.rect.width || 0,
         height: junction.rect.height || 0,
       };
+      const junctionSafeRect = expanded(junctionRect);
+      if (existingRoutes.some(route => route.some((segmentEnd, index) => index > 0
+        && segmentIntersectsRect(route[index - 1], segmentEnd, junctionSafeRect)))) continue;
       const overlapsNode = endpoints.some(endpoint => {
         const rect = endpoint.rect;
         return junctionRect.x < rect.x + rect.width + FANOUT_MIN_ENDPOINT_GAP
@@ -1789,8 +2063,8 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
       routed.push(trunkRoute);
       let score = routeCost(trunkRoute);
       const orderedTargets = [...targetNodes].sort((a, b) =>
-        Math.hypot(center(a.rect).x - point.x, center(a.rect).y - point.y)
-        - Math.hypot(center(b.rect).x - point.x, center(b.rect).y - point.y));
+        (alternateTargetOrder ? -1 : 1) * (Math.hypot(center(a.rect).x - point.x, center(a.rect).y - point.y)
+        - Math.hypot(center(b.rect).x - point.x, center(b.rect).y - point.y)));
       let valid = true;
       for (const target of orderedTargets) {
         const branch = branches.find(edge => edge.targets?.[0] === target.node.id);
@@ -1827,8 +2101,14 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
       // complete routed tree can still choose another point when that corner
       // would add an obstacle detour or cross an existing relation.
       score += Math.hypot(point.x - branchAnchor.x, point.y - branchAnchor.y) * FANOUT_ANCHOR_COST;
-      if (crossings === 0 && (!best || crossings < best.crossings || (crossings === best.crossings && score < best.score))) {
+      if (crossings === 0) {
         best = { point, routes: candidateRoutes, score, crossings };
+        // Candidate points are already ranked by the trunk/receiver anchor.
+        // Once the first complete tree clears all route and container checks,
+        // evaluating every remaining junction multiplies the same expensive
+        // A* searches without improving feasibility. The final independent
+        // verifier still decides whether this whole layout is acceptable.
+        break;
       }
     }
     if (!best) continue;
@@ -1851,7 +2131,7 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
 }
 
 /** Refine ELK's environment layout using the actual Domain and Interface nodes in its graph. */
-function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] = [], forceReroute = false): ElkNode {
+function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] = [], forceReroute = false, alternatePeerLaneOrder = false, routeFanoutFirst = false): ElkNode {
   const frame = findNodeById(layout, "environment-frame");
   if (!frame) return layout;
 
@@ -1887,26 +2167,36 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
   // does not fit, the independent validator reports infeasible; never grow the
   // container to make an invalid candidate appear to fit.
 
-  const rootNodes = childrenWithin(layout);
-  const fanoutSources = new Set((layout.edges || []).filter(edge => edge.id?.startsWith("interface-fanout-trunk:"))
+  const frameOrigin = { x: frame.x || 0, y: frame.y || 0 };
+  // Boundary routes live in the root graph while Domain-to-Domain routes live
+  // inside the Environment frame. Convert the latter to root coordinates and
+  // seed both routers with accepted ordinary routes. ELK's provisional shared
+  // tree is not an obstacle to its replacement route.
+  const fanoutSources = new Set([...(layout.edges || []), ...(frame.edges || [])]
+    .filter(edge => edge.id?.startsWith("interface-fanout-trunk:"))
     .map(edge => edge.sources?.[0]).filter((id): id is string => Boolean(id)));
+  const isFanoutEdge = (edge: ElkExtendedEdge) => edge.id?.startsWith("interface-fanout-trunk:")
+    || edge.sources?.[0]?.startsWith("interface-junction:")
+    || edge.targets?.[0]?.startsWith("interface-junction:")
+    || fanoutSources.has(edge.sources?.[0] || "");
+  const boundaryRoutes: Point[][] = (frame.edges || []).filter(edge => !isFanoutEdge(edge)).flatMap(edge => (edge.sections || []).map(section =>
+    [section.startPoint, ...(section.bendPoints || []), section.endPoint]
+      .map(point => ({ x: point.x + frameOrigin.x, y: point.y + frameOrigin.y }))));
+  // Shared trees and direct links can each consume a narrow frame portal.
+  // Search both deterministic route orders and accept only a globally verified
+  // result; the active schedule is part of the candidate geometry search.
+  let routedFanoutEdges = new Set<ElkExtendedEdge>();
+  if (routeFanoutFirst) {
+    routedFanoutEdges = positionInterfaceFanoutJunctions(layout, frame, boundaryRoutes, alternatePeerLaneOrder);
+    boundaryRoutes.push(...[...routedFanoutEdges].flatMap(edge => sectionPoints(edge)));
+  }
+
+  const rootNodes = childrenWithin(layout);
   const boundaryEdges = (layout.edges || []).filter(edge => edge.id?.startsWith("boundary-link:")
     || edge.id?.startsWith("interface-fanout-trunk:")
     || edge.sources?.[0]?.startsWith("interface-junction:")
     || edge.targets?.[0]?.startsWith("interface-junction:")
     || fanoutSources.has(edge.sources?.[0] || ""));
-  const isFanoutEdge = (edge: ElkExtendedEdge) => edge.id?.startsWith("interface-fanout-trunk:")
-    || edge.sources?.[0]?.startsWith("interface-junction:")
-    || edge.targets?.[0]?.startsWith("interface-junction:")
-    || fanoutSources.has(edge.sources?.[0] || "");
-  const frameOrigin = { x: frame.x || 0, y: frame.y || 0 };
-  // Boundary routes live in the root graph while Domain-to-Domain routes live
-  // inside the Environment frame. Convert the latter to root coordinates and
-  // seed the router with them so an outside connection cannot cross a line
-  // that was already routed inside the frame.
-  const boundaryRoutes: Point[][] = (frame.edges || []).flatMap(edge => (edge.sections || []).map(section =>
-    [section.startPoint, ...(section.bendPoints || []), section.endPoint]
-      .map(point => ({ x: point.x + frameOrigin.x, y: point.y + frameOrigin.y }))));
   const domainTitleObstacles: PositionedNode[] = [...rootNodes.values()]
     .filter(node => node.node.id?.startsWith("domain:"))
     .map(node => ({
@@ -1914,6 +2204,8 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
       rect: { x: node.rect.x, y: node.rect.y, width: node.rect.width, height: Math.min(22, node.rect.height) },
       parent: node.parent,
     }));
+  // Route ordinary edges around the already selected shared tree. The
+  // independent verifier still checks every edge and junction together below.
   routeEdges(
     boundaryEdges.filter(edge => !isFanoutEdge(edge)),
     rootNodes,
@@ -1926,9 +2218,13 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
     boundaryRoutes,
     errors,
     forceReroute,
+    rootNodes.get("environment-frame")?.rect,
+    alternatePeerLaneOrder,
   );
-  const routedFanoutEdges = positionInterfaceFanoutJunctions(layout, frame);
-  boundaryRoutes.push(...[...routedFanoutEdges].flatMap(edge => sectionPoints(edge)));
+  if (!routeFanoutFirst) {
+    routedFanoutEdges = positionInterfaceFanoutJunctions(layout, frame, boundaryRoutes, alternatePeerLaneOrder);
+    boundaryRoutes.push(...[...routedFanoutEdges].flatMap(edge => sectionPoints(edge)));
+  }
   const boundaryExtents = routeExtents(boundaryRoutes);
   const rootOffset = { x: Math.max(0, -boundaryExtents.left), y: Math.max(0, -boundaryExtents.top) };
   if (rootOffset.x || rootOffset.y) {
@@ -1957,7 +2253,7 @@ export function refineEnvironmentGraphLayout(
   options: EnvironmentGraphLayoutOptions = {},
 ): ElkNode {
   compactEnvironmentDomainInterfaceGroups(layout, options.interfaceGap ?? DEFAULT_DOMAIN_INTERFACE_GAP, options.minimumNodeSizes);
-  return refineEnvironmentGraphLayoutInPlace(layout, errors, forceReroute);
+  return refineEnvironmentGraphLayoutInPlace(layout, errors, forceReroute, options.alternatePeerLaneOrder, options.routeFanoutFirst);
 }
 
 /** Search interface order from an existing ELK arrangement. This allows tests
@@ -1969,12 +2265,20 @@ export function optimizeEnvironmentGraphLayout(
   options: EnvironmentGraphLayoutOptions = {},
 ): ElkNode {
   const interfaceGap = options.interfaceGap ?? DEFAULT_DOMAIN_INTERFACE_GAP;
-  const raw = improveStraightFanoutLane(structuredClone(layout));
-  compactEnvironmentDomainInterfaceGroups(raw, interfaceGap, options.minimumNodeSizes);
-  applyAnchorInterfaceOrder(raw, interfaceGap, options.minimumNodeSizes);
+  const raw = options.routedBaseline
+    ? structuredClone(layout)
+    : improveStraightFanoutLane(structuredClone(layout));
+  if (!options.routedBaseline) {
+    compactEnvironmentDomainInterfaceGroups(raw, interfaceGap, options.minimumNodeSizes);
+    applyAnchorInterfaceOrder(raw, interfaceGap, options.minimumNodeSizes);
+  }
   const completeRouteBaseline = structuredClone(raw);
-  const completeRouteErrors: string[] = [];
-  refineEnvironmentGraphLayoutInPlace(completeRouteBaseline, completeRouteErrors, true);
+  const completeRouteErrors = options.routedBaseline
+    ? [...(options.routedBaselineErrors || [])]
+    : [];
+  if (!options.routedBaseline) {
+    refineEnvironmentGraphLayoutInPlace(completeRouteBaseline, completeRouteErrors, false, options.alternatePeerLaneOrder, options.routeFanoutFirst);
+  }
   // A raw ELK route is never a legal fallback: it has not passed the same
   // obstacle, endpoint, and crossing checks as the refined candidate.
   const fallbackLayout = completeRouteBaseline;
@@ -1989,22 +2293,28 @@ export function optimizeEnvironmentGraphLayout(
     fanoutBends: fanoutBendCount(candidateBaseline),
     fanoutReversalDistance: fanoutRouteReversalDistance(candidateBaseline),
   };
-  const optimizedInterfaces = fallbackErrors.length
-    ? {
-      layout: fallbackLayout,
-      errors: fallbackErrors,
-      crossings: edgeCrossingCount(fallbackLayout),
-      nodeIntersections: edgeNodeIntersectionCount(fallbackLayout),
-    }
-    : optimizeInterfaceCardOrder(
-      completeRouteBaseline,
-      completeRouteErrors,
-      hardBaseline,
-      fallbackLayout,
-      fallbackErrors,
-      interfaceGap,
-      options.minimumNodeSizes,
-    );
+  if (options.searchInterfaceOrder === false) {
+    const baselineErrors = [...fallbackErrors];
+    recordCrossingRoutes(candidateBaseline, baselineErrors);
+    recordInvalidContainerRoutes(candidateBaseline, baselineErrors);
+    errors.push(...new Set(baselineErrors));
+    return includeGraphContentInBounds(candidateBaseline);
+  }
+  // A failed initial route is evidence that the current ordering is bad, not
+  // that other legal Port assignments are infeasible. Search them even when
+  // ELK's first complete routing reports obstacles or crossings; every trial
+  // is rebuilt and checked against the same hard constraints below.
+  const optimizedInterfaces = optimizeInterfaceCardOrder(
+    completeRouteBaseline,
+    completeRouteErrors,
+    hardBaseline,
+    fallbackLayout,
+    fallbackErrors,
+    interfaceGap,
+    options.minimumNodeSizes,
+    options.alternatePeerLaneOrder,
+    options.routeFanoutFirst,
+  );
   const bestErrors = optimizedInterfaces.errors;
   const best = optimizedInterfaces.layout;
   recordCrossingRoutes(best, bestErrors);

@@ -220,12 +220,19 @@ export function validateEnvironmentLayout(request: GraphLayoutRequest, graph: El
       const owner = output.parent;
       const ownerOutput = owner?.id ? outputNodes.get(owner.id) : undefined;
       const ownerInput = owner?.id ? originalNodes.get(owner.id) : undefined;
-      const slot = ownerInput?.node.graphPortSlots?.find((item: GraphPortSlot) => item.id === constraint.slotId);
+      const selectedConstraint = output.node.graphPortConstraint || constraint;
+      const slot = ownerInput?.node.graphPortSlots?.find((item: GraphPortSlot) => item.id === selectedConstraint.slotId);
       const legal = ownerInput?.node.graphPortSlots || [];
       const matching = legal.filter((candidate: GraphPortSlot) => candidate.side === constraint.side);
-      const usedSlot = matching.find((candidate: GraphPortSlot) => Math.abs((output.node.x || 0) - candidate.x) <= EPSILON
-        && Math.abs((output.node.y || 0) - candidate.y) <= EPSILON);
-      if (!slot || slot.side !== constraint.side || !usedSlot || !ownerOutput) {
+      const verticalSide = constraint.side === "left" || constraint.side === "right";
+      const fixedCrossAxis = verticalSide
+        ? Math.abs((output.node.x || 0) - (original.node.x || 0)) <= EPSILON
+        : Math.abs((output.node.y || 0) - (original.node.y || 0)) <= EPSILON;
+      const rankMatches = slot && (verticalSide
+        ? Math.abs((output.node.y || 0) - slot.y) <= EPSILON
+        : Math.abs((output.node.x || 0) - slot.x) <= EPSILON);
+      if (!slot || selectedConstraint.side !== constraint.side || slot.side !== constraint.side
+        || !matching.includes(slot) || !fixedCrossAxis || !rankMatches || !ownerOutput) {
         diagnostics.push(diagnostic("port-slot", `Port "${id}" is outside its fixed legal ${constraint.side} slots.`, [], [id, owner?.id || ""]));
       }
     }
@@ -240,10 +247,10 @@ export function validateEnvironmentLayout(request: GraphLayoutRequest, graph: El
       const childInput = child.id ? originalNodes.get(child.id) : undefined;
       if (!childInput?.node.graphPortConstraint) continue;
       const constraint = childInput.node.graphPortConstraint;
-      const childSlot = slots.find((slot: GraphPortSlot) => slot.side === constraint.side
-        && Math.abs((child.x || 0) - slot.x) <= EPSILON && Math.abs((child.y || 0) - slot.y) <= EPSILON);
-      if (!childSlot || used.has(childSlot.id)) diagnostics.push(diagnostic("port-slot-uniqueness", `Port slots on "${id}" are not a one-to-one assignment.`, [], [id, child.id || ""]));
-      else used.add(childSlot.id);
+      const assignedConstraint = (child as GraphInputNode).graphPortConstraint || constraint;
+      const assigned = slots.find((slot: GraphPortSlot) => slot.id === assignedConstraint.slotId && slot.side === constraint.side);
+      if (!assigned || used.has(assigned.id)) diagnostics.push(diagnostic("port-slot-uniqueness", `Port slots on "${id}" are not a one-to-one assignment.`, [], [id, child.id || ""]));
+      else used.add(assigned.id);
     }
   }
 
@@ -329,8 +336,31 @@ export function validateEnvironmentLayout(request: GraphLayoutRequest, graph: El
       }
     }
   }
-  for (let first = 0; first < routeRefs.length; first += 1) for (let second = first + 1; second < routeRefs.length; second += 1) {
-    const a = routeRefs[first], b = routeRefs[second];
+  const fanoutTrunks = actualRefs.map(ref => ref.edge).filter(edge => edge.id?.startsWith("interface-fanout-trunk:"));
+  for (const trunk of fanoutTrunks) {
+    const junctionId = trunk.targets?.[0] || "";
+    const branches = actualRefs.map(ref => ref.edge).filter(edge => edge.sources?.[0] === junctionId);
+    if (!junctionId.startsWith("interface-junction:") || branches.length < 2) {
+      diagnostics.push(diagnostic("junction-topology", `Shared trunk "${trunk.id || ""}" has no explicit junction with at least two branches.`, [trunk.id || ""]));
+    }
+  }
+  return diagnostics;
+}
+
+/** Count crossing pairs as a soft layout objective, separate from hard validity. */
+export function listEnvironmentCrossingPairs(graph: ElkNode): Array<[string, string]> {
+  const refs: RouteRef[] = [];
+  for (const { edge, origin } of edgesOf(graph)) {
+    for (const points of pathOf(edge, origin)) refs.push({
+      edgeId: edge.id || "",
+      sourceId: edge.sources?.[0] || "",
+      targetId: edge.targets?.[0] || "",
+      points,
+    });
+  }
+  const crossings: Array<[string, string]> = [];
+  for (let first = 0; first < refs.length; first += 1) for (let second = first + 1; second < refs.length; second += 1) {
+    const a = refs[first], b = refs[second];
     if (a.edgeId === b.edgeId) continue;
     const sharedTree = (a.sourceId === b.sourceId && a.sourceId.startsWith("interface-junction:"))
       || (a.targetId === b.sourceId && a.targetId.startsWith("interface-junction:"))
@@ -342,18 +372,13 @@ export function validateEnvironmentLayout(request: GraphLayoutRequest, graph: El
         || equal(a.points[i], b.points[j - 1]) || equal(a.points[i], b.points[j]);
       if (!(sharedTree && sharedEndpoint)) crosses = true;
     }
-    if (crosses) diagnostics.push(diagnostic("edge-crossing", `Relationships "${a.edgeId}" and "${b.edgeId}" cross.`, [a.edgeId, b.edgeId]));
+    if (crosses) crossings.push([a.edgeId, b.edgeId]);
   }
+  return crossings;
+}
 
-  const fanoutTrunks = actualRefs.map(ref => ref.edge).filter(edge => edge.id?.startsWith("interface-fanout-trunk:"));
-  for (const trunk of fanoutTrunks) {
-    const junctionId = trunk.targets?.[0] || "";
-    const branches = actualRefs.map(ref => ref.edge).filter(edge => edge.sources?.[0] === junctionId);
-    if (!junctionId.startsWith("interface-junction:") || branches.length < 2) {
-      diagnostics.push(diagnostic("junction-topology", `Shared trunk "${trunk.id || ""}" has no explicit junction with at least two branches.`, [trunk.id || ""]));
-    }
-  }
-  return diagnostics;
+export function countEnvironmentCrossings(graph: ElkNode): number {
+  return listEnvironmentCrossingPairs(graph).length;
 }
 
 export function environmentLayoutConflicts(diagnostics: GraphLayoutDiagnostic[]): string[] {

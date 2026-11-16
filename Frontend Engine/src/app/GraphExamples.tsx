@@ -103,9 +103,9 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
       "elk.layered.thoroughness": "8",
     },
     children: [
-      { id: "peer-environment:notifications", width: 176, height: 96, graphPortSlots: [{ id: "notice-slot-1", x: 14, y: 40, side: "left" }],
+      { id: "peer-environment:notifications", width: 176, height: 96, graphPortSlots: [{ id: "notice-slot-1", x: 26, y: 40, side: "right" }],
         layoutOptions: { "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.padding": "[top=32,left=14,bottom=14,right=14]", "elk.spacing.nodeNode": "18" },
-        children: [{ id: "interface:notice-api", width: 136, height: 38, x: 14, y: 40, graphBoundary: true, graphPortConstraint: { side: "left", slotId: "notice-slot-1" } } as GraphInputNode] },
+        children: [{ id: "interface:notice-api", width: 136, height: 38, x: 26, y: 40, graphBoundary: true, graphPortConstraint: { side: "right", slotId: "notice-slot-1" } } as GraphInputNode] },
       frame(),
     ],
     edges: [{ id: "boundary-link:notice-api", sources: ["interface:notice-api"], targets: ["domain:workspace"] }],
