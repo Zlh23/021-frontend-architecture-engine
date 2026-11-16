@@ -1,9 +1,9 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import { graphLayoutCacheKey } from "./graphLayoutKey";
-import type { GraphLayoutRequest, GraphLayoutResult, GraphViewportSize } from "./graphTypes";
-import { fallbackElkLayout } from "./layoutGeometry";
-import { compactEnvironmentDomainInterfaceGroups, edgeCrossingCount, edgeNodeIntersectionCount, optimizeEnvironmentGraphLayout, refineEnvironmentGraphLayout, type EnvironmentGraphLayoutOptions } from "./environmentRouting";
-import { DEFAULT_DOMAIN_INTERFACE_GAP } from "./environmentRouting";
+import { graphLayoutCacheKey } from "./graphLayoutKey.ts";
+import type { GraphLayoutDiagnostic, GraphLayoutRequest, GraphLayoutResult, GraphViewportSize } from "./graphTypes";
+import { fallbackElkLayout } from "./layoutGeometry.ts";
+import { compactEnvironmentDomainInterfaceGroups, edgeCrossingCount, edgeNodeIntersectionCount, environmentRouteMetrics, optimizeEnvironmentGraphLayout, refineEnvironmentGraphLayout, type EnvironmentGraphLayoutOptions } from "./environmentRouting.ts";
+import { environmentLayoutConflicts, validateEnvironmentLayout } from "./environmentLayoutValidator.ts";
 
 function measuredNodeSizes(graph: ElkNode): NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> {
   const sizes: NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> = {};
@@ -15,23 +15,6 @@ function measuredNodeSizes(graph: ElkNode): NonNullable<EnvironmentGraphLayoutOp
   };
   visit(graph);
   return sizes;
-}
-
-function environmentInterfaceGap(request: GraphLayoutRequest): number {
-  const value = request.options?.environmentInterfaceGap;
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, value)
-    : DEFAULT_DOMAIN_INTERFACE_GAP;
-}
-
-function applyEnvironmentInterfaceGap(graph: ElkNode, gap: number): void {
-  const visit = (node: ElkNode) => {
-    if (node.id?.startsWith("domain:") && node.children?.length) {
-      node.layoutOptions = { ...node.layoutOptions, "elk.spacing.nodeNode": String(gap) };
-    }
-    for (const child of node.children || []) visit(child);
-  };
-  visit(graph);
 }
 
 function collectLayoutEdges(layout: ElkNode): ElkExtendedEdge[] {
@@ -73,8 +56,9 @@ function candidateQuality(layout: ElkNode, viewport: GraphViewportSize, errors: 
   const aspectError = Math.abs(Math.log(graphAspect / viewportAspect));
   const nodeArea = collectLeafLayoutRects(layout).reduce((sum, node) => sum + node.width * node.height, 0);
   const density = nodeArea / Math.max(1, width * height);
+  const route = environmentLayout ? environmentRouteMetrics(layout) : undefined;
   return [errors.length, missingRoutes, edgeCrossingCount(layout), environmentLayout ? edgeNodeIntersectionCount(layout) : 0,
-    countLeafNodeOverlaps(layout), aspectError, -zoomToFit, -density];
+    countLeafNodeOverlaps(layout), ...(route ? [route.totalRouteLength, route.routeBends, -density, -zoomToFit] : [aspectError, -zoomToFit, -density])];
 }
 
 function compareQuality(a: number[], b: number[]): number {
@@ -104,18 +88,60 @@ function applyMeasuredSizes(graph: ElkNode, sizes: GraphLayoutRequest["measuredN
   return graph;
 }
 
+function restoreFixedGeometry(graph: ElkNode, input: ElkNode): ElkNode {
+  const originals = new Map<string, ElkNode>();
+  const index = (node: ElkNode) => { if (node.id) originals.set(node.id, node); for (const child of node.children || []) index(child); };
+  index(input);
+  const restore = (node: ElkNode, parentId?: string) => {
+    const original = node.id ? originals.get(node.id) : undefined;
+    if (!original) return;
+    if (original.width !== undefined) node.width = original.width;
+    if (original.height !== undefined) node.height = original.height;
+    const port = original as ElkNode & { graphPortConstraint?: { slotId?: string } };
+    if (port.graphPortConstraint) {
+      const parent = parentId ? originals.get(parentId) as (ElkNode & { graphPortSlots?: Array<{ id: string; x: number; y: number }> }) | undefined : undefined;
+      const slot = parent?.graphPortSlots?.find(item => item.id === port.graphPortConstraint?.slotId);
+      if (slot) { node.x = slot.x; node.y = slot.y; }
+      else { node.x = original.x; node.y = original.y; }
+    }
+    for (const child of node.children || []) restore(child, node.id);
+  };
+  restore(graph);
+  return graph;
+}
+
+function routeDiagnostics(messages: string[]): GraphLayoutDiagnostic[] {
+  return messages.map(message => {
+    const match = message.match(/Edge "([^"]+)"/);
+    return { code: "route-search", message, edgeIds: match ? [match[1]] : [], nodeIds: [] };
+  });
+}
+
+function infeasibleResult(request: GraphLayoutRequest, cacheKey: string, diagnostics: GraphLayoutDiagnostic[]): GraphLayoutResult {
+  const details = diagnostics.length ? diagnostics : [{
+    code: "search-exhausted", message: "The bounded candidate search found no independently verified feasible Environment layout.", edgeIds: [], nodeIds: [],
+  }];
+  const conflicts = environmentLayoutConflicts(details);
+  if (!conflicts.length) for (const candidate of request.candidates) {
+    const collect = (node: ElkNode) => {
+      for (const edge of node.edges || []) if (edge.id) conflicts.push(edge.id);
+      for (const child of node.children || []) collect(child);
+    };
+    collect(candidate);
+  }
+  return { status: "infeasible", cacheKey, diagnostics: details, conflicts: [...new Set(conflicts)], searchComplete: false };
+}
+
 export async function calculateGraphLayout(request: GraphLayoutRequest, cacheKey = graphLayoutCacheKey(request)): Promise<GraphLayoutResult> {
   const candidates = request.candidates.map(candidate => applyMeasuredSizes(structuredClone(candidate), request.measuredNodeSizes));
-  const gap = environmentInterfaceGap(request);
-  if (request.mode === "environment") candidates.forEach(candidate => applyEnvironmentInterfaceGap(candidate, gap));
   type LayoutCandidate = { graph: ElkNode; errors: string[]; minimumNodeSizes: NonNullable<EnvironmentGraphLayoutOptions["minimumNodeSizes"]> };
   const rawCandidates: Array<LayoutCandidate | undefined> = [];
   for (let offset = 0; offset < candidates.length; offset += 2) {
     const batch = await Promise.all(candidates.slice(offset, offset + 2).map(async input => {
       try {
         const minimumNodeSizes = measuredNodeSizes(input);
-        const graph = await layoutWithElk(structuredClone(input));
-        if (request.mode === "environment") compactEnvironmentDomainInterfaceGroups(graph, gap, minimumNodeSizes);
+        const graph = restoreFixedGeometry(await layoutWithElk(structuredClone(input)), input);
+        if (request.mode === "environment") compactEnvironmentDomainInterfaceGroups(graph, undefined, minimumNodeSizes);
         return { graph, errors: [] as string[], minimumNodeSizes };
       } catch {
         return undefined;
@@ -123,42 +149,42 @@ export async function calculateGraphLayout(request: GraphLayoutRequest, cacheKey
     }));
     rawCandidates.push(...batch);
   }
-  const ranked = rawCandidates.filter((item): item is LayoutCandidate => item !== undefined)
-    .sort((a, b) => compareQuality(candidateQuality(a.graph, request.viewport, a.errors, request.mode === "environment"),
-      candidateQuality(b.graph, request.viewport, b.errors, request.mode === "environment")));
-  if (!ranked.length) throw new Error("No graph layout candidate could be computed.");
-  if (request.mode === "project") return { graph: ranked[0].graph, errors: ranked[0].errors, cacheKey };
-
-  const routed: Array<{ graph: ElkNode; errors: string[] }> = [];
-  for (const seed of ranked.slice(0, 2)) {
-    const errors: string[] = [];
-    routed.push({ graph: optimizeEnvironmentGraphLayout(structuredClone(seed.graph), errors, {
-      interfaceGap: gap,
-      minimumNodeSizes: seed.minimumNodeSizes,
-    }), errors });
+  const computed = rawCandidates.filter((item): item is LayoutCandidate => item !== undefined);
+  if (request.mode === "project") {
+    const ranked = computed
+      .sort((a, b) => compareQuality(candidateQuality(a.graph, request.viewport, a.errors, false),
+        candidateQuality(b.graph, request.viewport, b.errors, false)));
+    if (!ranked.length) throw new Error("No graph layout candidate could be computed.");
+    return { status: "success", graph: ranked[0].graph, errors: [], diagnostics: [], cacheKey };
   }
-  routed.sort((a, b) => compareQuality(candidateQuality(a.graph, request.viewport, a.errors, true),
-    candidateQuality(b.graph, request.viewport, b.errors, true)));
-  return { ...routed[0], cacheKey };
+
+  const feasible: Array<{ graph: ElkNode; score: number[] }> = [];
+  const failures: GraphLayoutDiagnostic[] = [];
+  for (const seed of computed) {
+    const errors: string[] = [];
+    const graph = optimizeEnvironmentGraphLayout(structuredClone(seed.graph), errors, {
+      minimumNodeSizes: seed.minimumNodeSizes,
+    });
+    const validation = validateEnvironmentLayout(request, graph);
+    if (validation.length || errors.length) failures.push(...validation, ...routeDiagnostics(errors));
+    else feasible.push({ graph, score: candidateQuality(graph, request.viewport, [], true) });
+  }
+  feasible.sort((a, b) => compareQuality(a.score, b.score));
+  if (!feasible.length) return infeasibleResult(request, cacheKey, failures);
+  return { status: "success", graph: feasible[0].graph, errors: [], diagnostics: [], cacheKey };
 }
 
 export async function calculateFallbackLayout(request: GraphLayoutRequest, error: unknown, cacheKey = graphLayoutCacheKey(request)): Promise<GraphLayoutResult> {
   const errors = [`ELK layout failed: ${error instanceof Error ? error.message : String(error)}`];
   const input = applyMeasuredSizes(structuredClone(request.candidates[0]), request.measuredNodeSizes);
   const minimumNodeSizes = measuredNodeSizes(input);
-  const gap = environmentInterfaceGap(request);
-  if (request.mode === "environment") applyEnvironmentInterfaceGap(input, gap);
   let graph = fallbackElkLayout(input, request.viewport.width);
   if (request.mode === "environment") {
-    try { graph = refineEnvironmentGraphLayout(graph, errors, false, { interfaceGap: gap, minimumNodeSizes }); }
+    try { graph = refineEnvironmentGraphLayout(graph, errors, false, { minimumNodeSizes }); }
     catch (refineError) {
       errors.push(`Fallback routing failed: ${refineError instanceof Error ? refineError.message : String(refineError)}`);
-      const clearRoutes = (node: ElkNode) => {
-        for (const edge of node.edges || []) if (edge.sources?.length && edge.targets?.length) edge.sections = [];
-        for (const child of node.children || []) clearRoutes(child);
-      };
-      clearRoutes(graph);
     }
   }
-  return { graph, errors, cacheKey };
+  if (request.mode === "project") return { status: "success", graph, errors: [], diagnostics: [], cacheKey };
+  return infeasibleResult(request, cacheKey, [...validateEnvironmentLayout(request, graph), ...routeDiagnostics(errors)]);
 }

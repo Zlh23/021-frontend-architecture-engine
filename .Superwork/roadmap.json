@@ -157,6 +157,116 @@
             "已修复目录诊断：将 Frontend Engine/tests 改为 Frontend Engine/Test，并同步 package.json 测试脚本。MCP read_project_map(includeDiagnostics=true) 返回 errors=0、warnings=0。",
             "验证结果：npm test 3/3 通过（含四个同域接口的对齐、8 图单位紧凑间距和 Domain 紧贴内容边界的浏览器回归）；npm run lint、npm run typecheck 和隔离 FE_TEST_DIST_DIR 的 Next.js production build 均通过；git diff --check 通过。生产 build 与测试运行分开执行，避免 Next.js 并发改写 tsconfig include。尚未推送、打 Tag 或发布。"
           ]
+        },
+        {
+          "id": "constrained-planar-environment-layout",
+          "title": "重构 Environment 图的固定卡片与端口约束布局",
+          "details": "彻底重构 021 公共图模块的 Environment 布局与路由，以 Feature「通用图布局与 Worker 引擎」中“Environment 图中的 Domain 与 Interface 分组”和“布局模型、硬约束与理论依据”为唯一契约。当前实现仅用交叉数给候选排序且在路由失败时清空 edge.sections 隐藏边；它不满足完整性与零交叉硬约束。不得以改间距或针对单张截图加特例替代算法重构。\n\n设计先行：新增独立于候选生成/打分/绘制的 Environment 布局验证器，输入原始请求与候选输出，逐项核对所有有向关系和端口端点、固定 Domain/Port 几何、合法槽位顺序、节点重叠、容器障碍边界、边间相交以及共享树分支/junction 拓扑。候选的评分不能充当验证。验证通过才可构造 success；搜索结束或预算耗尽而没有经验证解时返回显式 infeasible/搜索未穷尽状态与冲突关系 ID，不得清空 sections、删除边或把 ELK 初始路线当成功。\n\n数学模型为受约束的层级正交图绘制：Environment/Domain 容器与 Domain 卡片使用输入固定宽高；Domain 仅允许整体平移，不能缩放或重算宽高。Interface Port 的尺寸、所属关系、边界侧与固定槽位集合固定，只允许对输入声明的合法槽位/顺序做排列。所有有向输入关系映射为实际端口连接；多目标关系作为具名共享树路由，在分叉处保留显式 junction。路由避开非端点 Domain/Environment 和其他节点障碍。\n\n先说明搜索边界与可行性：有限 Domain/Port 排列候选与候选位置/正交路由搜索是工程启发式；受限坐标网格上的穷举仅在有限域完整枚举且有独立验证器时能证明该离散实例无解，不能据此宣称连续空间全局完备。ELK Layered crossing minimization 是启发式，不能给出零交叉或固定端口可行性保证。仅返回已验证可行布局；无法证明则显式报告 infeasible 或 search-exhausted，保留冲突边，不伪造证明。\n\n算法依据引用 Feature 已记录的 ELK Layered 与 Constraining the Model、Hegemann/Wolff 2023 初始布局/重叠处理/路由/边排序/nudging 流水线及固定端口/嵌套平面图约束研究。实现先建立几何验证和真实 fixture，再重构 Domain 排列/整体平移、Port 合法换序、共享多目标正交路由、infeasible Worker/API 结果和缓存版本；只有满足硬约束后才优化长度、弯折、紧凑度与 viewport 利用率。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "Environment API 明确区分 success 与 infeasible/search-exhausted；success 的图包含全部输入有向关系，每条关系/端口边恰有可渲染完整路径。失败保留冲突关系 ID 和原因，绝不隐藏、清空、合并或遗漏边。",
+            "独立几何验证器不复用候选打分，验证源/目标关系 ID 与精确合法端口、固定 Domain/Environment/Port 尺寸和所属几何、Port 固定侧及槽位排列、节点重叠、边正交性、零交叉、容器边界/障碍相交和共享分支/junction 拓扑。验证器对成功结果必须全部通过。",
+            "Domain 卡片严格保留输入宽高、形状及样式，只能整体平移；Port 保留输入尺寸、Domain 归属、边界侧和声明槽位，仅在合法槽位集合间换序；不可为了路径空间重排容器或改变尺寸。",
+            "共享多目标关系保留关系 ID、树形拓扑、共享 trunk 和正确 junction；不同源端口关系不得误合并。每条普通关系端点落在请求指定真实 Interface/Port。",
+            "候选搜索评估 Domain 排列与整体位置、合法 Port 顺序、完整共享树正交路由；硬约束验证通过之前不计算可行解分数。搜索边界、启发式与任何可证明的离散穷举范围写入文档；ELK crossing minimization 不宣称可行性或零交叉保证。",
+            "可复现 fixture 覆盖 019 当前真实图、三条并行进入同一 Domain 的不同接口、共享源一对多和分支点、回调/反向边、外部 Environment、长边、Port 换序可解交叉、固定条件不可行图；逐个核对关系清单、端点和几何验证结果。",
+            "独立几何测试对上述 fixture 检查完整性、固定几何、槽位约束、零交叉、障碍相交、共享 junction 与明确 infeasible 冲突集合；增加验证器自身对人工构造交叉/穿障/漏边/错端点/变尺寸候选的负例。",
+            "保留 Worker 异步执行、过期结果丢弃与稳定缓存；缓存键含新算法版本、关系结构、固定节点几何、Port 槽位/排序、视口和布局选项。Worker 传递显式 infeasible 结果而不是把它降级为成功 fallback。",
+            "更新 USAGE 与 Feature/任务证据，说明输入契约、Host success/infeasible API、冲突诊断、完整搜索边界及 ELK/Hegemann-Wolff/端口约束研究依据；验证 021 Environment 示例及 019 当前图，记录图名、版本、缩放和结果。",
+            "项目 lint、typecheck、完整自动化测试与 Next.js production build 全部通过；改动仅在 021，不推送、不打 Tag、不发布。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "实现由 021 项目 Agent 完成，主 Agent 独立复核。Environment API 区分 success 与 infeasible；独立几何验证器检查关系完整性、真实端口端点、固定 Domain/Environment/Port 几何、槽位约束、节点重叠、正交性、零交叉、容器/障碍相交和共享分支拓扑。固定尺寸的 Domain 仅整体移动；Port 保持边界侧与声明槽位，只允许槽位换序。Worker、过期结果处理、算法版本与稳定缓存键均保留。",
+            "独立回归 `FE_TEST_BASE_URL=http://127.0.0.1:3222 npm test`：12/12 通过，包含浏览器组件契约、Environment 图完整节点与路径、固定几何与 Port 槽位、共享分叉、障碍与负例、019 Backend/Frontend 真实关系 fixture。",
+            "工具链按顺序验证：`npm run lint` 通过；`npm run typecheck` 通过；其后 `npm run build` 完整通过，包括 TypeScript 检查与静态页面 4/4 生成；`git diff --check` 通过。并发运行 typecheck/build 曾因配置竞争产生 TS5097，顺序复验稳定通过，未加临时 workaround。",
+            "浏览器验收：021 Environment 示例和 Project 示例均显示完整关系路径；Environment SVG 三层顺序为背景填充 → 关系路径/共享 junction → 节点边框与文字，背景不遮线、路径不压文字；节点库存含外部 `interface:notice-api`。019 Superwork Backend Environment 图在 100% 缩放下复核，所有关系端点可见，未观察到路径穿过无关 Domain。",
+            "本次源码及文档变更限定在 021；未修改 019 源码，未推送、未打 Tag、未发布。"
+          ]
+        },
+        {
+          "id": "render-edge-routes-above-container-fills",
+          "title": "确保图关系连线不被容器背景遮挡",
+          "details": "浏览器实图核对发现 GraphCanvas 当前 SVG 先绘制全部 edge path，再绘制 Environment frame/Domain/Port 节点；不透明容器填充会把外部到内部的关系路径遮住，导致路径虽存在于 DOM 却在界面不可见。先核对 GraphCanvas 的 renderNode/renderEdge 回调契约与路径层级，再提供通用绘制阶段：容器填充/边框在底层、关系路径在容器之上、节点内容与文字在路径之上；叶节点（含真实 Interface/Port 与外部 peer）保持在路径上方并确保路径端点落到请求指定端口。通过 renderNode 的显式阶段参数让宿主将容器外观拆为背景与前景内容，不按业务 ID/data 特例判断层级。共享 junction、可交互节点及现有平移/键盘交互保持正常。布局验证器继续独立执行零交叉、穿障、固定 Domain 尺寸和 Port 槽位硬约束，绘制层级不得隐藏任何几何违规。同步修复浏览器断言中的模型节点全集，包含实际外部 interface:notice-api。仅修改 021，不推送或发布。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "GraphCanvas 通用 SVG 顺序将透明画布与所有容器填充/边框置于关系路径之前，路径置于节点文字和前景内容之前；容器识别基于布局树层级/显式 renderNode 阶段，不使用业务数据 ID 特例。",
+            "renderNode API 有明确背景/内容阶段：宿主可分离容器填充与标题，普通叶节点可继续完整绘制；renderEdge 保留原边、路径与分段索引语义。Environment frame、Domain 填充不会遮挡边，frame/Domain/Port 文字不被边覆盖。",
+            "所有关系路径在深浅背景的真实浏览器截图中可见，路径端点到达输入指定的实际 Interface/Port；共享 junction、外部 Environment peer、Project graph 自定义节点交互与既有 SVG 命中行为完整。",
+            "Project graph 与 Environment graph 的浏览器回归根据输入模型逐一核对节点及路径清单，明确包含真实外部 interface:notice-api；图层顺序和每一关系路径可见性有浏览器级证据，server 不可用时明确失败而不是 skip/pass。",
+            "布局 verifier 的固定 Domain 几何、Port 槽位/归属、零交叉与穿障硬约束不变；任何渲染阶段都不修改或掩盖布局几何。",
+            "主 Agent 环境中的 npm test、npm run lint、npm run typecheck 与完整 npm run build 全部通过；保留各命令实测结果。改动仅在 021，不推送、不打 Tag、不发布。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "主 Agent 在 021 Chrome 实际检查发现：SVG 顺序为画布背景 → 关系 path → environment/domain/port 节点；后绘制的不透明 frame/domain 矩形遮挡外部到内部路径。DOM 中虽然有 3 条 Environment path 与 5 条 Project path，截图中关系线几乎不可见。",
+            "实现必须通过层级/图层解决遮挡并在浏览器实图验收；不能只依赖节点/路径 DOM 数量、stroke 对比度或 CSS selector 断言。",
+            "实现已将 GraphCanvas SVG 分为所有卡片背景、关系路径、卡片边框与文字三层；path 节点提供精确 edge ID 属性，通用 `renderNode` 可按 background/content 阶段返回内容。节点根 layout wrapper 不参与绘制。021 Environment 与 Project renderer 已把填充和描边/文案分开，背景卡片不再盖住路径。",
+            "浏览器测试断言 Environment 三条关系路径全部可见、edge ID 精确匹配，且 SVG 子节点顺序保证路径位于 Environment frame 背景之上和所有节点前景之下；同一用例继续核对标题/Port 可读性、固定 Port 几何及高对比度。尚待主 Agent 对最新 screenshot 和浏览器运行结果复核。",
+            "主 Agent 复验（用户提供）：在当前 127.0.0.1:3222 浏览器中 Environment 与 Project 关系路径已清晰可见；`FE_TEST_BASE_URL=http://127.0.0.1:3222 npm test` 12/12 通过，`npm run lint` 通过。主 Agent 此前并发运行 typecheck/build 得到 TS5097。任务 Agent 检查确认 tsconfig `allowImportingTsExtensions: true` 且 `graphLayoutEngine.ts` 的 `.ts` 导入合法；顺序执行标准 `npm run typecheck` 通过。顺序执行标准 `npm run build` 在本 Agent 环境的 Next `--showConfig` 阶段仍报解析失败；直接调用 Next 16.4.5 的 `getTypeScriptConfigurationCli` 确认 TypeScript 子进程 stdout 为空，Node `spawnSync` 复现 `EPERM`，而直接执行 `tsc --showConfig --project tsconfig.json --pretty false` 正确输出 `allowImportingTsExtensions: true`。这是 Agent 子进程沙箱限制的证据，不能作为产品 build 失败或通过的结论；未修改配置或加 workaround。主 Agent 需顺序复跑标准 `npm run build` 后更新该结果。",
+            "主 Agent 完成最终独立验收：按顺序运行 `npm run typecheck`、`npm run build`，两者通过；production build 完成 TypeScript 检查及静态页生成。`FE_TEST_BASE_URL=http://127.0.0.1:3222 npm test` 12/12 通过，`npm run lint` 与 `git diff --check` 通过。真实浏览器确认 Environment 图路径绘制在不透明容器背景之上、节点轮廓和文字之下；所有 Domain/Interface 节点及关系边路径可见，Domain 尺寸与 Port 排序槽保持不变。人工验收通过；任务完成。",
+            "根据最新 DOM 顺序反馈，GraphCanvas 将松散 sibling 改为三个显式 background/routes/foreground SVG group。浏览器断言直接检查根层组次序和内部所有具名关系路径，确认路径高于 frame 填充、低于所有 Domain/Port 卡片文字，并检查路径非空、可见、edge ID 全面匹配。局部检查运行时浏览器/截图访问被 sandbox/Work settings 禁止，主 Agent 正在其可访问环境独立复验。"
+          ]
+        },
+        {
+          "id": "prepare-021-graph-engine-local-submodule-ref",
+          "title": "为 019 本地集成准备已验收的 021 图引擎提交",
+          "details": "将当前已完成并由主 Agent 独立验收的 021 GraphCanvas 与 Environment 固定卡片/端口布局改动形成可供 019 Git 子模块引用的本地 commit。先核对工作区变更均属于已验收图引擎任务，保留并提交相关 GraphCanvas、routing/validator、Worker/cache、示例、测试、USAGE 与 Superwork 记录。只创建本地 Git commit；不 push、不打 Tag、不发布，不清理或覆盖其他工作。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "提交内容仅包含 021 当前已验收的通用图引擎、Environment 布局/验证、绘制层级、对应测试/示例/USAGE 与相关 Superwork 证据。",
+            "本地 commit 完成后给出 commit hash 与文件摘要，origin 未 push、未创建 Tag，021 工作区没有未说明的残余改动。",
+            "此前主 Agent 记录的 12/12 自动化测试、lint、typecheck、完整 production build 与浏览器验收证据保持准确。"
+          ],
+          "status": "planned",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "主 Agent 已核对 Git 工作区全部未提交项：变更仅覆盖通用图引擎与 Environment 布局/验证、绘制层级、对应 Superwork 契约与计划、测试/fixture、示例及 USAGE；未发现无关工作，git diff --check 通过。提交未能创建：当前环境将仓库 .git 限为只读，git add 创建 .git/index.lock 时返回 Read-only file system；工作区保持未暂存，未创建 commit、未 push、未打 Tag、未发布。因此本任务尚未完成，需在允许写入 .git 的环境创建本地提交后再补记 hash 并标记 completed。"
+          ]
         }
       ]
     }

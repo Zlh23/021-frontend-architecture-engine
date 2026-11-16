@@ -1,0 +1,258 @@
+{
+  "environments": [
+    {
+      "id": "agent",
+      "name": "Agent"
+    },
+    {
+      "id": "frontend",
+      "name": "Frontend"
+    },
+    {
+      "id": "backend",
+      "name": "Backend"
+    }
+  ],
+  "externalEnvironments": [
+    {
+      "id": "codex-cli-app-server",
+      "name": "Codex CLI app-server",
+      "interfaces": [
+        {
+          "id": "codex-cli-app-server",
+          "title": "Codex CLI app-server JSON-RPC",
+          "subtitle": "stdio · newline-delimited JSON-RPC"
+        }
+      ]
+    },
+    {
+      "id": "github-history-provider",
+      "name": "GitHub 历史版本服务",
+      "interfaces": [
+        {
+          "id": "github-history-access",
+          "title": "GitHub 历史 Tag 与 Roadmap",
+          "subtitle": "git ls-remote · HTTPS raw content"
+        }
+      ]
+    },
+    {
+      "id": "project-embedding-provider",
+      "name": "可选 Embedding 服务",
+      "interfaces": [
+        {
+          "id": "optional-embedding-http-api",
+          "title": "可选 Embedding HTTP API",
+          "subtitle": "HTTP(S) · configurable base URL"
+        }
+      ]
+    },
+    {
+      "id": "project-test-runner",
+      "name": "被测项目测试进程",
+      "interfaces": []
+    }
+  ],
+  "domains": [
+    {
+      "id": "project-explorer",
+      "environmentId": "frontend",
+      "name": "ProjectExplorer",
+      "accent": "#168BC2"
+    },
+    {
+      "id": "workspace-layout",
+      "environmentId": "frontend",
+      "name": "WorkspaceLayout",
+      "accent": "#D58A27"
+    },
+    {
+      "id": "project-data",
+      "environmentId": "backend",
+      "name": "ProjectData",
+      "accent": "#8b79d6"
+    },
+    {
+      "id": "project-validation",
+      "environmentId": "backend",
+      "name": "ProjectValidation",
+      "accent": "#c45f81"
+    },
+    {
+      "id": "main-agent",
+      "environmentId": "agent",
+      "name": "MainAgent",
+      "accent": "#A95AB8"
+    },
+    {
+      "id": "project-agent",
+      "environmentId": "agent",
+      "name": "ProjectAgent",
+      "accent": "#3B9D9A"
+    },
+    {
+      "id": "project-test-view",
+      "environmentId": "frontend",
+      "name": "ProjectTestView",
+      "accent": "#d88324"
+    }
+  ],
+  "interfaces": [
+    {
+      "interfaceId": "superwork-mcp-api",
+      "definitionDomainId": "project-data",
+      "title": "Superwork 文档 MCP",
+      "name": "POST /api/mcp · Backend HTTP"
+    },
+    {
+      "interfaceId": "project-explorer-component-api",
+      "definitionDomainId": "project-explorer",
+      "title": "组件接口",
+      "name": "Environment 与 Domain 视图 / 源码与文档呈现"
+    },
+    {
+      "interfaceId": "project-validation-test-runs",
+      "definitionDomainId": "project-validation",
+      "title": "项目测试控制与查询 MCP",
+      "name": "run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review"
+    },
+    {
+      "interfaceId": "project-data-runtime-services",
+      "definitionDomainId": "project-data",
+      "title": "本地项目数据服务",
+      "name": "resolveProjectDirectory / loadSuperworkProject / readProjectRoadmap / publishProjectRealtimeEvent"
+    },
+    {
+      "interfaceId": "test-report-ingress",
+      "definitionDomainId": "project-validation",
+      "title": "测试报告接收",
+      "name": "POST /api/test-runs"
+    },
+    {
+      "interfaceId": "project-agent-conversation",
+      "definitionDomainId": "project-data",
+      "title": "项目 Agent 对话",
+      "name": "GET/PUT /api/project/agent · SSE · send_project_agent_message"
+    },
+    {
+      "interfaceId": "test-window-component",
+      "definitionDomainId": "project-test-view",
+      "title": "项目测试窗口",
+      "name": "TestWindow(props)"
+    },
+    {
+      "interfaceId": "frontend-backend-http-api",
+      "definitionDomainId": "project-data",
+      "title": "Frontend–Backend HTTP API",
+      "name": "HTTP · 127.0.0.1:9666"
+    }
+  ],
+  "communications": [
+    {
+      "id": "superwork-mcp-api:project-agent",
+      "interfaceId": "superwork-mcp-api",
+      "title": "Superwork 文档 MCP",
+      "name": "Superwork 文档 MCP: POST /api/mcp · Backend HTTP",
+      "callerDomainId": "project-agent",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "project-explorer-component-api:workspace-layout",
+      "interfaceId": "project-explorer-component-api",
+      "title": "组件接口",
+      "name": "组件接口: Environment 与 Domain 视图 / 源码与文档呈现",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-explorer",
+      "bidirectional": true
+    },
+    {
+      "id": "project-validation-test-runs:project-agent",
+      "interfaceId": "project-validation-test-runs",
+      "title": "项目测试控制与查询 MCP",
+      "name": "项目测试控制与查询 MCP: run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review",
+      "callerDomainId": "project-agent",
+      "definitionDomainId": "project-validation"
+    },
+    {
+      "id": "project-data-runtime-services:project-validation",
+      "interfaceId": "project-data-runtime-services",
+      "title": "本地项目数据服务",
+      "name": "本地项目数据服务: resolveProjectDirectory / loadSuperworkProject / readProjectRoadmap / publishProjectRealtimeEvent",
+      "callerDomainId": "project-validation",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "test-report-ingress:project-test-runner",
+      "interfaceId": "test-report-ingress",
+      "title": "测试报告接收",
+      "name": "测试报告接收: POST /api/test-runs",
+      "callerExternalEnvironmentId": "project-test-runner",
+      "definitionDomainId": "project-validation"
+    },
+    {
+      "id": "project-agent-conversation:workspace-layout",
+      "interfaceId": "project-agent-conversation",
+      "title": "项目 Agent 对话",
+      "name": "项目 Agent 对话: GET/PUT /api/project/agent · SSE · send_project_agent_message",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "project-agent-conversation:main-agent",
+      "interfaceId": "project-agent-conversation",
+      "title": "项目 Agent 对话",
+      "name": "项目 Agent 对话: GET/PUT /api/project/agent · SSE · send_project_agent_message",
+      "callerDomainId": "main-agent",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "test-window-component:workspace-layout",
+      "interfaceId": "test-window-component",
+      "title": "项目测试窗口",
+      "name": "项目测试窗口: TestWindow(props)",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-test-view"
+    },
+    {
+      "id": "frontend-backend-http-api:workspace-layout",
+      "interfaceId": "frontend-backend-http-api",
+      "title": "Frontend–Backend HTTP API",
+      "name": "Frontend–Backend HTTP API: HTTP · 127.0.0.1:9666",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "frontend-backend-http-api:project-test-view",
+      "interfaceId": "frontend-backend-http-api",
+      "title": "Frontend–Backend HTTP API",
+      "name": "Frontend–Backend HTTP API: HTTP · 127.0.0.1:9666",
+      "callerDomainId": "project-test-view",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "codex-cli-app-server:project-agent",
+      "interfaceId": "codex-cli-app-server",
+      "title": "Codex CLI app-server JSON-RPC",
+      "name": "Codex CLI app-server JSON-RPC: stdio · newline-delimited JSON-RPC",
+      "callerDomainId": "project-agent",
+      "interfaceOwnerExternalEnvironmentId": "codex-cli-app-server"
+    },
+    {
+      "id": "github-history-access:project-data",
+      "interfaceId": "github-history-access",
+      "title": "GitHub 历史 Tag 与 Roadmap",
+      "name": "GitHub 历史 Tag 与 Roadmap: git ls-remote · HTTPS raw content",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "github-history-provider"
+    },
+    {
+      "id": "optional-embedding-http-api:project-data",
+      "interfaceId": "optional-embedding-http-api",
+      "title": "可选 Embedding HTTP API",
+      "name": "可选 Embedding HTTP API: HTTP(S) · configurable base URL",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "project-embedding-provider"
+    }
+  ],
+  "callbackRelations": []
+}

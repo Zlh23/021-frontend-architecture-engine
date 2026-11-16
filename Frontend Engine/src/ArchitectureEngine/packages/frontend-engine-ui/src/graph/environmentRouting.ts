@@ -46,13 +46,13 @@ function center(rect: Rect): Point {
 
 type BoundaryPort = { point: Point; outside: Point; side: "left" | "right" | "top" | "bottom"; rank: number };
 
-function boundaryPorts(rect: Rect, toward: Point): BoundaryPort[] {
+function boundaryPorts(rect: Rect, toward: Point, fixedSide?: BoundaryPort["side"]): BoundaryPort[] {
   const origin = center(rect);
   const dx = toward.x - origin.x, dy = toward.y - origin.y;
   const preferred = Math.abs(dx) >= Math.abs(dy)
     ? (dx >= 0 ? "right" : "left")
     : (dy >= 0 ? "bottom" : "top");
-  const sides: BoundaryPort["side"][] = [preferred,
+  const sides: BoundaryPort["side"][] = fixedSide ? [fixedSide] : [preferred,
     ...(["left", "right", "top", "bottom"] as const).filter(side => side !== preferred)];
   const offset = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON + 1;
   const ports: BoundaryPort[] = [];
@@ -60,7 +60,7 @@ function boundaryPorts(rect: Rect, toward: Point): BoundaryPort[] {
   for (const side of sides) {
     const sideLength = side === "left" || side === "right" ? rect.height : rect.width;
     const maxOffset = Math.max(0, sideLength / 2 - offset);
-    const offsets = side === preferred
+    const offsets = fixedSide ? [0] : side === preferred
       ? [0, ...Array.from({ length: Math.floor(maxOffset / TARGET_PORT_SPACING) }, (_, index) => (index + 1) * TARGET_PORT_SPACING)
         .flatMap(value => [-value, value]), ...(maxOffset > 0
           && Math.min(...Array.from({ length: Math.floor(maxOffset / TARGET_PORT_SPACING) }, (_, index) => (index + 1) * TARGET_PORT_SPACING)
@@ -98,6 +98,8 @@ function orthogonalRouteBetweenNodes(
   searchAllPorts = false,
   sourceContainer?: Rect,
   targetContainer?: Rect,
+  sourceSide?: BoundaryPort["side"],
+  targetSide?: BoundaryPort["side"],
 ): Point[] {
   const sourceCenter = center(source), targetCenter = center(target);
   const terminalMargin = CLEARANCE + ROUTE_STROKE_HALF_WIDTH + OBSTACLE_EPSILON + 1;
@@ -106,9 +108,9 @@ function orthogonalRouteBetweenNodes(
     : port.side === "right" ? { x: container.x + container.width + terminalMargin, y: port.point.y }
       : port.side === "top" ? { x: port.point.x, y: container.y - terminalMargin }
         : { x: port.point.x, y: container.y + container.height + terminalMargin };
-  const sourcePorts = boundaryPorts(source, targetCenter).map(port => sourceContainer
+  const sourcePorts = boundaryPorts(source, targetCenter, sourceSide).map(port => sourceContainer
     ? { ...port, outside: escapeFromContainer(port, sourceContainer) } : port);
-  const targetPorts = boundaryPorts(target, sourceCenter).map(port => targetContainer
+  const targetPorts = boundaryPorts(target, sourceCenter, targetSide).map(port => targetContainer
     ? { ...port, outside: escapeFromContainer(port, targetContainer) } : port);
   const blockedOther = obstacles.filter(rect => rect !== sourceContainer && rect !== targetContainer).map(expanded);
   const blocked = [...obstacles, source, target];
@@ -474,14 +476,13 @@ export function edgeNodeIntersectionCount(graph: ElkNode): number {
   return routeContainerIntersectionDetails(graph).reduce((total, route) => total + route.intersections, 0);
 }
 
-/** Drop any route that failed the complete container and exact-port check. */
-function hideInvalidContainerRoutes(graph: ElkNode, errors: string[]): void {
+/** Record container and exact-port violations while preserving every route. */
+function recordInvalidContainerRoutes(graph: ElkNode, errors: string[]): void {
   const invalidEdges = new Set(routeContainerIntersectionDetails(graph)
     .filter(route => route.intersections > 0).map(route => route.edge));
   for (const edge of invalidEdges) {
     const id = edge.id || "未命名";
-    edge.sections = [];
-    errors.push(`Edge "${id}" was hidden because its route violates container clearance or endpoint-port constraints.`);
+    errors.push(`Edge "${id}" violates container clearance or endpoint-port constraints.`);
   }
 }
 
@@ -576,35 +577,28 @@ export type EnvironmentGraphLayoutOptions = {
   minimumNodeSizes?: Record<string, { width: number; height: number }>;
 };
 
-function containerPadding(container: ElkNode) {
-  const padding = String(container.layoutOptions?.["elk.padding"] || "");
-  const read = (side: "top" | "left" | "bottom" | "right", fallback: number) => {
-    const match = padding.match(new RegExp(`${side}\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`, "i"));
-    return match ? Math.max(0, Number(match[1])) : fallback;
-  };
-  return { top: read("top", 24), left: read("left", 8), bottom: read("bottom", 8), right: read("right", 8) };
-}
-
-/** Repack an interface group and shrink its parent to measured content bounds. */
+/** Assign Port cards to predeclared fixed slots without resizing their owner. */
 function fitInterfaceContainer(
   container: ElkNode,
   order: ElkNode[],
-  gap: number,
-  minimumSize?: { width: number; height: number },
+  _gap: number,
+  _minimumSize?: { width: number; height: number },
 ): void {
-  const padding = containerPadding(container);
-  let y = padding.top;
-  let contentWidth = 0;
+  void _gap;
+  void _minimumSize;
+  const slots = (container as ElkNode & { graphPortSlots?: Array<{ id: string; x: number; y: number; side: string }> }).graphPortSlots || [];
+  const available = [...slots];
   for (const child of order) {
-    child.x = padding.left;
-    child.y = y;
-    y += (child.height || 0) + gap;
-    contentWidth = Math.max(contentWidth, child.width || 0);
+    const constraint = (child as ElkNode & { graphPortConstraint?: { side: string; slotId: string } }).graphPortConstraint;
+    if (!constraint) continue;
+    const index = available.findIndex(slot => slot.side === constraint.side);
+    if (index < 0) continue;
+    const slot = available.splice(index, 1)[0];
+    child.x = slot.x;
+    child.y = slot.y;
+    constraint.slotId = slot.id;
   }
   container.children = order;
-  const contentHeight = order.length ? y - gap + padding.bottom : padding.top + padding.bottom;
-  container.width = Math.max(minimumSize?.width || 0, contentWidth + padding.left + padding.right);
-  container.height = Math.max(minimumSize?.height || 0, contentHeight);
 }
 
 /** Compact Domain children even when no connected Interface needs reordering. */
@@ -613,6 +607,8 @@ export function compactEnvironmentDomainInterfaceGroups(
   interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP,
   minimumNodeSizes: EnvironmentGraphLayoutOptions["minimumNodeSizes"] = {},
 ): void {
+  // Domain cards are fixed input rectangles. Port positions come from the
+  // host's declared slot set; never derive card bounds from child content.
   for (const { node } of childrenWithin(layout).values()) {
     if (!node.id?.startsWith("domain:") || !node.children?.length) continue;
     const ordered = [...node.children].sort((a, b) => (a.y || 0) - (b.y || 0));
@@ -1214,7 +1210,7 @@ function graphEdgeRefs(layout: ElkNode): Array<{ edge: ElkExtendedEdge; origin: 
   return refs;
 }
 
-function hideCrossingRoutes(layout: ElkNode, errors: string[]): void {
+function recordCrossingRoutes(layout: ElkNode, errors: string[]): void {
   const refs = graphEdgeRefs(layout).flatMap(({ edge, origin }) => (edge.sections || []).map(section => ({
     edge,
     id: edge.id || "未命名",
@@ -1240,8 +1236,7 @@ function hideCrossingRoutes(layout: ElkNode, errors: string[]): void {
   if (!crossingIds.size) return;
   for (const { edge } of graphEdgeRefs(layout)) {
     if (!crossingIds.has(edge.id || "未命名")) continue;
-    edge.sections = [];
-    errors.push(`Edge "${edge.id || "unnamed"}" was hidden because no crossing-free route was found.`);
+    errors.push(`Edge "${edge.id || "unnamed"}" crosses another route; candidate is infeasible.`);
   }
 }
 
@@ -1428,11 +1423,12 @@ function routeEdges(edges: ElkExtendedEdge[], nodes: Map<string, PositionedNode>
       continue;
     }
     const sourceSharedRoutes = routed.filter(route => !route.length || !liesOnBoundary(route[0], source));
+    const sourceSide = (item.source.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
+    const targetSide = (item.target.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
     const route = orthogonalRouteBetweenNodes(source, target, obstacles, routingBounds(bounds, allNodes), sourceSharedRoutes,
-      routeContainerGuides(guideNodes, item.source, item.target), Boolean(sourceContainer || targetContainer), sourceContainer, targetContainer);
+      routeContainerGuides(guideNodes, item.source, item.target), Boolean(sourceContainer || targetContainer), sourceContainer, targetContainer, sourceSide, targetSide);
     if (route.length < 2) {
-      errors.push(`Edge "${item.edge.id || "unnamed"}" was hidden because no obstacle-clear, crossing-free route could be found.`);
-      item.edge.sections = [];
+      errors.push(`Edge "${item.edge.id || "unnamed"}" has no obstacle-clear, crossing-free route in the bounded search.`);
       continue;
     }
     applyRoute(item.edge, route);
@@ -1566,9 +1562,8 @@ function environmentSpaceUtilization(layout: ElkNode, interfaceGap = DEFAULT_DOM
 function environmentRouteQuality(layout: ElkNode, interfaceGap = DEFAULT_DOMAIN_INTERFACE_GAP): number[] {
   const metrics = environmentRouteMetrics(layout, interfaceGap);
   return [
-    metrics.clearancePenalty,
-    metrics.routeBends,
     metrics.totalRouteLength,
+    metrics.routeBends,
     -environmentSpaceUtilization(layout, interfaceGap),
     interfaceAlignmentCost(layout),
   ];
@@ -1743,8 +1738,10 @@ function positionInterfaceFanoutJunctions(layout: ElkNode, frame: ElkNode): Set<
           width: Math.max(1, (frame.width || 1) - frameInset * 2),
           height: Math.max(1, (frame.height || 1) - frameInset * 2) }
         : bounds;
+      const fromSide = (from.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
+      const toSide = (to.node as ElkNode & { graphPortConstraint?: { side?: BoundaryPort["side"] } }).graphPortConstraint?.side;
       return orthogonalRouteBetweenNodes(fromRect, toRect, obstacles, frameBounds, routed, guides, true,
-        startsAtJunction ? undefined : endpointContainer(from), endsAtJunction ? undefined : endpointContainer(to));
+        startsAtJunction ? undefined : endpointContainer(from), endsAtJunction ? undefined : endpointContainer(to), fromSide, toSide);
     };
     const routeCost = (route: Point[]) => route.slice(1).reduce((sum, point, index) =>
       sum + Math.abs(point.x - route[index].x) + Math.abs(point.y - route[index].y), 0)
@@ -1886,9 +1883,9 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
     shiftChildren(frame, frameOffset);
     shiftEdges(frame.edges, frameOffset);
   }
-  const shiftedFrameExtents = routeExtents(frameRoutes);
-  frame.width = Math.max((frame.width || 1) + frameOffset.x, shiftedFrameExtents.right);
-  frame.height = Math.max((frame.height || 1) + frameOffset.y, shiftedFrameExtents.bottom);
+  // Environment frame dimensions are input geometry. If the resulting route
+  // does not fit, the independent validator reports infeasible; never grow the
+  // container to make an invalid candidate appear to fit.
 
   const rootNodes = childrenWithin(layout);
   const fanoutSources = new Set((layout.edges || []).filter(edge => edge.id?.startsWith("interface-fanout-trunk:"))
@@ -1948,7 +1945,7 @@ function refineEnvironmentGraphLayoutInPlace(layout: ElkNode, errors: string[] =
   layout.height = Math.max((layout.height || 1) + rootOffset.y, shiftedBoundaryExtents.bottom, (frame.y || 0) + (frame.height || 0));
   layout.width = Math.max(layout.width, allEdgeExtents.right);
   layout.height = Math.max(layout.height, allEdgeExtents.bottom);
-  hideInvalidContainerRoutes(layout, errors);
+  recordInvalidContainerRoutes(layout, errors);
   return layout;
 }
 
@@ -2010,8 +2007,8 @@ export function optimizeEnvironmentGraphLayout(
     );
   const bestErrors = optimizedInterfaces.errors;
   const best = optimizedInterfaces.layout;
-  hideCrossingRoutes(best, bestErrors);
-  hideInvalidContainerRoutes(best, bestErrors);
+  recordCrossingRoutes(best, bestErrors);
+  recordInvalidContainerRoutes(best, bestErrors);
   errors.push(...bestErrors);
   return includeGraphContentInBounds(best);
 }

@@ -12,9 +12,10 @@ export type GraphCanvasHandle = {
   setZoom(zoom: number): void;
   panBy(x: number, y: number): void;
 };
+export type GraphNodeRenderPhase = "background" | "content";
 export type GraphCanvasProps = {
   request: GraphLayoutRequest;
-  renderNode?: (node: ElkNode, bounds: GraphNodeBounds) => ReactNode;
+  renderNode?: (node: ElkNode, bounds: GraphNodeBounds, phase: GraphNodeRenderPhase) => ReactNode;
   renderEdge?: (edge: ElkExtendedEdge, path: string, index: number) => ReactNode;
   className?: string;
   viewportClassName?: string;
@@ -41,12 +42,12 @@ type PositionedEdge = { edge: ElkExtendedEdge; origin: { x: number; y: number } 
 
 function positionedNodes(layout: ElkNode): PositionedNode[] {
   const output: PositionedNode[] = [];
-  const visit = (node: ElkNode, parentX: number, parentY: number) => {
+  const visit = (node: ElkNode, parentX: number, parentY: number, includeNode: boolean) => {
     const x = parentX + (node.x || 0), y = parentY + (node.y || 0);
-    if (node.id && Number.isFinite(node.width) && Number.isFinite(node.height)) output.push({ node, bounds: { x, y, width: node.width || 0, height: node.height || 0 } });
-    for (const child of node.children || []) visit(child, x, y);
+    if (includeNode && node.id && Number.isFinite(node.width) && Number.isFinite(node.height)) output.push({ node, bounds: { x, y, width: node.width || 0, height: node.height || 0 } });
+    for (const child of node.children || []) visit(child, x, y, true);
   };
-  visit(layout, 0, 0);
+  visit(layout, 0, 0, false);
   return output;
 }
 
@@ -149,11 +150,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }, [measuredRequest, requestKey]);
 
   const currentResult = result?.cacheKey === requestKey ? result : null;
-  const layout = currentResult?.graph;
+  const layout = currentResult?.status === "success" ? currentResult.graph : undefined;
   const nodes = layout ? positionedNodes(layout) : [];
   const edges = layout ? positionedEdges(layout) : [];
   const forks = layout ? findSharedRouteJunctions(layout) : [];
   const currentError = error?.key === requestKey ? error.message : null;
+  const infeasible = currentResult?.status === "infeasible" ? currentResult : null;
   const fitScale = layout && viewport.width && viewport.height ? graphFitScale(layout, viewport) : 1;
   const minimumZoom = Math.max(0.05, fitScale * minZoomRatio);
   const maximumZoom = Math.max(minimumZoom, fitScale * maxZoomRatio);
@@ -229,7 +231,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const releasePointer = (event: ReactPointerEvent<HTMLDivElement>) => { if (pointerRef.current?.id === event.pointerId) pointerRef.current = null; };
   const transform = layout ? `translate3d(${(viewport.width - (layout.width || 1) * view.zoom) / 2 + view.panX}px, ${(viewport.height - (layout.height || 1) * view.zoom) / 2 + view.panY}px, 0) scale(${view.zoom})` : undefined;
 
-  return <div className={`${styles.root} ${className}`.trim()} style={style} data-layout-state={currentError ? "error" : layout ? "ready" : "loading"}>
+  return <div className={`${styles.root} ${className}`.trim()} style={style} data-layout-state={currentError || infeasible ? "error" : layout ? "ready" : "loading"}>
     {showControls ? <div className={`${styles.controls} ${controlsClassName}`.trim()} role="group" aria-label="Graph view controls">
       <button type="button" className={`${styles.button} ${buttonClassName}`.trim()} onClick={fitView} aria-label="Fit graph to view" title="Fit graph to view (0 or Home)">Fit</button>
       <button type="button" className={`${styles.button} ${buttonClassName}`.trim()} onClick={() => setZoom(view.zoom / 1.2)} aria-label="Zoom out" title="Zoom out">−</button>
@@ -237,20 +239,32 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       <button type="button" className={`${styles.button} ${buttonClassName}`.trim()} onClick={() => setZoom(view.zoom * 1.2)} aria-label="Zoom in" title="Zoom in">+</button>
     </div> : null}
     {currentError ? <div className={styles.status} role="alert">{currentError}</div> : null}
-    {!layout && !currentError ? <div className={styles.status} role="status">{viewport.width ? "Calculating graph layout…" : "Measuring graph viewport…"}</div> : null}
-    {currentResult?.errors.length ? <ul className={styles.diagnostics} role="note" aria-label="Layout diagnostics">{currentResult.errors.map((message, index) => <li key={`${index}:${message}`}>{message}</li>)}</ul> : null}
+    {infeasible ? <div className={styles.status} role="alert" data-layout-status="infeasible">
+      No verified Environment layout was found in the bounded search. Conflicting relationships: {infeasible.conflicts.length ? infeasible.conflicts.join(", ") : "none identified"}.
+    </div> : null}
+    {!layout && !currentError && !infeasible ? <div className={styles.status} role="status">{viewport.width ? "Calculating graph layout…" : "Measuring graph viewport…"}</div> : null}
+    {currentResult?.diagnostics.length ? <ul className={styles.diagnostics} role="note" aria-label="Layout diagnostics">{currentResult.diagnostics.map((item, index) => <li key={`${index}:${item.code}:${item.message}`}>{item.message}</li>)}</ul> : null}
     <div ref={viewportRef} className={`${styles.viewport} ${viewportClassName}`.trim()} role="region" aria-label={`${ariaLabel} viewport`} tabIndex={0} onKeyDown={handleKeyDown} onWheel={handleWheel}
       onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={releasePointer} onPointerCancel={releasePointer}>
       {layout ? <svg className={`${styles.svg} ${svgClassName}`.trim()} style={{ width: layout.width || 1, height: layout.height || 1, transform }} viewBox={`0 0 ${Math.max(1, layout.width || 1)} ${Math.max(1, layout.height || 1)}`} role="group" aria-label={ariaLabel}>
         <rect data-graph-canvas-background="" x="0" y="0" width={Math.max(1, layout.width || 1)} height={Math.max(1, layout.height || 1)} fill="transparent" pointerEvents="all" />
-        {edges.flatMap(({ edge, origin }) => edgePath(edge, origin).map((path, index) => renderEdge
-          ? <g key={`${edge.id || "edge"}:${index}`}>{renderEdge(edge, path, index)}</g>
-          : <path key={`${edge.id || "edge"}:${index}`} className={`${styles.edge} ${edgeClassName}`.trim()} d={path} />))}
-        {forks.map(fork => <circle key={fork.id} className={`${styles.fork} ${forkClassName}`.trim()} cx={fork.point.x} cy={fork.point.y} r="4.5" aria-label="Shared route junction" />)}
-        {nodes.map(({ node, bounds }) => <g key={node.id} className={nodeClassName}>{renderNode ? renderNode(node, bounds) : <>
-          <rect className={styles.node} x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx={5} />
-          <text className={styles.label} x={bounds.x + bounds.width / 2} y={bounds.y + bounds.height / 2} textAnchor="middle" dominantBaseline="middle">{node.id}</text>
-        </>}</g>)}
+        <g data-graph-layer="background">
+          {nodes.map(({ node, bounds }) => <g key={`${node.id}:background`} data-graph-node-background={node.id}>
+            {renderNode ? renderNode(node, bounds, "background") : <rect className={styles.nodeBackground} x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx={5} />}
+          </g>)}
+        </g>
+        <g data-graph-layer="routes">
+          {edges.flatMap(({ edge, origin }) => edgePath(edge, origin).map((path, index) => renderEdge
+            ? <g key={`${edge.id || "edge"}:${index}`} data-graph-edge-id={edge.id} data-graph-edge-path-index={index}>{renderEdge(edge, path, index)}</g>
+            : <path key={`${edge.id || "edge"}:${index}`} data-graph-edge-id={edge.id} data-graph-edge-path-index={index} className={`${styles.edge} ${edgeClassName}`.trim()} d={path} />))}
+          {forks.map(fork => <circle key={fork.id} className={`${styles.fork} ${forkClassName}`.trim()} cx={fork.point.x} cy={fork.point.y} r="4.5" aria-label="Shared route junction" />)}
+        </g>
+        <g data-graph-layer="foreground">
+          {nodes.map(({ node, bounds }) => <g key={node.id} className={nodeClassName} data-graph-node-foreground={node.id}>{renderNode ? renderNode(node, bounds, "content") : <>
+            <rect className={styles.node} x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx={5} />
+            <text className={styles.label} x={bounds.x + bounds.width / 2} y={bounds.y + bounds.height / 2} textAnchor="middle" dominantBaseline="middle">{node.id}</text>
+          </>}</g>)}
+        </g>
       </svg> : null}
     </div>
   </div>;

@@ -1,7 +1,7 @@
 import { graphLayoutCacheKey } from "./graphLayoutKey";
 import type { GraphLayoutRequest, GraphLayoutResult } from "./graphTypes";
 
-export type { GraphInputNode, GraphLayoutMode, GraphLayoutOptions, GraphLayoutRequest, GraphLayoutResult, GraphViewportSize } from "./graphTypes";
+export type { GraphInputNode, GraphLayoutDiagnostic, GraphLayoutInfeasible, GraphLayoutMode, GraphLayoutOptions, GraphLayoutRequest, GraphLayoutResult, GraphLayoutSuccess, GraphPortConstraint, GraphPortSide, GraphPortSlot, GraphViewportSize } from "./graphTypes";
 
 const CACHE_LIMIT = 8;
 const CACHE_BYTES_LIMIT = 5 * 1024 * 1024;

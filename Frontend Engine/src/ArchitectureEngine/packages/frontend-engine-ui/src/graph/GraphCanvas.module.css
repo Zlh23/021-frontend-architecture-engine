@@ -73,15 +73,18 @@
 
 .edge {
   fill: none;
-  stroke: var(--fe-graph-edge-color, #718096);
-  stroke-width: var(--fe-graph-edge-width, 1.75);
+  stroke: var(--fe-graph-edge-color, #334155);
+  stroke-width: var(--fe-graph-edge-width, 2.25);
+  vector-effect: non-scaling-stroke;
 }
 
 .node {
-  fill: var(--fe-graph-node-background, #fff);
+  fill: none;
   stroke: var(--fe-graph-node-border, #8090a0);
   stroke-width: var(--fe-graph-node-border-width, 1.5);
 }
+
+.nodeBackground { fill: var(--fe-graph-node-background, #fff); }
 
 .label {
   fill: currentColor;

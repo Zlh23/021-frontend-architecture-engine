@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GraphCanvas, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds } from "@021/frontend-engine-ui";
+import { GraphCanvas, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
 import type { ElkNode } from "elkjs";
 import styles from "./page.module.css";
 
@@ -67,18 +67,21 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
       "elk.layered.thoroughness": "8",
     },
     children: [
-      { id: "domain:workspace", width: 148, height: 110, layoutOptions: { "elk.padding": "[top=28,left=10,bottom=10,right=10]" }, children: [
-        { id: "interface:workspace-api", width: 112, height: 34, graphBoundary: true } as GraphInputNode,
-        { id: "interface:preferences-api", width: 112, height: 34 },
-        { id: "interface:workspace-activity-api", width: 112, height: 34 },
-        { id: "interface:settings-api", width: 112, height: 34 },
-      ] },
-      { id: "domain:identity", width: 138, height: 88, layoutOptions: { "elk.padding": "[top=28,left=10,bottom=10,right=10]" }, children: [
-        { id: "interface:identity-api", width: 112, height: 34 },
-      ] },
-      { id: "domain:activity", width: 138, height: 88, layoutOptions: { "elk.padding": "[top=28,left=10,bottom=10,right=10]" }, children: [
-        { id: "interface:activity-api", width: 112, height: 34 },
-      ] },
+      { id: "domain:workspace", width: 148, height: 186, graphPortSlots: [
+        { id: "workspace-slot-1", x: 10, y: 24, side: "right" }, { id: "workspace-slot-2", x: 10, y: 64, side: "right" },
+        { id: "workspace-slot-3", x: 10, y: 104, side: "right" }, { id: "workspace-slot-4", x: 10, y: 144, side: "right" },
+      ], children: [
+        { id: "interface:workspace-api", width: 112, height: 34, x: 10, y: 24, graphBoundary: true, graphPortConstraint: { side: "right", slotId: "workspace-slot-1", reorderGroup: "workspace" } } as GraphInputNode,
+        { id: "interface:preferences-api", width: 112, height: 34, x: 10, y: 64, graphPortConstraint: { side: "right", slotId: "workspace-slot-2", reorderGroup: "workspace" } } as GraphInputNode,
+        { id: "interface:workspace-activity-api", width: 112, height: 34, x: 10, y: 104, graphPortConstraint: { side: "right", slotId: "workspace-slot-3", reorderGroup: "workspace" } } as GraphInputNode,
+        { id: "interface:settings-api", width: 112, height: 34, x: 10, y: 144, graphPortConstraint: { side: "right", slotId: "workspace-slot-4", reorderGroup: "workspace" } } as GraphInputNode,
+      ] } as GraphInputNode,
+      { id: "domain:identity", width: 138, height: 72, graphPortSlots: [{ id: "identity-slot-1", x: 10, y: 28, side: "right" }], children: [
+        { id: "interface:identity-api", width: 112, height: 34, x: 10, y: 28, graphPortConstraint: { side: "right", slotId: "identity-slot-1" } } as GraphInputNode,
+      ] } as GraphInputNode,
+      { id: "domain:activity", width: 138, height: 72, graphPortSlots: [{ id: "activity-slot-1", x: 10, y: 28, side: "right" }], children: [
+        { id: "interface:activity-api", width: 112, height: 34, x: 10, y: 28, graphPortConstraint: { side: "right", slotId: "activity-slot-1" } } as GraphInputNode,
+      ] } as GraphInputNode,
     ],
     edges: [
       { id: "identity-call", sources: ["interface:identity-api"], targets: ["domain:workspace"] },
@@ -100,9 +103,9 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
       "elk.layered.thoroughness": "8",
     },
     children: [
-      { id: "peer-environment:notifications", width: 176, height: 96,
+      { id: "peer-environment:notifications", width: 176, height: 96, graphPortSlots: [{ id: "notice-slot-1", x: 14, y: 40, side: "left" }],
         layoutOptions: { "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.padding": "[top=32,left=14,bottom=14,right=14]", "elk.spacing.nodeNode": "18" },
-        children: [{ id: "interface:notice-api", width: 136, height: 38, graphBoundary: true } as GraphInputNode] },
+        children: [{ id: "interface:notice-api", width: 136, height: 38, x: 14, y: 40, graphBoundary: true, graphPortConstraint: { side: "left", slotId: "notice-slot-1" } } as GraphInputNode] },
       frame(),
     ],
     edges: [{ id: "boundary-link:notice-api", sources: ["interface:notice-api"], targets: ["domain:workspace"] }],
@@ -110,7 +113,6 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
   return { mode: "environment", viewport, candidates, options: {
     strategy: "environment-obstacle-routing",
     candidateCount: candidates.length,
-    environmentInterfaceGap: 8,
   } };
 }
 
@@ -136,28 +138,53 @@ const environmentLabels: Record<string, string> = {
   "interface:notice-api": "Notice API",
 };
 
+function wrapPortLabel(label: string, maximumCharacters = 14): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of label.split(/\s+/).filter(Boolean)) {
+    if (line && `${line} ${word}`.length > maximumCharacters) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 function nodeRenderer(labels: Record<string, string>, project = false, selectedNode = "", onSelect: (id: string) => void = () => {}) {
-  return function GraphNodeRenderer(node: ElkNode, rect: GraphNodeBounds) {
+  return function GraphNodeRenderer(node: ElkNode, rect: GraphNodeBounds, phase: GraphNodeRenderPhase) {
     const id = node.id || "";
     const isFrame = id === "environment-frame";
     const isDomain = id.startsWith("domain:");
     const isInterface = id.startsWith("interface:");
     const isPeer = id.startsWith("peer-environment:");
     const isExternal = id.startsWith("external-environment:");
+    const portConstraint = (node as GraphInputNode).graphPortConstraint;
     const color = isExternal || isPeer ? "#9956b6" : isDomain ? "#258b80" : isInterface ? "#d18b17" : project ? "#3178bf" : "#54677e";
     const label = labels[id] || id;
+    const labelLines = isInterface ? wrapPortLabel(label) : [label];
     const fill = isFrame ? "#edf5f7" : isInterface ? "#fff7e7" : "#ffffff";
     const selected = selectedNode === id;
-    return <g className={styles.graphNode} data-graph-node-id={id} data-graph-interactive={project ? "" : undefined}
+    if (phase === "background") {
+      return <rect data-graph-node-background-rect={id} x={rect.x} y={rect.y} width={rect.width} height={rect.height}
+        rx={isFrame ? 10 : 7} fill={selected ? "#dff4ff" : fill} />;
+    }
+    return <g className={styles.graphNode} data-graph-node-id={id}
+      data-graph-port-side={portConstraint?.side} data-graph-port-slot-id={portConstraint?.slotId}
+      data-graph-interactive={project ? "" : undefined}
       role={project ? "button" : undefined} tabIndex={project ? 0 : undefined} aria-label={project ? `Select ${label}` : undefined}
       aria-pressed={project ? selected : undefined} onClick={project ? () => onSelect(id) : undefined}
       onKeyDown={project ? event => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
       } : undefined}>
       <rect x={rect.x} y={rect.y} width={rect.width} height={rect.height} rx={isFrame ? 10 : 7}
-        fill={selected ? "#dff4ff" : fill} stroke={selected ? "#54b5df" : color} strokeWidth={selected ? 3 : isFrame ? 2 : 1.6} strokeDasharray={isExternal ? "5 4" : undefined} />
-      {label ? <text x={rect.x + rect.width / 2} y={rect.y + rect.height / 2} textAnchor="middle" dominantBaseline="middle"
-        fill={color} fontSize={isFrame ? 14 : 12} fontWeight={isFrame || isDomain ? 650 : 500}>{label}</text> : null}
+        fill="none" stroke={selected ? "#54b5df" : color} strokeWidth={selected ? 3 : isFrame ? 2 : 1.6} strokeDasharray={isExternal ? "5 4" : undefined} />
+      {label ? <text data-graph-node-label={id} aria-label={label} x={rect.x + rect.width / 2}
+        y={rect.y + (isFrame ? 18 : isDomain ? 14 : rect.height / 2)} textAnchor="middle" dominantBaseline="middle"
+        fill={color} fontSize={isFrame ? 14 : 12} fontWeight={isFrame || isDomain ? 650 : 500}>
+        {labelLines.map((line, index) => <tspan key={`${id}:line:${index}`} x={rect.x + rect.width / 2}
+          dy={labelLines.length === 1 ? 0 : index === 0 ? "-0.55em" : "1.1em"}>{line}</tspan>)}
+      </text> : null}
     </g>;
   };
 }

@@ -87,8 +87,8 @@
 .graphSelection { min-height: 1em; margin: 0; color: #a9c8d8; font-size: 9px; }
 .graphCard > div:first-child > span { color: #78b7cf; font-size: 8px; font-weight: 700; letter-spacing: .13em; }
 .graphCard h3 { margin: 5px 0 0; font-size: 13px; font-weight: 600; }
-.projectGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #7c94a4; --fe-graph-color: #d9e3e9; }
-.environmentGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #8498a4; --fe-graph-color: #d9e3e9; }
+.projectGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
+.environmentGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
 .graphNode text { font-family: var(--font-compact, system-ui), sans-serif; }
 .graphNode[data-graph-interactive] { cursor: pointer; outline: none; }
 .graphNode[data-graph-interactive]:focus-visible rect { stroke: #8fd4ed; stroke-width: 4; }

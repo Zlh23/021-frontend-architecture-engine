@@ -51,7 +51,7 @@
         },
         {
           "title": "Environment 图中的 Domain 与 Interface 分组",
-          "contentMarkdown": "此布局契约适用于 `mode: \"environment\"`。多个 Interface 属于同一 Domain 时，先按所属关系组成一个连续、紧凑的竖向接口组；接口卡片保持统一对齐和一致的小间距，组内间距应显著小于相邻 Domain 组之间的间距（默认目标不超过其一半）。不得把同组接口散布到 Domain 容器的不同角落，也不得为了给连线留走廊而拉大组内间距或把 Domain 容器撑成大块空白。Domain 容器按标题和接口组的实际边界加一致的内容内边距计算，边界不吸收画布剩余空间或路由通道；接口文字和宿主节点尺寸仍以实测尺寸为准，不得裁切。连接必须落在实际 Interface 端口；路由通道布置在内容组外侧，并继续满足避开无关 Domain/Environment、端点准确、共享分支清楚和无交叉优先。布局引擎定义并缓存影响接口组紧凑度的几何选项；宿主可在不改造节点渲染的情况下通过类型化布局选项调整间距。节点颜色、形状、文字和边框风格由宿主呈现层提供，布局引擎只约束分组、顺序、间距和容器边界。"
+          "contentMarkdown": "Environment 图是带层级容器与端口的正交图：Environment 是边界容器，Domain 是 Domain 卡片，Interface 是卡片内/边界上的 Port。Domain 卡片的尺寸、形状和样式由输入几何固定，布局只能移动整张 Domain 卡，不得拉伸、压缩或重算它的宽高；Interface Port 保持原尺寸、侧边和既定槽位，只能在这些合法槽位之间调整顺序，不能自由漂移。每条业务连接必须保留真实起止 Interface/Port；多目标连接可共享 trunk，并在拓扑分叉处显示 junction。Environment 及其 Domain 是路由障碍，除端点所属的 Domain/Environment 边界通道外，线路不得穿越无关容器。完整性、端点合法性、节点不重叠、零交叉、障碍边界是布局结果的硬约束；线长、弯折数、紧凑度和视口利用率只用于满足硬约束后的候选排序。若固定几何与关系图无法同时满足硬约束，返回明确的 infeasible 诊断和冲突关系，不得省略或隐藏边，也不得把交叉结果伪装成成功。布局实现与缓存位于公共 FAE 模块，宿主只提供图语义、测量尺寸和呈现样式。"
         },
         {
           "title": "画布导航",
@@ -60,6 +60,10 @@
         {
           "title": "宿主示例",
           "contentMarkdown": "Next.js 示例分别展示项目关系图与 Environment 依赖图，两者都由完整 `GraphCanvas` 承载并包含响应式适配、导航控件、拖动、滚轮和键盘交互。Environment 示例必须包含同一 Domain 下至少三个 Interface 及外部调用方，以便可视核对紧凑接口组、Domain 紧凑边界、真实端口和路由通道；另包含多个 Domain，验证组间分隔。业务数据适配器、节点内容、可见文案、颜色与样式留在示例宿主。"
+        },
+        {
+          "title": "布局模型、硬约束与理论依据",
+          "contentMarkdown": "将 Environment 布局作为受约束的层级正交图绘制。Environment frame 与 Domain 卡片保持输入宽高；Domain 只允许整体平移。Interface Port 的宽高、所属 Domain、边界侧及输入声明的 graphPortSlots 固定，只允许在这些槽位之间合法换序。每一条输入关系保持唯一 ID 和实际 source/target Port；多目标关系使用明确的共享 trunk、junction 与分支拓扑。Environment/Domain 和其他非端点节点是路由障碍；边需要保持正交，完整性、端点、固定几何、非重叠、零交叉和障碍边界是硬约束。\n\n独立验证器接收原始请求与候选图，独立于候选生成和排序，检查关系/端点完整性、Domain/Port 几何与槽位、节点重叠、路径正交性、Environment 边界及无关节点障碍、边间相交和共享分支拓扑。Worker API 用 discriminated result 区分 success 与 infeasible；只有独立验证无诊断的候选才返回 success。infeasible 不包含 graph，并携带诊断与冲突关系 ID；搜索预算耗尽而未找到可行布局时标记 searchComplete=false。任何阶段不得通过清空 sections、删除关系或隐藏交叉路径来制造成功结果。\n\n搜索使用 ELK Layered 产生初始节点候选，恢复固定输入几何后，对有限 Domain 排列/平移、Port 槽位换序和正交路由候选做有界启发式搜索。这个有限候选搜索可以找到并验证可行解，但不能证明连续布局空间无解；ELK crossing minimization 同样是启发式，不保证零交叉或固定端口条件可行。硬约束全部通过后，才依次比较路径长度、弯折、布局紧凑度和 viewport 利用率。项目图模式保持独立。\n\n理论依据：ELK Layered 文档描述分层、层内交叉最小化、坐标分配、路由、端口约束及复合图能力；Hegemann/Wolff (2023) 将正交绘图拆成初始布局、节点重叠处理、路由、边排序和 nudging 阶段；固定端口和嵌套平面图研究说明约束下的可行性本身需要独立处理。这些资料支持阶段拆分和约束建模，不构成全局可行性保证。\n\n参考：Eclipse Layout Kernel, [ELK Layered 算法文档](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)；Eclipse Layout Kernel, [Layered: Constraining the Model](https://eclipse.dev/elk/blog/posts/2023/23-01-09-constraining-the-model.html)；Tim Hegemann 与 Alexander Wolff, [A Simple Pipeline for Orthogonal Graph Drawing (2023)](https://arxiv.org/abs/2309.01671)；[Extending Partial Orthogonal Drawings](https://jgaa.info/index.php/jgaa/article/download/paper573/2408/2215)。"
         }
       ]
     }
