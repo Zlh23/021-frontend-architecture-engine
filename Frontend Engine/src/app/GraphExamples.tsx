@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GraphCanvas, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
+import { DEFAULT_FREE_PORT_SPACING, FreePortGraphCanvas, GraphCanvas, measureFreePortNodeSize, type FreePortGraph, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
 import type { ElkNode } from "elkjs";
 import styles from "./page.module.css";
 
@@ -116,6 +116,118 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
   } };
 }
 
+const demoGraphSpacing = DEFAULT_FREE_PORT_SPACING;
+type PortDemoSpec = {
+  id: string;
+  title: string;
+  topology: string;
+  containerGroups?: Array<{ id: string; label: string }>;
+  nodes: Array<{ id: string; label: string; color: string; containerGroupId?: string }>;
+  edges: Array<[id: string, source: string, target: string, label: string]>;
+};
+type PortDemo = PortDemoSpec & { graph: FreePortGraph; labels: Record<string, string>; nodeColors: Record<string, string> };
+
+const portDemoSpecs: PortDemoSpec[] = [
+  {
+    id: "project-workbench", title: "Project workbench", topology: "Shared data, agent, workspace, and test services",
+    nodes: [
+      { id: "project-data", label: "Project Data", color: "#8dd3c7" }, { id: "project-validation", label: "Validation", color: "#fb8072" },
+      { id: "workspace", label: "Workspace", color: "#ffffb3" }, { id: "project-agent", label: "Project Agent", color: "#bc80bd" },
+      { id: "test-index", label: "Test Index", color: "#80b1d3" }, { id: "frontend", label: "Frontend", color: "#bebada" },
+      { id: "test-runner", label: "Test Runner", color: "#fdb462" },
+    ],
+    edges: [
+      ["snapshot-workspace", "project-data", "workspace", "Snapshot"], ["context-agent", "project-data", "project-agent", "Task"],
+      ["roadmap-index", "project-data", "test-index", "Roadmap"], ["report-workspace", "project-validation", "workspace", "Report"],
+      ["history-index", "project-validation", "test-index", "History"], ["workspace-view", "workspace", "frontend", "Workspace"],
+      ["agent-conversation", "project-agent", "frontend", "Conversation"], ["agent-run", "project-agent", "test-runner", "Run"],
+      ["index-selection", "test-index", "test-runner", "Select"], ["workspace-test-control", "workspace", "test-runner", "Control"],
+      ["agent-status", "project-agent", "test-runner", "Agent"],
+    ],
+  },
+  {
+    id: "event-distribution", title: "Event distribution", topology: "One publisher fans out, then workers converge on a view",
+    containerGroups: [{ id: "event-environment", label: "Event Environment" }],
+    nodes: [
+      { id: "publisher", label: "Publisher", color: "#8dd3c7" }, { id: "event-bus", label: "Event Bus", color: "#ffffb3", containerGroupId: "event-environment" },
+      { id: "email-worker", label: "Email Worker", color: "#fb8072", containerGroupId: "event-environment" }, { id: "push-worker", label: "Push Worker", color: "#80b1d3", containerGroupId: "event-environment" },
+      { id: "audit-log", label: "Audit Log", color: "#bc80bd", containerGroupId: "event-environment" }, { id: "activity-view", label: "Activity View", color: "#bebada" },
+    ],
+    edges: [
+      ["publish-event", "publisher", "event-bus", "Publish"], ["send-email", "event-bus", "email-worker", "Email"],
+      ["send-push", "event-bus", "push-worker", "Push"], ["write-audit", "event-bus", "audit-log", "Audit"],
+      ["email-activity", "email-worker", "activity-view", "Activity"], ["push-activity", "push-worker", "activity-view", "Activity"],
+      ["audit-activity", "audit-log", "activity-view", "Events"],
+    ],
+  },
+  {
+    id: "data-pipeline", title: "Data pipeline", topology: "External source and BI client around a compact data environment",
+    containerGroups: [{ id: "data-environment", label: "Data Environment" }],
+    nodes: [
+      { id: "source-api", label: "Source API", color: "#8dd3c7" },
+      { id: "ingest", label: "Ingest", color: "#ffffb3", containerGroupId: "data-environment" },
+      { id: "transform", label: "Transform", color: "#fb8072", containerGroupId: "data-environment" },
+      { id: "warehouse", label: "Warehouse", color: "#80b1d3", containerGroupId: "data-environment" },
+      { id: "bi-client", label: "BI Client", color: "#bebada" },
+    ],
+    edges: [
+      ["source-ingest", "source-api", "ingest", "Records"], ["ingest-transform", "ingest", "transform", "Batch"],
+      ["transform-warehouse", "transform", "warehouse", "Clean data"], ["warehouse-bi", "warehouse", "bi-client", "Query"],
+    ],
+  },
+  {
+    id: "release-automation", title: "Release automation", topology: "A delivery chain enclosed by its build environment",
+    containerGroups: [{ id: "release-environment", label: "Release Environment" }],
+    nodes: [
+      { id: "git-host", label: "Git Host", color: "#8dd3c7" },
+      { id: "vcs-adapter", label: "VCS Adapter", color: "#ffffb3", containerGroupId: "release-environment" },
+      { id: "build-worker", label: "Build Worker", color: "#fb8072", containerGroupId: "release-environment" },
+      { id: "artifact-store", label: "Artifact Store", color: "#fdb462", containerGroupId: "release-environment" },
+      { id: "deploy-target", label: "Deploy Target", color: "#bebada" },
+    ],
+    edges: [
+      ["git-vcs", "git-host", "vcs-adapter", "Push"], ["vcs-worker", "vcs-adapter", "build-worker", "Commit"],
+      ["worker-artifact", "build-worker", "artifact-store", "Package"], ["artifact-deploy", "artifact-store", "deploy-target", "Release"],
+    ],
+  },
+  {
+    id: "checkout-flow", title: "Checkout flow", topology: "Gateway fan-out with multiple services feeding payment",
+    nodes: [
+      { id: "storefront", label: "Storefront", color: "#8dd3c7" }, { id: "gateway", label: "API Gateway", color: "#ffffb3" },
+      { id: "identity", label: "Identity", color: "#bc80bd" }, { id: "catalog", label: "Catalog", color: "#80b1d3" },
+      { id: "pricing", label: "Pricing", color: "#fb8072" }, { id: "payments", label: "Payments", color: "#fdb462" },
+    ],
+    edges: [
+      ["storefront-api", "storefront", "gateway", "API"], ["gateway-identity", "gateway", "identity", "Identity"],
+      ["gateway-catalog", "gateway", "catalog", "Browse"], ["catalog-pricing", "catalog", "pricing", "Price"],
+      ["identity-payments", "identity", "payments", "Customer"], ["pricing-payments", "pricing", "payments", "Total"],
+    ],
+  },
+];
+
+function createPortDemo(spec: PortDemoSpec): PortDemo {
+  const labels = Object.fromEntries(spec.nodes.map(node => [node.id, node.label]));
+  const nodeColors = Object.fromEntries(spec.nodes.map(node => [node.id, node.color]));
+  const incoming = new Map<string, string[]>(), outgoing = new Map<string, string[]>();
+  const edges = spec.edges.map(([id, source, target, label]) => {
+    const sourcePortId = `${id}:source-port`, targetPortId = `${id}:target-port`;
+    labels[sourcePortId] = label; labels[targetPortId] = label;
+    outgoing.set(source, [...(outgoing.get(source) ?? []), sourcePortId]);
+    incoming.set(target, [...(incoming.get(target) ?? []), targetPortId]);
+    return { id, sourcePortId, targetPortId };
+  });
+  const nodes = spec.nodes.map(({ id, label, containerGroupId }) => {
+    const inPorts = incoming.get(id) ?? [], outPorts = outgoing.get(id) ?? [];
+    const groups: FreePortGraph["nodes"][number]["groups"] = [];
+    if (inPorts.length) groups.push({ id: `${id}:incoming-group`, portIds: [...inPorts].reverse(), order: "variable", direction: "input" });
+    if (outPorts.length) groups.push({ id: `${id}:outgoing-group`, portIds: [...outPorts], order: "variable", direction: "output" });
+    return { id, containerGroupId, ...measureFreePortNodeSize(label, outPorts.map(portId => labels[portId]), inPorts.length, demoGraphSpacing), groups };
+  });
+  return { ...spec, graph: { nodes, edges, containerGroups: spec.containerGroups }, labels, nodeColors };
+}
+
+const portDemos = portDemoSpecs.map(createPortDemo);
+
 const projectLabels: Record<string, string> = {
   "environment:workspace": "Workspace",
   "environment:identity": "Identity",
@@ -191,6 +303,7 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
 
 export function GraphExamples() {
   const [selectedProjectNode, setSelectedProjectNode] = useState("environment:workspace");
+  const [selectedFreePortItem, setSelectedFreePortItem] = useState("None");
   const viewport = { width: 720, height: 420 };
   return <section className={styles.graphExamples} aria-label="Relationship graph examples">
     <div className={styles.graphExampleHeader}><span className={styles.sectionIndex}>PLAYGROUND / 03</span><h2>Relationships at two scales</h2>
@@ -208,5 +321,16 @@ export function GraphExamples() {
           renderNode={nodeRenderer(environmentLabels)} />
       </article>
     </div>
+    <article className={`${styles.graphCard} ${styles.boundaryPortCard}`}>
+      <div><span>FREE 2D COMPONENT LAYOUT / PORT-AWARE ROUTING</span><h3>Different graphs, optimized layouts</h3></div>
+      <p className={styles.graphHelp}>Each example uses its own directed data. Nodes move freely in 2D, Port groups can reorder, and the displayed diagram is the optimized route result. The grouped examples frame internal nodes while keeping external peers outside; compact member placement keeps each Group close to its contents.</p>
+      <div className={styles.portOrderCompare}>
+        {portDemos.map(demo => <FreePortGraphCanvas key={demo.id} demoId={demo.id} graph={demo.graph} labels={demo.labels} nodeColors={demo.nodeColors}
+          layoutSize={{ width: 1120, height: 660 }} title={demo.title} description={demo.topology} ariaLabel={`${demo.title} free-port graph`}
+          className={styles.portOrderPanel} onNodeClick={node => setSelectedFreePortItem(`Node: ${demo.labels[node.id] || node.id}`)}
+          onPortClick={port => setSelectedFreePortItem(`Port: ${port.label}`)} />)}
+      </div>
+      <p className={styles.graphSelection} aria-live="polite">Free-port selection: {selectedFreePortItem}</p>
+    </article>
   </section>;
 }

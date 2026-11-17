@@ -1,5 +1,8 @@
 export { GraphCanvas, type GraphCanvasHandle, type GraphCanvasProps, type GraphNodeBounds, type GraphNodeRenderPhase } from "./GraphCanvas";
+export { FreePortGraphCanvas, type FreePortEdgeRenderContext, type FreePortGraphCanvasProps, type FreePortGroupRenderContext, type FreePortNodeRenderContext, type FreePortPortRenderContext } from "./FreePortGraphCanvas";
 export { createGraphLayoutClient, type GraphInputNode, type GraphLayoutDiagnostic, type GraphLayoutInfeasible, type GraphLayoutMode, type GraphLayoutOptions, type GraphLayoutRequest, type GraphLayoutResult, type GraphLayoutSuccess, type GraphPortConstraint, type GraphPortSide, type GraphPortSlot, type GraphViewportSize } from "./graphLayoutClient";
 export { clampGraphViewTransform, edgePath, findLayoutEdge, findLayoutNode, findSharedRouteJunctions, graphFitScale, graphPanLimits, graphZoomAtPoint, labelPosition } from "./layoutGeometry";
 export type { GraphPanLimits, GraphPoint, GraphViewTransform } from "./layoutGeometry";
 export { graphLayoutCacheKey } from "./graphLayoutKey";
+export { countLayeredGraphPortCrossings, countOrthogonalRouteCrossings, optimizeLayeredPortOrder, placeLayeredPortGraph, routeLayeredPortGraph, type LayeredPortEdge, type LayeredPortGeometry, type LayeredPortGraph, type LayeredPortGroup, type LayeredPortNode, type LayeredPortOrder, type PortPoint, type PortRoute } from "./portOrdering";
+export { DEFAULT_FREE_PORT_SPACING, freePortNodeOverlaps, measureFreePortNodeSize, type FreePortBounds, type FreePortContainerGroup, type FreePortEdge, type FreePortGraph, type FreePortGroup, type FreePortLayout, type FreePortLayoutResult, type FreePortNode, type FreePortSide } from "./freePortLayout";

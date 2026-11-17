@@ -276,4 +276,37 @@ test("Environment graph preserves fixed Domain size and renders Ports only in de
   assert.equal(projectLines.count, 5, JSON.stringify(projectLines));
   assert.ok(projectLines.lines.every(line => line.contrast >= 7 && line.width >= 2.25), JSON.stringify(projectLines));
 });
+
+test("FreePortGraphCanvas renders every Playground graph from a Worker and exposes host interactions", async () => {
+  const canvases = page.locator("[data-demo-id][data-layout-execution='worker']");
+  await assert.doesNotReject(() => canvases.first().waitFor({ state: "visible" }));
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-demo-id][data-layout-execution='worker']")]
+    .every(canvas => canvas.getAttribute("data-free-port-canvas-state") === "ready"), null, { timeout: 30_000 });
+  const results = await canvases.evaluateAll(elements => elements.map(canvas => {
+    const routes = [...canvas.querySelectorAll("path[data-port-edge-id]")];
+    const malformed = routes.flatMap(route => {
+      const points = route.getAttribute("data-route-points").split(/\s+/).map(pair => pair.split(",").map(Number));
+      return points.slice(1).map((point, index) => Math.abs(point[0] - points[index][0]) > 0.01 && Math.abs(point[1] - points[index][1]) > 0.01 ? route.getAttribute("data-port-edge-id") : null).filter(Boolean);
+    });
+    const viewport = canvas.querySelector("[data-free-port-viewport]").getBoundingClientRect(), svg = canvas.querySelector("[data-free-port-svg]").getBoundingClientRect();
+    return { id: canvas.getAttribute("data-demo-id"), state: canvas.getAttribute("data-free-port-canvas-state"), routes: routes.length,
+      edgeIds: routes.map(route => route.getAttribute("data-port-edge-id")), crossings: Number(canvas.querySelector("[data-crossing-count]")?.getAttribute("data-crossing-count")), malformed,
+      hasWorkerMarker: canvas.getAttribute("data-layout-execution") === "worker", hasFrame: Boolean(canvas.querySelector("[data-container-group-id]")), hasControls: Boolean(canvas.querySelector("[data-free-port-controls]")),
+      fitBounds: svg.left >= viewport.left - 1 && svg.top >= viewport.top - 1 && svg.right <= viewport.right + 1 && svg.bottom <= viewport.bottom + 1 };
+  }));
+  assert.deepEqual(results.map(result => result.id), ["project-workbench", "event-distribution", "data-pipeline", "release-automation", "checkout-flow"]);
+  assert.deepEqual(results.map(result => result.routes), [11, 7, 4, 4, 6]);
+  assert.ok(results.every(result => result.edgeIds.length === new Set(result.edgeIds).size && result.malformed.length === 0 && result.hasWorkerMarker && result.hasControls), JSON.stringify(results));
+  assert.ok(results.every(result => result.fitBounds), `every initial fitted SVG must remain inside its measured viewport: ${JSON.stringify(results)}`);
+  assert.ok(results.filter(result => result.id !== "project-workbench").every(result => result.hasFrame), JSON.stringify(results));
+
+  const first = canvases.first();
+  await first.locator("[data-free-port-node-id]").first().click();
+  await page.getByText(/^Free-port selection: Node:/).waitFor();
+  const zoom = first.locator("[data-free-port-zoom]");
+  const before = await zoom.textContent();
+  await first.getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForFunction(value => document.querySelector("[data-demo-id='project-workbench'] [data-free-port-zoom]")?.textContent !== value, before);
+  await first.getByRole("button", { name: "Fit graph" }).click();
+});
 });

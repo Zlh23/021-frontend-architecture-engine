@@ -80,6 +80,14 @@ The Next.js examples use this complete canvas interaction for both the project r
 
 `mode: "project"` lays out candidates and ranks them by route completeness, crossings, overlap, aspect fit, and node density. `mode: "environment"` treats the host's node sizes and Port slot geometry as immutable input, searches bounded Domain placements and legal Port permutations, routes orthogonal paths in the Worker, then runs an independent hard-constraint verifier. These identifiers carry layout semantics only; they do not prescribe the host's business schema or visible content.
 
+`layoutFreePortGraph` supports one optional node container Group for free-position component layouts. Declare its `id` and visible `label` in `containerGroups`, then assign member Nodes with `containerGroupId`. The layout derives `containerGroupBounds` from the current member Node bounds and spacing, so the frame moves and resizes around its members. Nodes without that ID are external to the Group; candidate layouts are rejected if an external Node overlaps the Group frame or its spacing clearance. The Group does not resize Nodes or alter Port groups, sides, slots, or routes. The current contract supports at most one container Group per graph.
+
+Initial Group member positions are seeded as a compact, centered cluster rather than stretched across the available canvas. During zero-crossing compaction, candidate layouts preserve bend count first, then prefer smaller Group bounds before minimizing total route length and overall graph footprint. The Group frame retains the configured spacing and title clearance around its actual member Nodes.
+
+Free-position routing treats the spacing value as the minimum clearance between route centerlines, not only as a parallel-lane gap. Candidate scoring measures closest approach between every pair of horizontal and vertical segments, including perpendicular near-misses at corners; crossing count remains the first routing objective, and clearance penalty breaks ties. Candidate generation also considers offset lanes around nearby route bends so the router can move away from a corner while searching.
+
+The example renderer cuts a small canvas-background rectangle into a Group frame wherever a routed connection crosses its border, then paints the connection over that cutout. This makes the border read as interrupted by the connection instead of being drawn through it.
+
 Environment graphs use `environment-frame`, `domain:<id>`, `interface:<id>`, `peer-environment:<id>` or `peer-external-environment:<id>`, and `interface-junction:<id>` for an explicit shared branch. Boundary links use edge IDs beginning with `boundary-link:`; shared trunks use `interface-fanout-trunk:`. Mark a modeled boundary Interface with `graphBoundary: true`.
 
 Every Interface Port must declare its fixed side and starting slot. Its owning Domain or peer container declares the immutable legal local slot coordinates:
@@ -117,6 +125,39 @@ The constraint hierarchy follows the Feature research: ELK Layered's crossing mi
 The bounded module-level LRU keeps at most 8 entries and 5 MiB. `graphLayoutCacheKey(request)` canonicalizes object key order and includes the constrained-layout engine version, mode, complete candidate graph (including relation IDs, fixed sizes, Port sides/slots and ELK configuration), viewport width and height, measured node sizes, and caller layout options. Changing any of these inputs produces a cache miss. Cached results are cloned before being returned so consumers cannot mutate later cache hits. Keep the request JSON-serializable; callbacks belong in `renderNode`/`renderEdge`, not in the request.
 
 `GraphCanvas` owns one layout client and Worker for its mounted lifetime, discards responses from aborted or superseded requests, and only renders a result whose full cache key still matches its current input. On unmount it aborts its current request and terminates its Worker. It accepts `renderNode` and `renderEdge` callbacks plus `className`, `svgClassName`, `nodeClassName`, `edgeClassName`, and `style`; the default geometry uses scoped `--fe-graph-*` custom properties and does not impose node content or a product theme.
+
+### Free-position graphs and fixed Ports
+
+`FreePortGraphCanvas` renders the free-position `FreePortGraph` model and runs its placement, Port-order and route search inside a dedicated module Worker. Import it and the graph types from the package root; do not call `layoutFreePortGraph` during render or from a browser event handler.
+
+```tsx
+"use client";
+
+import { FreePortGraphCanvas, type FreePortGraph } from "@021/frontend-engine-ui";
+
+const graph: FreePortGraph = {
+  nodes: [
+    { id: "client", width: 180, height: 72, groups: [{ id: "client-out", portIds: ["request"], order: "fixed", direction: "output" }] },
+    { id: "service", width: 180, height: 72, groups: [{ id: "service-in", portIds: ["request-in"], order: "fixed", direction: "input" }] },
+  ],
+  edges: [{ id: "request-link", sourcePortId: "request", targetPortId: "request-in" }],
+};
+
+<FreePortGraphCanvas
+  graph={graph}
+  layoutSize={{ width: 1120, height: 660 }}
+  labels={{ client: "Client", service: "Service", request: "Request", "request-in": "Request" }}
+  nodeColors={{ client: "#8dd3c7", service: "#80b1d3" }}
+  title="Service boundary"
+  onNodeClick={node => setSelectedNode(node.id)}
+  onPortClick={port => setSelectedPort(port.portId)}
+  className="service-map"
+/>
+```
+
+The component owns Worker lifecycle and cancels stale requests when graph data, `layoutSize`, or `spacing` changes. It fits the finished diagram to its viewport and provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial and optimized result after Worker completion; `onViewChange` receives `{ zoom, panX, panY }`. The synchronous `layoutFreePortGraph` implementation remains an internal Worker dependency and is not exported from the package root.
+
+Host labels and colors come from `labels` and `nodeColors`. `renderNode`, `renderPort`, `renderGroup`, and `renderEdge` can replace local SVG presentation; node and Group renderers receive a `phase` of `background` or `content` so opaque fills can be painted beneath routes and foreground content above them. The default view renders exact Port anchors, output hexagons, input arrows, Group frames, route gradients, and small frame/card gaps where routes cross their borders. Node/Port/Group/edge click callbacks carry the corresponding host data. `className`, `viewportClassName`, `svgClassName`, `buttonClassName`, and `style` provide scoped styling hooks. CSS custom properties beginning with `--fe-free-port-` control the default canvas, frame, node, Port, route, control, text, and focus colors.
 
 The Next.js playground demonstrates a project-level relation map and an Environment graph with Domain and Interface nodes, an external peer, and a boundary route. Both adapters and all visible labels and colors live in the example host code.
 
