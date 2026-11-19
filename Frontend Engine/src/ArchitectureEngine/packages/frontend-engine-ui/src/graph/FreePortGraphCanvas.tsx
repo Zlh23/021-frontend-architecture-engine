@@ -21,6 +21,46 @@ const pointerTargetSelector = "[data-free-port-interactive], button, a, input, s
 const graphIdentity = new WeakMap<FreePortGraph, number>();
 let nextGraphIdentity = 0;
 
+/** Keep the bounded seed layout feasible when a grouped graph is wider than its visible host. */
+function minimumGroupedViewport(graph: FreePortGraph, spacing: number) {
+  const container = graph.containerGroups?.[0];
+  if (!container) return { width: 0, height: 0 };
+  const members = graph.nodes.filter(node => node.containerGroupId === container.id);
+  const external = graph.nodes.filter(node => node.containerGroupId !== container.id);
+  if (!members.length || !external.length) return { width: 0, height: 0 };
+  const nodeByPort = new Map(graph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node] as const))));
+  const sources = new Set(graph.edges.filter(edge => freePortEdgeTargets(edge).some(portId => nodeByPort.get(portId)?.containerGroupId === container.id)
+    && nodeByPort.get(edge.sourcePortId)?.containerGroupId !== container.id).map(edge => nodeByPort.get(edge.sourcePortId)!.id));
+  const targets = new Set(graph.edges.flatMap(edge => freePortEdgeTargets(edge).filter(portId => nodeByPort.get(edge.sourcePortId)?.containerGroupId === container.id
+    && nodeByPort.get(portId)?.containerGroupId !== container.id).map(portId => nodeByPort.get(portId)!.id)));
+  const splitSides = sources.size > 0 && targets.size > 0;
+  const memberColumns = Math.max(1, Math.ceil(Math.sqrt(members.length)));
+  const memberRows = Math.ceil(members.length / memberColumns);
+  const memberWidth = Math.max(...members.map(node => node.width));
+  const memberHeight = Math.max(...members.map(node => node.height));
+  const groupWidth = (memberColumns - 1) * (memberWidth + spacing * 2) + memberWidth;
+  const groupHalfWidth = groupWidth / 2 + spacing;
+  let width = 0;
+  if (splitSides) {
+    const left = external.filter(node => sources.has(node.id) && !targets.has(node.id));
+    const right = external.filter(node => targets.has(node.id) || (!sources.has(node.id) && !targets.has(node.id)));
+    const leftWidth = Math.max(...left.map(node => node.width), 0);
+    const rightWidth = Math.max(...right.map(node => node.width), 0);
+    width = Math.max(leftWidth, rightWidth) * 2 + groupWidth + spacing * 6;
+  } else {
+    const peerWidth = Math.max(...external.map(node => node.width));
+    width = (peerWidth + groupHalfWidth + spacing * 2) / 0.58;
+  }
+  const columnHeight = (nodes: FreePortNode[]) => nodes.length * (Math.max(...nodes.map(node => node.height)) + spacing * 2);
+  let externalHeight = columnHeight(external);
+  if (splitSides) {
+    const left = external.filter(node => sources.has(node.id) && !targets.has(node.id));
+    const right = external.filter(node => targets.has(node.id) || (!sources.has(node.id) && !targets.has(node.id)));
+    externalHeight = Math.max(columnHeight(left), columnHeight(right));
+  }
+  return { width: Math.ceil(width), height: Math.ceil(Math.max(memberRows * (memberHeight + spacing * 2) + 24, externalHeight)) };
+}
+
 function graphRevision(graph: FreePortGraph): number {
   let identity = graphIdentity.get(graph);
   if (identity === undefined) { identity = ++nextGraphIdentity; graphIdentity.set(graph, identity); }
@@ -94,7 +134,9 @@ export function FreePortGraphCanvas({
   const viewRef = useRef(view), pointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const measuredViewportRef = useRef(viewport);
   const onLayoutRef = useRef(onLayout), interactedRef = useRef(false);
-  const requestedWidth = viewport.width, requestedHeight = viewport.height, spacing = DEFAULT_FREE_PORT_SPACING;
+  const spacing = DEFAULT_FREE_PORT_SPACING;
+  const minimumViewport = useMemo(() => minimumGroupedViewport(graph, spacing), [graph, spacing]);
+  const requestedWidth = Math.max(viewport.width, minimumViewport.width), requestedHeight = Math.max(viewport.height, minimumViewport.height);
   const requestKey = useMemo(() => `${graphRevision(graph)}:${requestedWidth}:${requestedHeight}`, [graph, requestedWidth, requestedHeight]);
   const currentResult = resultState?.key === requestKey ? resultState.result : null;
   const currentError = errorState?.key === requestKey ? errorState.error : null;
