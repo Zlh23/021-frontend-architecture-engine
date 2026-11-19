@@ -1,5 +1,10 @@
 export type PortPoint = { x: number; y: number };
-export type PortRoute = { id: string; points: PortPoint[] };
+export type PortRouteSection = { id: string; role: "trunk" | "branch"; targetPortId?: string; points: PortPoint[] };
+export type PortRoute = { id: string; points: PortPoint[]; sections?: PortRouteSection[]; junctions?: PortPoint[] };
+
+function routeSections(route: PortRoute): PortRouteSection[] {
+  return route.sections ?? [{ id: route.id, role: "trunk", points: route.points }];
+}
 
 export type LayeredPortGroup = {
   id: string;
@@ -236,8 +241,8 @@ export function countOrthogonalRouteCrossings(routes: PortRoute[]): number {
   for (let first = 0; first < routes.length; first += 1) for (let second = first + 1; second < routes.length; second += 1) {
     const a = routes[first], b = routes[second];
     const key = `${a.id}|${b.id}`;
-    for (let ai = 1; ai < a.points.length; ai += 1) for (let bi = 1; bi < b.points.length; bi += 1) {
-      const a1 = a.points[ai - 1], a2 = a.points[ai], b1 = b.points[bi - 1], b2 = b.points[bi];
+    for (const aSection of routeSections(a)) for (const bSection of routeSections(b)) for (let ai = 1; ai < aSection.points.length; ai += 1) for (let bi = 1; bi < bSection.points.length; bi += 1) {
+      const a1 = aSection.points[ai - 1], a2 = aSection.points[ai], b1 = bSection.points[bi - 1], b2 = bSection.points[bi];
       const ah = Math.abs(a1.y - a2.y) < 0.01, bh = Math.abs(b1.y - b2.y) < 0.01;
       if (ah === bh) continue;
       const h1 = ah ? a1 : b1, h2 = ah ? a2 : b2, v1 = ah ? b1 : a1, v2 = ah ? b2 : a2;

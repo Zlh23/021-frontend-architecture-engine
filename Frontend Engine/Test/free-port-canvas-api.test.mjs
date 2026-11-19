@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const packageRoot = new URL("../src/ArchitectureEngine/packages/frontend-engine-ui/src/", import.meta.url);
+
+async function source(relativePath, scriptKind = ts.ScriptKind.TS) {
+  const fileName = fileURLToPath(new URL(relativePath, packageRoot));
+  const text = await readFile(fileName, "utf8");
+  return ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind);
+}
+
+function objectTypeProperties(file, typeName) {
+  const declaration = file.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === typeName);
+  assert.ok(declaration, `expected ${typeName} type declaration in ${file.fileName}`);
+  assert.ok(ts.isTypeLiteralNode(declaration.type), `${typeName} must be an object type`);
+  return declaration.type.members.filter(ts.isPropertySignature).map(property => property.name.getText(file));
+}
+
+function exportedNames(file, moduleName) {
+  const declarations = file.statements.filter(statement => ts.isExportDeclaration(statement)
+    && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+    && statement.moduleSpecifier.text === moduleName);
+  assert.ok(declarations.length, `expected export from ${moduleName}`);
+  return declarations.flatMap(declaration => declaration.exportClause && ts.isNamedExports(declaration.exportClause)
+    ? declaration.exportClause.elements.map(element => element.name.text)
+    : []);
+}
+
+test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id selection", async () => {
+  const [canvas, graphTypes, packageIndex, graphIndex, example, css] = await Promise.all([
+    source("graph/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
+    source("graph/freePortLayout.ts"),
+    source("index.ts"),
+    source("graph/index.ts"),
+    source("../../../../app/GraphExamples.tsx", ts.ScriptKind.TSX),
+    readFile(new URL("graph/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
+  ]);
+
+  assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [
+    "graph", "ariaLabel", "onSelect", "onLayout",
+  ]);
+  assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphSelection"), ["kind", "id"]);
+  assert.match(canvas.text, /kind:\s*"node"\s*\|\s*"port"/);
+  assert.match(canvas.text, /onSelect\?\.\(\{ kind: "node", id: node\.id \}\)/);
+  assert.match(canvas.text, /kind: "port", id: portId/);
+  assert.deepEqual(objectTypeProperties(graphTypes, "FreePortNode").filter(name => name === "color"), ["color"]);
+
+  for (const name of ["FreePortGraphCanvas", "FreePortGraphCanvasProps", "FreePortGraphSelection"]) {
+    assert.ok(exportedNames(packageIndex, "./graph").includes(name), `package root must export ${name}`);
+  }
+  for (const name of ["FreePortGraphCanvasProps", "FreePortGraphSelection"]) {
+    assert.ok(exportedNames(graphIndex, "./FreePortGraphCanvas").includes(name), `graph index must export ${name}`);
+  }
+  assert.ok(!packageIndex.text.includes("FreePortPortClickContext"), "obsolete Port callback context is no longer public");
+  assert.ok(!exportedNames(graphIndex, "./FreePortGraphCanvas").some(name => /RenderContext$/.test(name)), "renderer context types are private");
+  assert.doesNotMatch(css, /var\(--fe-free-port-/, "FreePort canvas CSS has no host-overridable theme variables");
+
+  const canvasAttributes = [];
+  const visit = node => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(example) === "FreePortGraphCanvas") {
+      canvasAttributes.push(node.attributes.properties.filter(ts.isJsxAttribute).map(attribute => attribute.name.getText(example)));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(example);
+  assert.ok(canvasAttributes.length > 0, "Playground must exercise FreePortGraphCanvas");
+  for (const attributes of canvasAttributes) {
+    assert.ok(attributes.includes("graph"));
+    assert.ok(attributes.every(name => ["graph", "ariaLabel", "onSelect", "onLayout"].includes(name)), `unexpected Playground prop: ${attributes.join(", ")}`);
+  }
+});

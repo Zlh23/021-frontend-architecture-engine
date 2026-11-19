@@ -25,11 +25,11 @@
       "sections": [
         {
           "title": "组件能力",
-          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 导出 `ResizableSplit`、`Tabs`、`ScrollFadeViewport` 和 `SelectMenu`。组件提供可调整分栏、键盘可操作标签页、溢出边缘渐隐，以及带说明的浮层选择菜单。"
+          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。onLayout 用于向宿主提供布局结果。组件不开放尺寸、间距、renderer、class/style 或 CSS hooks。独立契约见 Interface「FreePortGraphCanvas」。"
         },
         {
           "title": "按需扩展",
-          "contentMarkdown": "组件支持受控或内部状态，并提供 `className` 钩子和 `--fe-*` CSS 自定义属性。包内没有要求消费项目采用某个全局主题、固定页面结构或业务行为。API 和集成说明见同目录 `USAGE.md`。"
+          "contentMarkdown": "各组件仅提供其文档列明的扩展入口。ResizableSplit、Tabs、ScrollFadeViewport、SelectMenu 与 GraphCanvas 按各自契约提供受控状态、组合、样式钩子或 CSS 自定义属性；FreePortGraphCanvas 固定视觉，只接受图数据中的 Node.color 作为颜色定制。组件不要求消费项目采用全局主题、固定页面结构或业务行为。API 和集成说明见同目录 USAGE.md。"
         },
         {
           "title": "项目集成与回流",
@@ -106,6 +106,23 @@
           "contentMarkdown": "Environment inputs use structural IDs for `environment-frame`, `domain:`, `interface:`, peer Environment nodes, and optional `interface-junction:` nodes. Boundary Interface nodes carry `graphBoundary: true`. The worker retains exact-port endpoints, zero-crossing preference, hard-obstacle clearance, shared-source branches, and vertical Interface ordering."
         }
       ]
+    },
+    {
+      "id": "free-port-graph-canvas",
+      "title": "FreePortGraphCanvas",
+      "subtitle": "@021/frontend-engine-ui · React Client Component",
+      "descriptionMarkdown": "## 描述\n\n`FreePortGraphCanvas` 是 `@021/frontend-engine-ui` 包根导出的 React 客户端组件。它接收真实自由端口图数据，在 Worker 中异步布局，并以固定的 Node、Port、Group、Edge 视觉和固定导航控件呈现。画布自行测量容器尺寸并使用内部固定间距。\n\n## 输入\n\n唯一必需输入是 `graph: FreePortGraph`，包含 `nodes`、`edges` 和可选 `containerGroups`。Node 可带 `label` 与唯一视觉定制字段 `color`；Group 的 `portLabels` 携带所属 Port 标签；Edge 可带关系标签。Node 尺寸、端口组顺序/方向和容器归属属于图数据。\n\n可选 `ariaLabel` 为无障碍名称。唯一选择回调为 `onSelect({ kind, id })`：`kind` 为 `node` 或 `port`；Node 的 `id` 是 `FreePortNode.id`，Port 的 `id` 是所属 Group `portIds` 中声明的稳定 Port ID。`onLayout(result)` 返回布局结果，供宿主响应布局完成。\n\n组件不接受尺寸、spacing、标题/展示文本、控件开关、render props、class/style/CSS hooks 或其他视觉覆盖入口。\n\n## 输出\n\n返回完整交互画布。布局计算在专用 Worker 中异步执行；图或测量视口变化会使旧请求失效，卸载时回收 Worker。`onLayout` 收到初始与优化布局结果。\n\n## 输入示例\n\n```tsx\n<FreePortGraphCanvas graph={graph} ariaLabel=\"Environment graph\"\n  onSelect={({ kind, id }) => setSelection({ kind, id })} onLayout={handleLayout} />\n```\n\n## 输出示例\n\n渲染固定视觉的可交互关系图；`onSelect` 报告 Node/Port 类型与对应稳定 ID，`onLayout` 收到初始与优化布局结果。",
+      "operations": [
+        {
+          "name": "FreePortGraphCanvas",
+          "input": "FreePortGraphCanvasProps：必需 graph；可选 ariaLabel、onSelect({ kind: \"node\" | \"port\", id })、onLayout。Node 选择 id 为 FreePortNode.id；Port 选择 id 为所属 FreePortGroup.portIds 中声明的稳定 Port ID。唯一视觉定制字段为图数据中的 FreePortNode.color。",
+          "output": "固定视觉 React 客户端画布；统一选择回调 onSelect 返回 kind 与对应稳定 id；Worker 布局结果通过 onLayout 返回。",
+          "description": "从 @021/frontend-engine-ui 包根导入 FreePortGraphCanvas 与图类型。组件自行测量视口，固定尺寸与间距和图形呈现，并提供统一 Node/Port 选择及布局完成回调。",
+          "inputExample": "<FreePortGraphCanvas graph={graph} ariaLabel=\"Environment graph\" onSelect={({ kind, id }) => setSelection({ kind, id })} onLayout={handleLayout} />",
+          "outputExample": "渲染固定视觉的可交互关系图；onSelect 报告 Node/Port 类型与对应稳定 ID，onLayout 接收初始与优化布局结果。"
+        }
+      ],
+      "scope": "external"
     }
   ]
 }

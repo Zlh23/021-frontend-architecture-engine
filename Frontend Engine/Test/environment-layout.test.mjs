@@ -66,6 +66,48 @@ test("independent Environment verifier accepts a complete fixed-geometry port ro
   assert.deepEqual(validateEnvironmentLayout(request, request.candidates[0]), []);
 });
 
+test("unconnected Graph Layout API remains a nested Domain Port without a fabricated caller", async () => {
+  const domain = { id: "domain:architecture-engine", x: 24, y: 48, width: 210, height: 104,
+    graphPortSlots: [
+      { id: "free-port-slot", x: 10, y: 22, side: "right" },
+      { id: "graph-layout-slot", x: 10, y: 62, side: "right" },
+    ],
+    children: [
+      { id: "interface:free-port-graph-canvas", x: 10, y: 22, width: 180, height: 28,
+        graphPortConstraint: { side: "right", slotId: "free-port-slot" } },
+      { id: "interface:graph-layout-api", x: 10, y: 62, width: 160, height: 28,
+        graphPortConstraint: { side: "right", slotId: "graph-layout-slot" } },
+    ] };
+  const inputFrame = { id: "environment-frame", x: 0, y: 0, width: 360, height: 220, children: [domain], edges: [] };
+  const nextJsHost = { id: "peer-external-environment:nextjs-host", x: 420, y: 68, width: 180, height: 84,
+    graphPortSlots: [{ id: "nextjs-host-slot", x: 8, y: 28, side: "left" }],
+    children: [{ id: "interface:nextjs-host", x: 8, y: 28, width: 160, height: 28, graphBoundary: true,
+      graphPortConstraint: { side: "left", slotId: "nextjs-host-slot" } }] };
+  const realCallerEdge = { id: "boundary-link:nextjs-host-to-free-port-graph-canvas",
+    sources: ["interface:nextjs-host"], targets: ["interface:free-port-graph-canvas"] };
+  const graph = { id: "environment-graph", width: 640, height: 300,
+    children: [nextJsHost, inputFrame], edges: [realCallerEdge] };
+  const request = { mode: "environment", viewport: { width: 900, height: 600 },
+    options: { environmentStateBudget: 1, environmentRouteSearchBudget: 10_000 }, candidates: [graph] };
+
+  const result = await calculateGraphLayout(request, "declared-architecture-engine-ports");
+
+  assert.equal(result.status, "success");
+  const frame = result.graph.children.find(node => node.id === "environment-frame");
+  const outputDomain = frame.children.find(node => node.id === "domain:architecture-engine");
+  assert.deepEqual(outputDomain.children.map(node => node.id), [
+    "interface:free-port-graph-canvas", "interface:graph-layout-api",
+  ]);
+  assert.ok(!result.graph.children.some(node => node.id === "interface:graph-layout-api"),
+    "an unconnected Interface remains nested inside its declared Domain");
+  assert.deepEqual(result.graph.edges.map(edge => ({ id: edge.id, sources: edge.sources, targets: edge.targets })), [
+    { id: "boundary-link:nextjs-host-to-free-port-graph-canvas",
+      sources: ["interface:nextjs-host"], targets: ["interface:free-port-graph-canvas"] },
+  ], "the real nextjs-host caller remains attached to FreePortGraphCanvas");
+  assert.ok(result.graph.edges[0].sections?.length, "the real caller relationship retains a rendered route");
+  assert.deepEqual(frame.edges, [], "Graph Layout API has no fabricated caller relationship");
+});
+
 test("the solver retains the deidentified legacy Backend golden incumbent with zero crossings", async () => {
   const graph = JSON.parse(await readFile(new URL("./fixtures/environment-zero-crossing-golden.json", import.meta.url), "utf8"));
   const request = { mode: "environment", viewport: { width: 900, height: 600 }, candidates: [graph],

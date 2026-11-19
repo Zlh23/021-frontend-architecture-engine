@@ -1,6 +1,6 @@
 # Reusable UI package
 
-`@021/frontend-engine-ui` contains React building blocks for Next.js projects. It provides behavior and useful visual defaults while leaving product structure, content, colors, and business logic to the consuming project.
+`@021/frontend-engine-ui` contains React building blocks for Next.js projects. Each component documents its supported extension points; `FreePortGraphCanvas` uses a fixed visual design and accepts node colors through graph data.
 
 ## Components
 
@@ -9,7 +9,7 @@
 - `ScrollFadeViewport` provides an independently scrolling viewport and shows top/bottom fades only when the viewport's computed `overflow-y` is `auto` or `scroll` and content overflows. It tracks scroll, window resize, viewport and descendant size changes, and nested content/text/attribute mutations. Its ref targets the scrolling `HTMLDivElement`; div attributes and `onScroll` are forwarded to it.
 - `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
 
-All components accept scoped class hooks. For `ScrollFadeViewport`, `className` targets its wrapper, `viewportClassName` the scroll container, `contentClassName` the inner content, and `edgeClassName`/`topEdgeClassName`/`bottomEdgeClassName` the fade overlays. `--fe-fade-background` and `--fe-fade-size` configure the fade. `SelectMenu` exposes root, trigger, menu, and option class hooks; `renderTriggerContent(state)` and `renderOption(option, state)` customize inner presentation while the component retains button/listbox behavior. Trigger content state contains `selectedOption`, `placeholder`, and `open`. Option state (`SelectMenuOptionState`, also exported from the package root) contains `selected`, `active`, and `disabled`. Select border, radius, colors, focus ring, option highlight, description color, and menu shadow use scoped `--fe-*` variables. Menu width, max height, viewport padding, and trigger-to-menu gap use the props above. No global theme is required.
+The components that support styling expose scoped class hooks. For `ScrollFadeViewport`, `className` targets its wrapper, `viewportClassName` the scroll container, `contentClassName` the inner content, and `edgeClassName`/`topEdgeClassName`/`bottomEdgeClassName` the fade overlays. `--fe-fade-background` and `--fe-fade-size` configure the fade. `SelectMenu` exposes root, trigger, menu, and option class hooks; `renderTriggerContent(state)` and `renderOption(option, state)` customize inner presentation while the component retains button/listbox behavior. Trigger content state contains `selectedOption`, `placeholder`, and `open`. Option state (`SelectMenuOptionState`, also exported from the package root) contains `selected`, `active`, and `disabled`. Select border, radius, colors, focus ring, option highlight, description color, and menu shadow use scoped `--fe-*` variables. Menu width, max height, viewport padding, and trigger-to-menu gap use the props above. `FreePortGraphCanvas` does not accept class/style or CSS overrides. No global theme is required.
 
 ```tsx
 import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
@@ -137,29 +137,25 @@ import { FreePortGraphCanvas, type FreePortGraph } from "@021/frontend-engine-ui
 
 const graph: FreePortGraph = {
   nodes: [
-    { id: "client", width: 180, height: 72, groups: [{ id: "client-out", portIds: ["request"], order: "fixed", direction: "output" }] },
-    { id: "service", width: 180, height: 72, groups: [{ id: "service-in", portIds: ["request-in"], order: "fixed", direction: "input" }] },
+    { id: "client", label: "Client", color: "#8dd3c7", width: 180, height: 72, groups: [{ id: "client-out", portIds: ["request"], portLabels: { request: "Request" }, order: "fixed", direction: "output" }] },
+    { id: "service", label: "Service", color: "#80b1d3", width: 180, height: 72, groups: [{ id: "service-in", portIds: ["request-in"], portLabels: { "request-in": "Request" }, order: "fixed", direction: "input" }] },
   ],
-  edges: [{ id: "request-link", sourcePortId: "request", targetPortId: "request-in" }],
+  edges: [{ id: "request-link", label: "Request", sourcePortId: "request", targetPortId: "request-in" }],
 };
 
 <FreePortGraphCanvas
   graph={graph}
-  layoutSize={{ width: 1120, height: 660 }}
-  labels={{ client: "Client", service: "Service", request: "Request", "request-in": "Request" }}
-  nodeColors={{ client: "#8dd3c7", service: "#80b1d3" }}
-  title="Service boundary"
-  onNodeClick={node => setSelectedNode(node.id)}
-  onPortClick={port => setSelectedPort(port.portId)}
-  className="service-map"
+  ariaLabel="Service boundary graph"
+  onSelect={({ kind, id }) => setSelection({ kind, id })}
+  onLayout={result => recordLayout(result)}
 />
 ```
 
-The component owns Worker lifecycle and cancels stale requests when graph data, `layoutSize`, or `spacing` changes. It fits the finished diagram to its viewport and provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial and optimized result after Worker completion; `onViewChange` receives `{ zoom, panX, panY }`. The synchronous `layoutFreePortGraph` implementation remains an internal Worker dependency and is not exported from the package root.
+The public props are `graph`, optional `ariaLabel`, `onSelect`, and `onLayout`. `onSelect` receives `{ kind: "node" | "port", id }`: node selections use `FreePortNode.id`, and Port selections use the stable ID declared in its owning group's `portIds`. The graph carries node/Port labels and optional node colors; color is the only visual value hosts can customize. Canvas dimensions, spacing, SVG presentation, and controls are fixed by the component. It measures its own viewport, owns Worker lifecycle, and cancels stale requests when graph data or viewport size changes. It provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial and optimized result after Worker completion. The synchronous `layoutFreePortGraph` implementation remains an internal Worker dependency and is not exported from the package root.
 
-Host labels and colors come from `labels` and `nodeColors`. `renderNode`, `renderPort`, `renderGroup`, and `renderEdge` can replace local SVG presentation; node and Group renderers receive a `phase` of `background` or `content` so opaque fills can be painted beneath routes and foreground content above them. The default view renders exact Port anchors, output hexagons, input arrows, Group frames, route gradients, and small frame/card gaps where routes cross their borders. Node/Port/Group/edge click callbacks carry the corresponding host data. `className`, `viewportClassName`, `svgClassName`, `buttonClassName`, and `style` provide scoped styling hooks. CSS custom properties beginning with `--fe-free-port-` control the default canvas, frame, node, Port, route, control, text, and focus colors.
+Put node labels and colors on each node, Port labels in the owning group's `portLabels`, and relationship labels on edges. `FreePortGraphCanvasProps` intentionally has no size, spacing, renderer, class/style, or theme overrides. The canvas renders fixed Node/Port/Group/Edge shapes, exact Port anchors, route gradients, and border gaps where routes cross frames. A `FreePortEdge` uses either one `targetPortId` for an ordinary relation or `targetPortIds` with at least two distinct IDs for a single-source fanout. A fanout remains one logical edge: the layout creates one shared trunk, one private visible junction, and a branch to each real target Port. The junction is route geometry only; it is not a Node, Domain, Interface, selectable item, or separately labeled relation. The same source Port cannot feed multiple logical edges, target Ports cannot be shared by different edges, and many-to-one/many-to-many relations are rejected. Crossing and route scoring compares one fanout as one relationship, while checking its complete sections against other relationships. Node and Port selections share the `onSelect` callback and discriminated `kind` value; callback IDs are the corresponding stable graph IDs.
 
-The Next.js playground demonstrates a project-level relation map and an Environment graph with Domain and Interface nodes, an external peer, and a boundary route. Both adapters and all visible labels and colors live in the example host code.
+The Next.js playground demonstrates project and Environment graphs with labels and colors carried in graph data. It uses only the public graph, accessibility, and business callback props.
 
 ## Add 021 as a Git submodule
 

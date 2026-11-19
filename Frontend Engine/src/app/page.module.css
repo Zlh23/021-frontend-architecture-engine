@@ -91,7 +91,13 @@
 .environmentGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
 .boundaryPortCard { margin-top: 2px; }
 .portOrderCompare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,560px),1fr)); align-items: start; gap: 12px; width: 100%; max-width: 1900px; margin-inline: auto; min-width: 0; }
-.portOrderPanel { height: 420px; }
+.portOrderPanel { display: flex; height: 420px; min-width: 0; flex-direction: column; gap: 6px; }
+.portOrderPanel > header { display: flex; min-width: 0; flex-direction: column; gap: 3px; color: #d9e3e9; font-size: 11px; }
+.portOrderPanel > header span { color: #9db0ba; font-size: 9px; }
+.portOrderPanel > section { flex: 1 1 auto; min-height: 0; }
+/* The canvas root has a 1px border, so its outer box is 722×362 for a 720×360 viewport. */
+.workbenchPortPanel { grid-column: 1 / -1; justify-self: start; width: 722px; height: auto; }
+.workbenchPortPanel > section { flex: 0 0 362px; height: 362px; min-height: 220px; }
 .portOrderSource { margin: 0; color: #8498a3; font-size: 8px; line-height: 1.6; }
 .portOrderSource a { color: #8dc6dc; text-decoration: underline; text-underline-offset: 2px; }
 .graphNode text { font-family: var(--font-compact, system-ui), sans-serif; }

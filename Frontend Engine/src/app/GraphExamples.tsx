@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_FREE_PORT_SPACING, FreePortGraphCanvas, GraphCanvas, measureFreePortNodeSize, type FreePortGraph, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
+import { FreePortGraphCanvas, GraphCanvas, measureFreePortNodeSize, type FreePortGraph, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
 import type { ElkNode } from "elkjs";
+import { projectWorkbenchDemo } from "./projectWorkbenchDemo";
 import styles from "./page.module.css";
 
 const projectNodes = [
@@ -116,46 +117,34 @@ function environmentRequest(viewport: { width: number; height: number }): GraphL
   } };
 }
 
-const demoGraphSpacing = DEFAULT_FREE_PORT_SPACING;
 type PortDemoSpec = {
   id: string;
   title: string;
   topology: string;
   containerGroups?: Array<{ id: string; label: string }>;
-  nodes: Array<{ id: string; label: string; color: string; containerGroupId?: string }>;
-  edges: Array<[id: string, source: string, target: string, label: string]>;
+  targetPortLabels?: Record<string, string>;
+  nodes: Array<{ id: string; label: string; color: string; containerGroupId?: string; declaredPorts?: Array<{ id: string; label: string }> }>;
+  edges: Array<[id: string, source: string, target: string | string[], label: string]>;
 };
-type PortDemo = PortDemoSpec & { graph: FreePortGraph; labels: Record<string, string>; nodeColors: Record<string, string> };
+type PortDemo = PortDemoSpec & { graph: FreePortGraph };
 
 const portDemoSpecs: PortDemoSpec[] = [
   {
-    id: "project-workbench", title: "Project workbench", topology: "Shared data, agent, workspace, and test services",
-    nodes: [
-      { id: "project-data", label: "Project Data", color: "#8dd3c7" }, { id: "project-validation", label: "Validation", color: "#fb8072" },
-      { id: "workspace", label: "Workspace", color: "#ffffb3" }, { id: "project-agent", label: "Project Agent", color: "#bc80bd" },
-      { id: "test-index", label: "Test Index", color: "#80b1d3" }, { id: "frontend", label: "Frontend", color: "#bebada" },
-      { id: "test-runner", label: "Test Runner", color: "#fdb462" },
-    ],
-    edges: [
-      ["snapshot-workspace", "project-data", "workspace", "Snapshot"], ["context-agent", "project-data", "project-agent", "Task"],
-      ["roadmap-index", "project-data", "test-index", "Roadmap"], ["report-workspace", "project-validation", "workspace", "Report"],
-      ["history-index", "project-validation", "test-index", "History"], ["workspace-view", "workspace", "frontend", "Workspace"],
-      ["agent-conversation", "project-agent", "frontend", "Conversation"], ["agent-run", "project-agent", "test-runner", "Run"],
-      ["index-selection", "test-index", "test-runner", "Select"], ["workspace-test-control", "workspace", "test-runner", "Control"],
-      ["agent-status", "project-agent", "test-runner", "Agent"],
-    ],
-  },
-  {
-    id: "event-distribution", title: "Event distribution", topology: "One publisher fans out, then workers converge on a view",
+    id: "event-distribution", title: "Event distribution", topology: "One real Interface fans out to three real Ports; ordinary relations share the canvas",
     containerGroups: [{ id: "event-environment", label: "Event Environment" }],
+    targetPortLabels: {
+      "broadcast-event:event-bus": "Event Bus Subscription",
+      "broadcast-event:email-worker": "Email Events",
+      "broadcast-event:push-worker": "Push Notifications",
+    },
     nodes: [
       { id: "publisher", label: "Publisher", color: "#8dd3c7" }, { id: "event-bus", label: "Event Bus", color: "#ffffb3", containerGroupId: "event-environment" },
       { id: "email-worker", label: "Email Worker", color: "#fb8072", containerGroupId: "event-environment" }, { id: "push-worker", label: "Push Worker", color: "#80b1d3", containerGroupId: "event-environment" },
       { id: "audit-log", label: "Audit Log", color: "#bc80bd", containerGroupId: "event-environment" }, { id: "activity-view", label: "Activity View", color: "#bebada" },
     ],
     edges: [
-      ["publish-event", "publisher", "event-bus", "Publish"], ["send-email", "event-bus", "email-worker", "Email"],
-      ["send-push", "event-bus", "push-worker", "Push"], ["write-audit", "event-bus", "audit-log", "Audit"],
+      ["broadcast-event", "publisher", ["event-bus", "email-worker", "push-worker"], "Events"],
+      ["write-audit", "event-bus", "audit-log", "Audit"],
       ["email-activity", "email-worker", "activity-view", "Activity"], ["push-activity", "push-worker", "activity-view", "Activity"],
       ["audit-activity", "audit-log", "activity-view", "Events"],
     ],
@@ -207,26 +196,35 @@ const portDemoSpecs: PortDemoSpec[] = [
 
 function createPortDemo(spec: PortDemoSpec): PortDemo {
   const labels = Object.fromEntries(spec.nodes.map(node => [node.id, node.label]));
+  for (const node of spec.nodes) for (const port of node.declaredPorts ?? []) labels[port.id] = port.label;
   const nodeColors = Object.fromEntries(spec.nodes.map(node => [node.id, node.color]));
   const incoming = new Map<string, string[]>(), outgoing = new Map<string, string[]>();
   const edges = spec.edges.map(([id, source, target, label]) => {
-    const sourcePortId = `${id}:source-port`, targetPortId = `${id}:target-port`;
-    labels[sourcePortId] = label; labels[targetPortId] = label;
+    const sourcePortId = `${id}:source-port`, targetNodes = Array.isArray(target) ? target : [target];
+    const targetPortIds = targetNodes.map(targetNode => `${id}:${targetNode}:target-port`);
+    labels[sourcePortId] = label;
+    targetNodes.forEach((targetNode, index) => {
+      labels[targetPortIds[index]] = spec.targetPortLabels?.[`${id}:${targetNode}`]
+        || `${spec.nodes.find(node => node.id === targetNode)?.label || targetNode} Interface`;
+    });
     outgoing.set(source, [...(outgoing.get(source) ?? []), sourcePortId]);
-    incoming.set(target, [...(incoming.get(target) ?? []), targetPortId]);
-    return { id, sourcePortId, targetPortId };
+    targetNodes.forEach((targetNode, index) => incoming.set(targetNode, [...(incoming.get(targetNode) ?? []), targetPortIds[index]]));
+    return targetPortIds.length === 1
+      ? { id, label, sourcePortId, targetPortId: targetPortIds[0] }
+      : { id, label, sourcePortId, targetPortIds };
   });
-  const nodes = spec.nodes.map(({ id, label, containerGroupId }) => {
+  const nodes = spec.nodes.map(({ id, label, containerGroupId, declaredPorts = [] }) => {
     const inPorts = incoming.get(id) ?? [], outPorts = outgoing.get(id) ?? [];
     const groups: FreePortGraph["nodes"][number]["groups"] = [];
-    if (inPorts.length) groups.push({ id: `${id}:incoming-group`, portIds: [...inPorts].reverse(), order: "variable", direction: "input" });
-    if (outPorts.length) groups.push({ id: `${id}:outgoing-group`, portIds: [...outPorts], order: "variable", direction: "output" });
-    return { id, containerGroupId, ...measureFreePortNodeSize(label, outPorts.map(portId => labels[portId]), inPorts.length, demoGraphSpacing), groups };
+    if (inPorts.length) groups.push({ id: `${id}:incoming-group`, portIds: [...inPorts].reverse(), portLabels: Object.fromEntries(inPorts.map(portId => [portId, labels[portId]])), order: "variable", direction: "input" });
+    if (outPorts.length) groups.push({ id: `${id}:outgoing-group`, portIds: [...outPorts], portLabels: Object.fromEntries(outPorts.map(portId => [portId, labels[portId]])), order: "variable", direction: "output" });
+    if (declaredPorts.length) groups.push({ id: `${id}:declared-group`, portIds: declaredPorts.map(port => port.id), portLabels: Object.fromEntries(declaredPorts.map(port => [port.id, port.label])), order: "fixed" });
+    return { id, label, color: spec.nodes.find(node => node.id === id)?.color, containerGroupId, ...measureFreePortNodeSize(label, outPorts.map(portId => labels[portId]), inPorts.length), groups };
   });
-  return { ...spec, graph: { nodes, edges, containerGroups: spec.containerGroups }, labels, nodeColors };
+  return { ...spec, graph: { nodes, edges, containerGroups: spec.containerGroups } };
 }
 
-const portDemos = portDemoSpecs.map(createPortDemo);
+const portDemos = [projectWorkbenchDemo, ...portDemoSpecs.map(createPortDemo)];
 
 const projectLabels: Record<string, string> = {
   "environment:workspace": "Workspace",
@@ -325,10 +323,13 @@ export function GraphExamples() {
       <div><span>FREE 2D COMPONENT LAYOUT / PORT-AWARE ROUTING</span><h3>Different graphs, optimized layouts</h3></div>
       <p className={styles.graphHelp}>Each example uses its own directed data. Nodes move freely in 2D, Port groups can reorder, and the displayed diagram is the optimized route result. The grouped examples frame internal nodes while keeping external peers outside; compact member placement keeps each Group close to its contents.</p>
       <div className={styles.portOrderCompare}>
-        {portDemos.map(demo => <FreePortGraphCanvas key={demo.id} demoId={demo.id} graph={demo.graph} labels={demo.labels} nodeColors={demo.nodeColors}
-          layoutSize={{ width: 1120, height: 660 }} title={demo.title} description={demo.topology} ariaLabel={`${demo.title} free-port graph`}
-          className={styles.portOrderPanel} onNodeClick={node => setSelectedFreePortItem(`Node: ${demo.labels[node.id] || node.id}`)}
-          onPortClick={port => setSelectedFreePortItem(`Port: ${port.label}`)} />)}
+        {portDemos.map(demo => <div key={demo.id} className={`${styles.portOrderPanel} ${demo.id === "project-workbench" ? styles.workbenchPortPanel : ""}`}><header><strong>{demo.title}</strong><span>{demo.topology}</span></header><FreePortGraphCanvas graph={demo.graph} ariaLabel={`${demo.title} free-port graph`}
+          onSelect={({ kind, id }) => {
+            const label = kind === "node"
+              ? demo.graph.nodes.find(node => node.id === id)?.label || id
+              : demo.graph.nodes.flatMap(node => node.groups).find(group => group.portIds.includes(id))?.portLabels?.[id] || id;
+            setSelectedFreePortItem(`${kind === "node" ? "Node" : "Port"}: ${label}`);
+          }} /></div>)}
       </div>
       <p className={styles.graphSelection} aria-live="polite">Free-port selection: {selectedFreePortItem}</p>
     </article>

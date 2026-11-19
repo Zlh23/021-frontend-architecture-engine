@@ -14,7 +14,13 @@
         "name": "Frontend Engine"
       }
     ],
-    "externalEnvironments": [],
+    "externalEnvironments": [
+      {
+        "id": "nextjs-host",
+        "name": "Next.js 宿主项目",
+        "interfaces": []
+      }
+    ],
     "domains": [
       {
         "id": "architecture-engine",
@@ -30,6 +36,15 @@
         "callers": [
           {
             "domainId": "architecture-engine"
+          }
+        ]
+      },
+      {
+        "interfaceId": "free-port-graph-canvas",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "externalEnvironmentId": "nextjs-host"
           }
         ]
       }

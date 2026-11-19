@@ -1,47 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { PortPoint } from "./portOrdering.ts";
-import { DEFAULT_FREE_PORT_SPACING, type FreePortBounds, type FreePortEdge, type FreePortGraph, type FreePortGroup, type FreePortLayout, type FreePortLayoutResult, type FreePortNode, type FreePortSide } from "./freePortLayout.ts";
+import { DEFAULT_FREE_PORT_SPACING, freePortEdgeTargets, resolveFreePortPortRole, type FreePortBounds, type FreePortEdge, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortNode, type FreePortSide } from "./freePortLayout.ts";
 import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
 import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry.ts";
 import styles from "./FreePortGraphCanvas.module.css";
 
-export type FreePortNodeRenderContext = { node: FreePortNode; bounds: FreePortBounds; label: string; color: string; phase: "background" | "content" };
-export type FreePortPortRenderContext = { node: FreePortNode; group: FreePortGroup; portId: string; label: string; color: string; role: "input" | "output"; side: FreePortSide; point: PortPoint };
-export type FreePortGroupRenderContext = { group: NonNullable<FreePortGraph["containerGroups"]>[number]; bounds: FreePortBounds; phase: "background" | "content" };
-export type FreePortEdgeRenderContext = { edge: FreePortEdge; route: FreePortLayout["routes"][number]; sourceNode: FreePortNode; targetNode: FreePortNode; sourceLabel: string; targetLabel: string; color: string; path: string };
 export type FreePortGraphCanvasProps = {
   graph: FreePortGraph;
-  layoutSize?: { width: number; height: number };
-  spacing?: number;
-  labels?: Record<string, string>;
-  nodeColors?: Record<string, string>;
-  title?: string;
-  description?: string;
-  eyebrow?: string;
-  demoId?: string;
   ariaLabel?: string;
-  className?: string;
-  viewportClassName?: string;
-  svgClassName?: string;
-  buttonClassName?: string;
-  style?: CSSProperties;
-  showControls?: boolean;
-  renderNode?: (context: FreePortNodeRenderContext) => ReactNode;
-  renderPort?: (context: FreePortPortRenderContext) => ReactNode;
-  renderGroup?: (context: FreePortGroupRenderContext) => ReactNode;
-  renderEdge?: (context: FreePortEdgeRenderContext) => ReactNode;
-  onNodeClick?: (node: FreePortNode) => void;
-  onPortClick?: (context: FreePortPortRenderContext) => void;
-  onGroupClick?: (group: NonNullable<FreePortGraph["containerGroups"]>[number]) => void;
-  onEdgeClick?: (edge: FreePortEdge) => void;
+  onSelect?: (selection: FreePortGraphSelection) => void;
   onLayout?: (result: FreePortLayoutResult) => void;
-  onViewChange?: (view: GraphViewTransform) => void;
 };
+export type FreePortGraphSelection = { kind: "node" | "port"; id: string };
 
 type Knockout = { key: string; x: number; y: number; width: number; height: number };
-const frameBackground = "var(--fe-free-port-canvas-background, #101920)";
+const frameBackground = "#101920";
 const pointerTargetSelector = "[data-free-port-interactive], button, a, input, select, textarea, [tabindex]:not([tabindex='-1'])";
 const graphIdentity = new WeakMap<FreePortGraph, number>();
 let nextGraphIdentity = 0;
@@ -62,8 +37,8 @@ function boundaryKnockouts(bounds: FreePortBounds, routes: FreePortLayout["route
       ? { key, x: border - thickness / 2, y: along - sizeAlong / 2, width: thickness, height: sizeAlong }
       : { key, x: along - sizeAlong / 2, y: border - thickness / 2, width: sizeAlong, height: thickness });
   };
-  for (const route of routes) for (let index = 1; index < route.points.length; index += 1) {
-    const start = route.points[index - 1], end = route.points[index];
+  for (const route of routes) for (const section of routeSections(route)) for (let index = 1; index < section.points.length; index += 1) {
+    const start = section.points[index - 1], end = section.points[index];
     if (Math.abs(start.y - end.y) < 0.01) {
       if (start.y <= bounds.y + cornerInset || start.y >= bottom - cornerInset) continue;
       for (const border of [bounds.x, right]) if (Math.min(start.x, end.x) <= border + 0.01 && Math.max(start.x, end.x) >= border - 0.01 && Math.abs(start.x - end.x) > 0.01) add("vertical", border, start.y);
@@ -106,28 +81,25 @@ function inputArrow(point: PortPoint, side: FreePortSide): string {
 
 function routePath(points: PortPoint[]): string { return points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" "); }
 
+function routeSections(route: FreePortLayout["routes"][number]) { return route.sections ?? [{ id: route.id, role: "trunk" as const, points: route.points }]; }
+
 export function FreePortGraphCanvas({
-  graph, layoutSize, spacing = DEFAULT_FREE_PORT_SPACING, labels = {}, nodeColors = {}, title, description, eyebrow = "FREE PORT GRAPH", demoId, ariaLabel = title || "Free port relationship graph",
-  className = "", viewportClassName = "", svgClassName = "", buttonClassName = "", style, showControls = true,
-  renderNode, renderPort, renderGroup, renderEdge, onNodeClick, onPortClick, onGroupClick, onEdgeClick, onLayout, onViewChange,
+  graph, ariaLabel = "Free port relationship graph", onSelect, onLayout,
 }: FreePortGraphCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [resultState, setResultState] = useState<{ key: string; result: FreePortLayoutResult } | null>(null);
   const [errorState, setErrorState] = useState<{ key: string; error: string } | null>(null);
-  const [elapsedState, setElapsedState] = useState<{ key: string; milliseconds: number } | null>(null);
   const [view, setView] = useState<GraphViewTransform>({ zoom: 1, panX: 0, panY: 0 });
   const viewRef = useRef(view), pointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const measuredViewportRef = useRef(viewport);
-  const onLayoutRef = useRef(onLayout), onViewChangeRef = useRef(onViewChange), interactedRef = useRef(false);
-  const requestedWidth = layoutSize?.width ?? viewport.width, requestedHeight = layoutSize?.height ?? viewport.height;
-  const requestKey = useMemo(() => `${graphRevision(graph)}:${requestedWidth}:${requestedHeight}:${spacing}`, [graph, requestedWidth, requestedHeight, spacing]);
+  const onLayoutRef = useRef(onLayout), interactedRef = useRef(false);
+  const requestedWidth = viewport.width, requestedHeight = viewport.height, spacing = DEFAULT_FREE_PORT_SPACING;
+  const requestKey = useMemo(() => `${graphRevision(graph)}:${requestedWidth}:${requestedHeight}`, [graph, requestedWidth, requestedHeight]);
   const currentResult = resultState?.key === requestKey ? resultState.result : null;
   const currentError = errorState?.key === requestKey ? errorState.error : null;
-  const elapsed = elapsedState?.key === requestKey ? elapsedState.milliseconds : null;
   const layout = currentResult?.optimized;
   useEffect(() => { onLayoutRef.current = onLayout; }, [onLayout]);
-  useEffect(() => { onViewChangeRef.current = onViewChange; }, [onViewChange]);
   useEffect(() => { measuredViewportRef.current = viewport; }, [viewport]);
 
   useEffect(() => {
@@ -143,10 +115,10 @@ export function FreePortGraphCanvas({
 
   useEffect(() => {
     if (!requestedWidth || !requestedHeight) return;
-    const controller = new AbortController(), started = performance.now();
+    const controller = new AbortController();
     void calculateFreePortLayoutInWorker(graph, { width: requestedWidth, height: requestedHeight, spacing }, controller.signal).then(next => {
       if (controller.signal.aborted) return;
-      setResultState({ key: requestKey, result: next }); setElapsedState({ key: requestKey, milliseconds: performance.now() - started }); onLayoutRef.current?.(next);
+      setResultState({ key: requestKey, result: next }); onLayoutRef.current?.(next);
       const measured = measuredViewportRef.current;
       const fit = Math.min(graphFitScale(next.optimized.graphBounds, measured.width && measured.height ? measured : { width: requestedWidth, height: requestedHeight }), 1);
       const fitted = { zoom: fit, panX: 0, panY: 0 };
@@ -166,7 +138,7 @@ export function FreePortGraphCanvas({
   const viewSize = useMemo(() => viewport.width && viewport.height ? viewport : { width: requestedWidth, height: requestedHeight }, [requestedHeight, requestedWidth, viewport]);
   const fitScale = layout ? Math.min(graphFitScale(layout.graphBounds, viewSize), 1) : 1;
   const minimumZoom = Math.max(0.05, fitScale * 0.35), maximumZoom = Math.max(minimumZoom, fitScale * 4);
-  const updateView = useCallback((next: GraphViewTransform) => { interactedRef.current = true; viewRef.current = next; setView(next); onViewChangeRef.current?.(next); }, []);
+  const updateView = useCallback((next: GraphViewTransform) => { interactedRef.current = true; viewRef.current = next; setView(next); }, []);
   const fitView = useCallback(() => { if (layout) updateView({ zoom: fitScale, panX: 0, panY: 0 }); }, [fitScale, layout, updateView]);
   const zoomAt = useCallback((zoom: number, point = { x: viewSize.width / 2, y: viewSize.height / 2 }) => {
     if (!layout) return;
@@ -176,7 +148,7 @@ export function FreePortGraphCanvas({
 
   const nodeById = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes]);
   const nodeByPort = useMemo(() => new Map(graph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node.id] as const)))), [graph.nodes]);
-  const edgeByPort = useMemo(() => new Map<string, { edge: FreePortEdge; role: "input" | "output" }>(graph.edges.flatMap(edge => [[edge.sourcePortId, { edge, role: "output" as const }], [edge.targetPortId, { edge, role: "input" as const }]])), [graph.edges]);
+  const edgeByPort = useMemo(() => new Map<string, { edge: FreePortEdge; role: "input" | "output" }>(graph.edges.flatMap(edge => [[edge.sourcePortId, { edge, role: "output" as const }], ...freePortEdgeTargets(edge).map(portId => [portId, { edge, role: "input" as const }] as const)])), [graph.edges]);
   const groupByPort = useMemo(() => new Map(graph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, { node, group }] as const)))), [graph.nodes]);
   const routes = layout?.routes ?? [];
   const routeEdge = useMemo(() => new Map(graph.edges.map(edge => [edge.id, edge])), [graph.edges]);
@@ -190,10 +162,7 @@ export function FreePortGraphCanvas({
   });
   const gradientIds = new Map(routes.map((route, index) => [route.id, `fe-free-port-${index}-${route.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`]));
 
-  const portContext = (portId: string): FreePortPortRenderContext => {
-    const owner = groupByPort.get(portId)!, role = edgeByPort.get(portId)!.role;
-    return { node: owner.node, group: owner.group, portId, label: labels[portId] || portId, color: nodeColors[owner.node.id] || "#8dd3c7", role, side: layout!.portSides[portId], point: layout!.ports[portId] };
-  };
+  const selectPort = (portId: string) => onSelect?.({ kind: "port", id: portId });
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const interactive = (event.target as Element).closest(pointerTargetSelector);
     if (!layout || event.button !== 0 || (interactive && interactive !== event.currentTarget)) return;
@@ -226,79 +195,78 @@ export function FreePortGraphCanvas({
     width: layout.graphBounds.width, height: layout.graphBounds.height,
     transform: `translate3d(${(viewSize.width - layout.graphBounds.width * view.zoom) / 2 + view.panX}px, ${(viewSize.height - layout.graphBounds.height * view.zoom) / 2 + view.panY}px, 0) scale(${view.zoom})`,
   } : undefined;
-  return <section className={`${styles.root} ${className}`} style={style} data-free-port-canvas-state={layout ? "ready" : currentError ? "error" : "loading"} data-layout-execution="worker" data-demo-id={demoId}>
-    {(title || description) && <header className={styles.header}>
-      <div className={styles.heading}>{eyebrow && <span className={styles.eyebrow}>{eyebrow}</span>}{title && <strong className={styles.title}>{title}</strong>}{description && <span className={styles.description}>{description}</span>}
-        <small className={styles.timing} data-layout-duration-ms={elapsed ?? undefined}>布局计算耗时：{elapsed === null ? layout ? "—" : "计算中" : elapsed < 1000 ? `${Math.round(elapsed)} ms` : `${(elapsed / 1000).toFixed(2)} s`}</small>
-      </div>
-      <output className={styles.crossings} data-crossing-count={crossings} aria-label={`${crossings} orthogonal route crossings`}>{crossings}<small>route crossings</small></output>
-    </header>}
-    {showControls && <div className={styles.controls} data-free-port-controls="">
-      <button type="button" className={`${styles.button} ${buttonClassName}`} aria-label="Fit graph" onClick={fitView}>Fit</button>
-      <button type="button" className={`${styles.button} ${buttonClassName}`} aria-label="Zoom out" onClick={() => zoomAt(viewRef.current.zoom / 1.2)}>−</button>
+  return <section className={styles.root} data-free-port-canvas-state={layout ? "ready" : currentError ? "error" : "loading"} data-layout-execution="worker">
+    <output className={styles.crossings} data-crossing-count={crossings} aria-label={`${crossings} orthogonal route crossings`}>{crossings} crossings</output>
+    <div className={styles.controls} data-free-port-controls="">
+      <button type="button" className={styles.button} aria-label="Fit graph" onClick={fitView}>Fit</button>
+      <button type="button" className={styles.button} aria-label="Zoom out" onClick={() => zoomAt(viewRef.current.zoom / 1.2)}>−</button>
       <span className={styles.zoom} aria-live="polite" data-free-port-zoom="">{Math.round(view.zoom * 100)}%</span>
-      <button type="button" className={`${styles.button} ${buttonClassName}`} aria-label="Zoom in" onClick={() => zoomAt(viewRef.current.zoom * 1.2)}>+</button>
-    </div>}
-    <div ref={viewportRef} className={`${styles.viewport} ${viewportClassName}`} role="application" aria-label={ariaLabel} tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
+      <button type="button" className={styles.button} aria-label="Zoom in" onClick={() => zoomAt(viewRef.current.zoom * 1.2)}>+</button>
+    </div>
+    <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
       {!layout && <div className={styles.status} data-state={currentError ? "error" : "loading"} role={currentError ? "alert" : "status"}>{currentError ? `布局失败：${currentError}` : "正在计算布局…"}</div>}
-      {layout && <svg className={`${styles.svg} ${svgClassName}`} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
+      {layout && <svg className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
         <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={frameBackground} />
         {graph.containerGroups?.map(group => {
           const bounds = layout.containerGroupBounds[group.id]; if (!bounds) return null;
-          const context: FreePortGroupRenderContext = { group, bounds, phase: "background" };
-          return <g key={`group-bg:${group.id}`} data-container-group-id={group.id} onClick={() => onGroupClick?.(group)}>
-            {renderGroup?.(context) ?? <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="8" fill="var(--fe-free-port-group-background, #172129)" fillOpacity=".86" stroke="var(--fe-free-port-group-border, #627b89)" strokeWidth="1.5" />}
+          return <g key={`group-bg:${group.id}`} data-container-group-id={group.id}>
+            <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="8" fill="#172129" fillOpacity=".86" stroke="#627b89" strokeWidth="1.5" />
           </g>;
         })}
         <defs>{routes.map(route => {
           const edge = routeEdge.get(route.id); if (!edge) return null;
-          const sourceId = nodeByPort.get(edge.sourcePortId)!, targetId = nodeByPort.get(edge.targetPortId)!;
-          const source = roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, labels[edge.sourcePortId] || edge.sourcePortId, layout.portSides[edge.sourcePortId]).tip;
-          const target = route.points.at(-1)!;
+          const sourceId = nodeByPort.get(edge.sourcePortId)!, targetId = nodeByPort.get(freePortEdgeTargets(edge)[0])!;
+          const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
+          const source = roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId]).tip;
+          const target = routeSections(route).at(-1)!.points.at(-1)!;
           return <linearGradient key={route.id} id={gradientIds.get(route.id)} gradientUnits="userSpaceOnUse" x1={source.x} y1={source.y} x2={target.x} y2={target.y}>
-            <stop offset="0%" stopColor={nodeColors[sourceId] || "#8dd3c7"} /><stop offset="100%" stopColor={nodeColors[targetId] || "#bebada"} />
+            <stop offset="0%" stopColor={nodeById.get(sourceId)?.color || "#8dd3c7"} /><stop offset="100%" stopColor={nodeById.get(targetId)?.color || "#8dd3c7"} />
           </linearGradient>;
         })}</defs>
         {graph.nodes.map(node => {
-          const bounds = layout.bounds[node.id], color = nodeColors[node.id] || "#8dd3c7";
-          const context: FreePortNodeRenderContext = { node, bounds, label: labels[node.id] || node.id, color, phase: "background" };
-          return <g key={`node-bg:${node.id}`} data-component-id={node.id}>{renderNode?.(context) ?? <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="7" fill="var(--fe-free-port-node-background, #17222c)" stroke={color} strokeWidth="1.2" />}</g>;
+          const bounds = layout.bounds[node.id], color = node.color || "#8dd3c7";
+          return <g key={`node-bg:${node.id}`} data-component-id={node.id}><rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="7" fill="#17222c" stroke={color} strokeWidth="1.2" /></g>;
         })}
         {groupKnockouts.map(item => <rect key={`group-cut:${item.groupId}:${item.key}`} data-frame-border-knockout={item.groupId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {nodeKnockouts.map(item => <rect key={`node-cut:${item.nodeId}:${item.key}`} data-node-border-knockout={item.nodeId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {routes.map(route => {
           const edge = routeEdge.get(route.id); if (!edge) return null;
-          const sourceId = nodeByPort.get(edge.sourcePortId)!, targetId = nodeByPort.get(edge.targetPortId)!;
-          const sourcePortLabel = labels[edge.sourcePortId] || edge.sourcePortId;
+          const sourceId = nodeByPort.get(edge.sourcePortId)!, sourcePortLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
           const sourceTip = roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourcePortLabel, layout.portSides[edge.sourcePortId]).tip;
-          const points = [sourceTip, ...route.points], path = routePath(points);
-          const context: FreePortEdgeRenderContext = { edge, route, sourceNode: nodeById.get(sourceId)!, targetNode: nodeById.get(targetId)!, sourceLabel: labels[edge.sourcePortId] || edge.sourcePortId, targetLabel: labels[edge.targetPortId] || edge.targetPortId, color: nodeColors[sourceId] || "#8dd3c7", path };
-          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} role={onEdgeClick ? "button" : undefined} tabIndex={onEdgeClick ? 0 : undefined} aria-label={onEdgeClick ? `Select relationship ${edge.id}` : undefined} onClick={() => onEdgeClick?.(edge)} onKeyDown={event => { if (onEdgeClick && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onEdgeClick(edge); } }}>
-            {renderEdge?.(context) ?? <path className={styles.edge} d={path} stroke={`url(#${gradientIds.get(route.id)})`} data-port-edge-id={route.id} data-route-points={points.map(point => `${point.x},${point.y}`).join(" ")} />}
+          let sourceTrunkAdjusted = false;
+          const sections = routeSections(route).map(section => {
+            if (sourceTrunkAdjusted || section.role !== "trunk") return section;
+            sourceTrunkAdjusted = true;
+            return { ...section, points: [sourceTip, ...section.points.slice(1)] };
+          });
+          const path = sections.map(section => routePath(section.points)).join(" ");
+          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-route-section-count={sections.length}>
+            <path className={styles.edge} d={path} stroke={`url(#${gradientIds.get(route.id)})`} data-port-edge-id={route.id} data-route-points={sections.flatMap(section => section.points).map(point => `${point.x},${point.y}`).join(" ")} />
+            {route.junctions?.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
           </g>;
         })}
         {graph.containerGroups?.map(group => {
           const bounds = layout.containerGroupBounds[group.id]; if (!bounds) return null;
-          const context: FreePortGroupRenderContext = { group, bounds, phase: "content" };
-          return <g key={`group-content:${group.id}`} className={styles.group} data-free-port-group-id={group.id} data-free-port-interactive="" onClick={() => onGroupClick?.(group)}>
-            {renderGroup?.(context) ?? <text className={styles.groupLabel} x={bounds.x + 10} y={bounds.y + 13} dominantBaseline="middle">{group.label}</text>}
+          return <g key={`group-content:${group.id}`} className={styles.group} data-free-port-group-id={group.id}>
+            <text className={styles.groupLabel} x={bounds.x + 10} y={bounds.y + 13} dominantBaseline="middle">{group.label}</text>
           </g>;
         })}
         {graph.nodes.map(node => {
-          const bounds = layout.bounds[node.id], color = nodeColors[node.id] || "#8dd3c7", nodeLabel = labels[node.id] || node.id;
+          const bounds = layout.bounds[node.id], color = node.color || "#8dd3c7", nodeLabel = node.label || node.id;
           const ports = node.groups.flatMap(group => (layout.portOrders[group.id] || group.portIds).map(portId => ({ group, portId })));
           const hasOutput = ports.some(({ portId }) => edgeByPort.get(portId)?.role === "output");
-          const nodeContext: FreePortNodeRenderContext = { node, bounds, label: nodeLabel, color, phase: "content" };
-          return <g key={`node-content:${node.id}`} className={styles.node} data-component-id={node.id} data-free-port-node-id={node.id} data-free-port-interactive="" role={onNodeClick ? "button" : undefined} tabIndex={onNodeClick ? 0 : undefined} aria-label={onNodeClick ? `Select ${nodeLabel}` : undefined} onClick={() => onNodeClick?.(node)} onKeyDown={event => { if (onNodeClick && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onNodeClick(node); } }}>
-            {renderNode?.(nodeContext) ?? <>
+          return <g key={`node-content:${node.id}`} className={styles.node} data-component-id={node.id} data-free-port-node-id={node.id} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${nodeLabel}` : undefined} onClick={() => onSelect?.({ kind: "node", id: node.id })} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect({ kind: "node", id: node.id }); } }}>
+            <>
               <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="7" fill="none" stroke={color} strokeWidth="1.2" />
-              <text x={bounds.x + bounds.width / 2} y={hasOutput ? bounds.y + 15 : bounds.y + bounds.height / 2 + 4} fill="var(--fe-free-port-node-label, #cbd5e1)" textAnchor="middle" fontSize="12" fontWeight="600">{nodeLabel}</text>
-            </>}
+              <text x={bounds.x + bounds.width / 2} y={hasOutput ? bounds.y + 15 : bounds.y + bounds.height / 2 + 4} fill="#cbd5e1" textAnchor="middle" fontSize="12" fontWeight="600">{nodeLabel}</text>
+            </>
             {ports.map(({ group, portId }, order) => {
-              const context = portContext(portId), role = edgeByPort.get(portId)?.role ?? "input";
-              const hex = roundedHexagon(bounds, context.point.y, context.label, context.side);
-              return <g key={portId} className={styles.port} data-port-id={portId} data-port-direction={role} data-port-side={context.side} data-port-order={order} data-port-group={group.id} data-free-port-interactive="" role={onPortClick ? "button" : undefined} tabIndex={onPortClick ? 0 : undefined} aria-label={onPortClick ? `Select ${context.label} Port` : undefined} onClick={event => { event.stopPropagation(); onPortClick?.(context); }} onKeyDown={event => { if (onPortClick && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); onPortClick(context); } }}>
-                {renderPort?.(context) ?? (role === "output" ? <><path d={hex.path} fill="var(--fe-free-port-port-background, #202832)" stroke={context.color} strokeWidth="1" data-port-anchor-x={context.point.x} data-port-anchor-y={context.point.y} /><text x={hex.centerX} y={context.point.y} textAnchor="middle" dominantBaseline="central" fill="var(--fe-free-port-port-label, #d4dce6)" fontSize="9.5" fontWeight="600">{context.label}</text></> : <polygon points={inputArrow(context.point, context.side)} fill="var(--fe-free-port-input-background, #14181e)" stroke={context.color} strokeWidth="1.2" data-port-anchor-x={context.point.x} data-port-anchor-y={context.point.y} />)}
+              const owner = groupByPort.get(portId)!;
+              const role = resolveFreePortPortRole(graph, portId), side = layout.portSides[portId], point = layout.ports[portId];
+              const label = group.portLabels?.[portId] || portId, color = owner.node.color || "#8dd3c7";
+              const hex = roundedHexagon(bounds, point.y, label, side);
+              return <g key={portId} className={styles.port} data-port-id={portId} data-port-direction={role} data-port-side={side} data-port-order={order} data-port-group={group.id} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${label} Port` : undefined} onClick={event => { event.stopPropagation(); selectPort(portId); }} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); selectPort(portId); } }}>
+                {role === "input" ? <polygon points={inputArrow(point, side)} fill="#14181e" stroke={color} strokeWidth="1.2" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /> : <><path d={hex.path} fill="#202832" stroke={color} strokeWidth="1" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /><text x={hex.centerX} y={point.y} textAnchor="middle" dominantBaseline="central" fill="#d4dce6" fontSize="9.5" fontWeight="600">{label}</text></>}
               </g>;
             })}
           </g>;
