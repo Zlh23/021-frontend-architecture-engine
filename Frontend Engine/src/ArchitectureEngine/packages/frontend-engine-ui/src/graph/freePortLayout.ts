@@ -73,7 +73,7 @@ export function resolveFreePortGraph(graph: FreePortGraph): FreePortRoutedGraph 
     if (new Set(targetNodeIds).size !== targetNodeIds.length || targetNodeIds.includes(edge.sourceNodeId)) throw new Error(`Node Edge "${edge.id}" must have distinct target Nodes different from its source.`);
     const sourcePortId = makeAnchor(edge.sourceNodeId, edge.id, "source");
     const targetPortIds = targetNodeIds.map(nodeId => makeAnchor(nodeId, edge.id, `target:${encodeURIComponent(nodeId)}`));
-    portEdges.push({ id: edge.id, label: edge.label, sourcePortId, ...(targetPortIds.length > 1 ? { targetPortIds } : { targetPortId: targetPortIds[0] }) });
+    portEdges.push({ id: edge.id, sourcePortId, ...(targetPortIds.length > 1 ? { targetPortIds } : { targetPortId: targetPortIds[0] }) });
   }
   const nodes = graph.nodes.map(node => {
     const groups = anchorGroups.get(node.id);

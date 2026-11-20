@@ -687,7 +687,8 @@
             "一条 Node Edge 可明确连到一个或多个目标 Node；多目标情况保留单条逻辑关系和共享分支/junction，不丢失目标或与其他关系错误合并。",
             "019 项目图使用派生的 Environment 节点与直接 Node-to-Node Edge，不再创建用于表示边的“关系”Port；Environment 图的 Interface Port 语义及现有映射保持不变。",
             "021 FreePortGraphCanvas Feature 文档准确说明两种 Edge 端点契约及节点端点定位方式。",
-            "初始节点排布按有向层级从左向右推进；无入边节点先出现，汇点位于最右层。720×360 是 2:1 最小起始画布，布局根据图实际需要扩展而不受固定尺寸边界限制。"
+            "初始节点排布按有向层级从左向右推进；无入边节点先出现，汇点位于最右层。720×360 是 2:1 最小起始画布，布局根据图实际需要扩展而不受固定尺寸边界限制。",
+            "Public FreePortEdge union narrows before accessing port-only fields; Node Edge anchors are converted to internal Port routes without reading undeclared labels, and the package typechecks."
           ],
           "status": "in_progress",
           "relatedDocuments": [
