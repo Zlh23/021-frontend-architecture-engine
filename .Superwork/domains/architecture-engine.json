@@ -64,6 +64,14 @@
         {
           "title": "布局模型、硬约束与理论依据",
           "contentMarkdown": "将 Environment 布局作为受约束的层级正交图绘制。Environment frame 与 Domain 卡片保持输入宽高；Domain 只允许整体平移。Interface Port 的宽高、所属 Domain、边界侧及输入声明的 graphPortSlots 固定，只允许在这些槽位之间合法换序。每条输入关系保持唯一 ID 和指定端点：Port Edge 连接实际 source/target Port，Node Edge 连接实际 source/target Node；多目标关系使用明确的共享 trunk、junction 与分支拓扑。Environment/Domain 和其他非端点节点是路由障碍；属于同一 container Group 的关系线路必须全部位于 Group 内容区域内，不能与 Group 外框相交；只有连接 Group 内外节点的边可以在实际边界通道穿越外框。边需要保持正交，完整性、端点、固定几何、非重叠、零交叉和障碍边界是硬约束。\n\n独立验证器接收原始请求与候选图，独立于候选生成和排序，检查关系/端点完整性、Domain/Port 几何与槽位、节点重叠、路径正交性、Group 内部路径是否越出内容框或碰到外框、合法的跨 Group 边界通道、Environment 边界及无关节点障碍、边间相交和共享分支拓扑。Worker API 用 discriminated result 区分 success 与 infeasible；只有独立验证无诊断的候选才返回 success。infeasible 不包含 graph，并携带诊断与冲突关系 ID；搜索预算耗尽而未找到可行布局时标记 searchComplete=false。任何阶段不得通过清空 sections、删除关系或隐藏交叉路径来制造成功结果。\n\n搜索使用 ELK Layered 产生初始节点候选，恢复固定输入几何后，对有限 Domain 排列/平移、Port 槽位换序和正交路由候选做有界启发式搜索。这个有限候选搜索可以找到并验证可行解，但不能证明连续布局空间无解；ELK crossing minimization 同样是启发式，不保证零交叉或固定端口条件可行。硬约束全部通过后，才依次比较路径长度、弯折、布局紧凑度和 viewport 利用率。节点级关系图可使用 Node Edge；接口级关系图继续使用真实 Port Edge。\n\n理论依据：ELK Layered 文档描述分层、层内交叉最小化、坐标分配、路由、端口约束及复合图能力；Hegemann/Wolff (2023) 将正交绘图拆成初始布局、节点重叠处理、路由、边排序和 nudging 阶段；固定端口和嵌套平面图研究说明约束下的可行性本身需要独立处理。这些资料支持阶段拆分和约束建模，不构成全局可行性保证。\n\n参考：Eclipse Layout Kernel, [ELK Layered 算法文档](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)；Eclipse Layout Kernel, [Layered: Constraining the Model](https://eclipse.dev/elk/blog/posts/2023/23-01-09-constraining-the-model.html)；Tim Hegemann 与 Alexander Wolff, [A Simple Pipeline for Orthogonal Graph Drawing (2023)](https://arxiv.org/abs/2309.01671)；[Extending Partial Orthogonal Drawings](https://jgaa.info/index.php/jgaa/article/download/paper573/2408/2215)。"
+        },
+        {
+          "title": "双向关系箭头",
+          "contentMarkdown": "`FreePortPortEdge` 与 `FreePortNodeEdge` 都可设置可选的 `bidirectional: true`。此标记只改变方向标记：每个目标端保留接收箭头，来源端增加朝向来源节点的反向箭头；图中仍是单条逻辑 Edge、单条共享路由和一个关系 ID，布局搜索与交叉统计不会把它复制成两条反向关系。省略或设为 `false` 时维持单向箭头。Edge 的方向渐变仍从声明的 source 颜色过渡到 target 颜色。扇出 Edge 启用双向时，每个目标分支均有接收箭头，并在共享来源端有一个反向箭头。"
+        },
+        {
+          "title": "Node 边框断口与绘制顺序",
+          "contentMarkdown": "FreePortGraphCanvas 将 Node 填充与边框绘制在连线下方；当线路穿越 Node 外框时，在交点盖上画布背景色的断口，再绘制连线，之后绘制 Node 标题、Port 与箭头。Node 外框不能在连线之后重新绘制，否则会遮住断口和线路。Group 与 Node 边框均使用同一断口计算约定；节点尺寸、端口锚点和线路几何不因断口改变。"
         }
       ]
     }

@@ -254,7 +254,7 @@ export function FreePortGraphCanvas({
             sourceTrunkAdjusted = true;
             return { ...section, points: [sourceTip, ...section.points.slice(1)] };
           });
-          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-route-section-count={sections.length}>
+          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-bidirectional={edge.bidirectional ? "true" : undefined} data-route-section-count={sections.length}>
             {sections.map((section, sectionIndex) => <path key={`${section.id}:${sectionIndex}`} className={styles.edge} d={routePath(section.points)} stroke={`url(#${gradientId(route.id, sectionIndex)})`} data-port-edge-id={sectionIndex === 0 ? route.id : undefined} data-route-section-id={section.id} data-route-points={sectionIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />)}
             {route.junctions?.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
           </g>;
@@ -280,7 +280,6 @@ export function FreePortGraphCanvas({
           const hasOutput = ports.some(({ portId }) => edgeByPort.get(portId)?.role === "output");
           return <g key={`node-content:${node.id}`} className={styles.node} data-component-id={node.id} data-free-port-node-id={node.id} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${nodeLabel}` : undefined} onClick={() => onSelect?.({ kind: "node", id: node.id })} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect({ kind: "node", id: node.id }); } }}>
             <>
-              <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} rx="7" fill="none" stroke={color} strokeWidth="1.2" />
               <text x={bounds.x + bounds.width / 2} y={hasOutput ? bounds.y + 15 : bounds.y + bounds.height / 2 + 4} fill="#cbd5e1" textAnchor="middle" fontSize="12" fontWeight="600">{nodeLabel}</text>
             </>
             {ports.map(({ group, portId }, order) => {
@@ -293,6 +292,14 @@ export function FreePortGraphCanvas({
               </g>;
             })}
           </g>;
+        })}
+        {routes.flatMap(route => {
+          const edge = routeEdge.get(route.id);
+          if (!edge?.bidirectional) return [];
+          const sourceId = nodeByPort.get(edge.sourcePortId);
+          if (!sourceId) return [];
+          const point = layout.ports[edge.sourcePortId], side = layout.portSides[edge.sourcePortId];
+          return [<polygon key={`${route.id}:reverse-arrow:${edge.sourcePortId}`} points={inputArrow(point, side)} fill="#14181e" stroke={nodeById.get(sourceId)?.color || "#8dd3c7"} strokeWidth="1.2" data-bidirectional-arrow={route.id} data-bidirectional-end="source" />];
         })}
       </svg>}
     </div>

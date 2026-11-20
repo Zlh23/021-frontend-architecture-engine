@@ -12,6 +12,7 @@
   },
   "launchPlans": {
     "current": {
+      "tag": "alpha-1.0",
       "summary": "确定组件与集成方式",
       "overview": "在 021 公共 FreePortGraphCanvas 中增加 Node-to-Node 关系边，保留真实 Port-to-Port 边；随后让 019 项目图用直接 Node Edge 表达派生 Environment 关系，移除虚构的“关系”Port。",
       "milestoneIds": [
@@ -705,6 +706,68 @@
           ],
           "acceptanceEvidence": [
             "2026-11-20 在 019 实际前端复核：Project 与 Backend Environment 图均完整渲染并报告 0 crossings；Backend 图中 GitHub/Embedding 等来源在左，ProjectData 到 ProjectValidation 层级向右，外部接收节点在右。无测试或构建运行。"
+          ]
+        },
+        {
+          "id": "bidirectional-graph-edges",
+          "title": "支持图关系的双向箭头",
+          "details": "扩展 021 FreePortGraphCanvas 的图边契约，使单条逻辑关系可以在两端显示方向箭头。单向边维持原样；双向边仍使用单条路由、单个关系 ID 和一条渐变连线，不复制成两条反向关系。让 019 Environment 图中的 Domain 回调关系以双向边接入。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "FreePortPortEdge 与 FreePortNodeEdge 均支持可选 bidirectional 标记，并由 Worker 布局适配完整保留。",
+            "双向边保持单条逻辑关系与单条路线，在起点与目标端都显示朝向对应节点的箭头；单向边渲染无变化。",
+            "019 Project Explorer 的 Domain 回调关系不再拆成两条相反的独立边，而使用 021 的双向边能力。",
+            "021 USAGE 文档说明双向边输入契约；019 项目文档记录回调使用双向边。",
+            "021 与 019 的前端运行结果可通过浏览器观察到回调双箭头，项目的文档诊断无新增警告。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-engine-ui-package"
+            },
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "2026-11-20：021 `npm run typecheck` 通过，`git diff --check` 通过。FreePortPortEdge 与 FreePortNodeEdge 的 `bidirectional` 标记由组件保留，双向边仍为单条路线与一个 Edge ID；单向边继续使用原渲染路径。",
+            "2026-11-20：019 Superwork 浏览器中打开 Frontend Environment 图，ProjectExplorer 的「组件接口」双向调用显示在两端的箭头；对应单一 `domain-call:project-explorer-component-api:workspace-layout` 路由带 `data-bidirectional=true` 和一个 source 反向箭头标记。画布正常完成布局，显示 0 crossings。",
+            "2026-11-20：019 Frontend `npm run typecheck` 通过；019 与 021 的 Superwork 文档诊断均为 errors=0、warnings=0。"
+          ]
+        },
+        {
+          "id": "node-border-route-knockouts",
+          "title": "确保连线穿越 Node 时保留边框断口",
+          "details": "修正 FreePortGraphCanvas 中 Node 边框绘制层覆盖 NodeKnockouts 与连线路径的问题。保持 Node 尺寸、端口和路由不变，仅调整 SVG 绘制层次，使连线穿越 Node 边框时与 Group 一样显示背景断口，同时保留 Node 标题、端口标签和箭头在最上层。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "Node 外框只在连线与断口覆盖层下方绘制一次，不在连线之后重绘覆盖断口。",
+            "连线穿越 Node 外框的位置有背景色断口且线条连续可见；Group 边框断口维持原效果。",
+            "Node 内容、Port、连线箭头和交互可见，单向和双向边的路由结果不改变。",
+            "在 021 示例与 019 实际 Environment 图中通过浏览器观察确认至少一条跨 Node 边界的连接能看见断口。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "2026-11-20：021 `npm run typecheck` 与 `git diff --check` 通过。Node 背景和边框在路线前绘制，Node 边框断口随后清除原边框笔画，连线再绘制，Node 标题和 Port 内容最后绘制；Node 边框没有在路线之后重画。",
+            "2026-11-20：019 Frontend Environment 浏览器中检查 Frontend 图的 ProjectExplorer、ProjectTestView 与 WorkspaceLayout Node 边界。SVG 含 Node border knockout；对应 Domain 边框被切开，路径与箭头连续可见。Environment Group 与 Node 原有路由不变，图显示 0 crossings。",
+            "2026-11-20：019 `npm run typecheck` 通过；019 与 021 MCP 文档诊断 errors=0、warnings=0。"
           ]
         }
       ]
