@@ -4,8 +4,11 @@ export type FreePortSide = "north" | "east" | "south" | "west";
 export type FreePortGroup = { id: string; portIds: string[]; portLabels?: Record<string, string>; order: "fixed" | "variable"; direction?: "input" | "output" };
 export type FreePortContainerGroup = { id: string; label: string };
 export type FreePortNode = { id: string; label?: string; color?: string; width: number; height: number; groups: FreePortGroup[]; containerGroupId?: string };
-export type FreePortEdge = { id: string; label?: string; sourcePortId: string; targetPortId?: string; targetPortIds?: string[] };
+export type FreePortPortEdge = { id: string; label?: string; sourcePortId: string; targetPortId?: string; targetPortIds?: string[] };
+export type FreePortNodeEdge = { id: string; sourceNodeId: string; targetNodeId?: string; targetNodeIds?: string[] };
+export type FreePortEdge = FreePortPortEdge | FreePortNodeEdge;
 export type FreePortGraph = { nodes: FreePortNode[]; edges: FreePortEdge[]; containerGroups?: FreePortContainerGroup[] };
+export type FreePortRoutedGraph = Omit<FreePortGraph, "edges"> & { edges: FreePortPortEdge[] };
 export type FreePortPortRole = "input" | "output" | "unconnected";
 export type FreePortBounds = { x: number; y: number; width: number; height: number };
 export type FreePortLayout = {
@@ -24,8 +27,62 @@ export type FreePortLayout = {
 };
 export type FreePortLayoutResult = { initial: FreePortLayout; optimized: FreePortLayout };
 export const DEFAULT_FREE_PORT_SPACING = 18;
+const NODE_EDGE_ANCHOR_PREFIX = "__node-edge-anchor__:";
 
-export function freePortEdgeTargets(edge: FreePortEdge): string[] {
+export function isFreePortNodeEdge(edge: FreePortEdge): edge is FreePortNodeEdge {
+  return "sourceNodeId" in edge;
+}
+
+export function isFreePortNodeEdgeAnchorGroup(group: FreePortGroup): boolean {
+  return group.id.startsWith(NODE_EDGE_ANCHOR_PREFIX);
+}
+
+/** Materialize invisible boundary anchors so Node Edges use the same router as Port Edges. */
+export function resolveFreePortGraph(graph: FreePortGraph): FreePortRoutedGraph {
+  const nodeIds = new Set(graph.nodes.map(node => node.id));
+  if (nodeIds.size !== graph.nodes.length) throw new Error("Free-port Node IDs must be unique.");
+  const groupIds = new Set<string>();
+  for (const node of graph.nodes) for (const group of node.groups) {
+    if (group.id.startsWith(NODE_EDGE_ANCHOR_PREFIX)) throw new Error(`Port group ID "${group.id}" uses a reserved Node Edge anchor prefix.`);
+    if (groupIds.has(group.id)) throw new Error(`Free-port Port group ID "${group.id}" is duplicated.`);
+    groupIds.add(group.id);
+  }
+  const edgeIds = new Set<string>();
+  const anchorGroups = new Map<string, FreePortGroup[]>();
+  const portEdges: FreePortPortEdge[] = [];
+  const makeAnchor = (nodeId: string, edgeId: string, role: string) => {
+    const portId = `${NODE_EDGE_ANCHOR_PREFIX}${encodeURIComponent(edgeId)}:${role}`;
+    const group = { id: `${NODE_EDGE_ANCHOR_PREFIX}${encodeURIComponent(edgeId)}:${role}:group`, portIds: [portId], order: "fixed" as const, direction: role === "source" ? "output" as const : "input" as const };
+    anchorGroups.set(nodeId, [...(anchorGroups.get(nodeId) ?? []), group]);
+    return portId;
+  };
+  for (const edge of graph.edges) {
+    if (!edge.id || edgeIds.has(edge.id)) throw new Error(`Free-port Edge ID "${edge.id}" is empty or duplicated.`);
+    edgeIds.add(edge.id);
+    if (!isFreePortNodeEdge(edge)) {
+      if ("sourceNodeId" in edge || "targetNodeId" in edge || "targetNodeIds" in edge) throw new Error(`Port Edge "${edge.id}" cannot mix Node and Port endpoints.`);
+      portEdges.push(edge);
+      continue;
+    }
+    if ("sourcePortId" in edge || "targetPortId" in edge || "targetPortIds" in edge) throw new Error(`Node Edge "${edge.id}" cannot mix Node and Port endpoints.`);
+    const targetNodeIds = edge.targetNodeIds ?? (edge.targetNodeId ? [edge.targetNodeId] : []);
+    if ((edge.targetNodeId ? 1 : 0) + (edge.targetNodeIds ? 1 : 0) !== 1 || (edge.targetNodeIds && edge.targetNodeIds.length < 2)) {
+      throw new Error(`Node Edge "${edge.id}" must declare one targetNodeId or at least two targetNodeIds.`);
+    }
+    if (!nodeIds.has(edge.sourceNodeId) || targetNodeIds.some(nodeId => !nodeIds.has(nodeId))) throw new Error(`Node Edge "${edge.id}" references an unknown Node.`);
+    if (new Set(targetNodeIds).size !== targetNodeIds.length || targetNodeIds.includes(edge.sourceNodeId)) throw new Error(`Node Edge "${edge.id}" must have distinct target Nodes different from its source.`);
+    const sourcePortId = makeAnchor(edge.sourceNodeId, edge.id, "source");
+    const targetPortIds = targetNodeIds.map(nodeId => makeAnchor(nodeId, edge.id, `target:${encodeURIComponent(nodeId)}`));
+    portEdges.push({ id: edge.id, label: edge.label, sourcePortId, ...(targetPortIds.length > 1 ? { targetPortIds } : { targetPortId: targetPortIds[0] }) });
+  }
+  const nodes = graph.nodes.map(node => {
+    const groups = anchorGroups.get(node.id);
+    return groups ? { ...node, groups: [...node.groups, ...groups] } : node;
+  });
+  return { ...graph, nodes, edges: portEdges };
+}
+
+export function freePortEdgeTargets(edge: FreePortPortEdge): string[] {
   return edge.targetPortIds ?? (edge.targetPortId ? [edge.targetPortId] : []);
 }
 
@@ -45,7 +102,7 @@ export function deriveFreePortJunctions(sections: PortRouteSection[]): PortPoint
 }
 
 /** Resolves a Port's UI role from real edge endpoints, then its declared group direction. */
-export function resolveFreePortPortRole(graph: FreePortGraph, portId: string): FreePortPortRole {
+export function resolveFreePortPortRole(graph: FreePortRoutedGraph, portId: string): FreePortPortRole {
   for (const edge of graph.edges) {
     if (edge.sourcePortId === portId) return "output";
     if (freePortEdgeTargets(edge).includes(portId)) return "input";
@@ -56,12 +113,36 @@ export function resolveFreePortPortRole(graph: FreePortGraph, portId: string): F
   return "unconnected";
 }
 
+/** Estimate the rendered width of mixed-script labels at the canvas font size. */
+export function measureFreePortTextWidth(text: string, fontSize: number): number {
+  return Array.from(text).reduce((width, character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (/[\p{Mark}\u200d\uFE0E\uFE0F]/u.test(character)) return width;
+    const isWide = (codePoint >= 0x1100 && codePoint <= 0x11ff)
+      || (codePoint >= 0x2e80 && codePoint <= 0xa4cf)
+      || (codePoint >= 0xac00 && codePoint <= 0xd7af)
+      || (codePoint >= 0xf900 && codePoint <= 0xfaff)
+      || (codePoint >= 0xfe10 && codePoint <= 0xfe6f)
+      || (codePoint >= 0xff01 && codePoint <= 0xff60)
+      || (codePoint >= 0xffe0 && codePoint <= 0xffe6)
+      || (codePoint >= 0x1f300 && codePoint <= 0x1faff)
+      || (codePoint >= 0x20000 && codePoint <= 0x3ffff);
+    if (isWide) return width + fontSize;
+    if (/\s/u.test(character)) return width + fontSize * 0.36;
+    if (/[ilI.,:;'`!|]/u.test(character)) return width + fontSize * 0.36;
+    if (/[MW@#%&]/u.test(character)) return width + fontSize * 0.82;
+    return width + fontSize * 0.68;
+  }, 0);
+}
+
 /** Measures a component card from its title and visible output Port labels. */
 export function measureFreePortNodeSize(title: string, outputPortLabels: string[], inputPortCount = 0, spacing = DEFAULT_FREE_PORT_SPACING): { width: number; height: number } {
-  const portTextWidths = outputPortLabels.map(label => label.length * 10 * 0.62);
-  const titleWidth = title.length * 12 * 0.62;
+  const portTextWidths = outputPortLabels.map(label => measureFreePortTextWidth(label, 9.5));
+  const titleWidth = measureFreePortTextWidth(title, 12);
   return {
-    width: Math.ceil(Math.max(104, titleWidth + 20, ...portTextWidths.map(width => width + 24), inputPortCount * spacing + 20)),
+    // The hexagon sits inside a Node with a 10px margin on each side; reserve
+    // another 18px around its measured text so the outline encloses the label.
+    width: Math.ceil(Math.max(104, titleWidth + 20, ...portTextWidths.map(width => width + 38), inputPortCount * spacing + 20)),
     // Keep the title and Port rows close to the frame. Side-stacked inputs add
     // height in geometryFor only when their selected side needs vertical slots.
     height: Math.ceil(outputPortLabels.length ? 44 + (outputPortLabels.length - 1) * spacing : 30),
@@ -71,7 +152,7 @@ export function measureFreePortNodeSize(title: string, outputPortLabels: string[
 type IndexedGraph = { nodeById: Map<string, FreePortNode>; nodeByPort: Map<string, FreePortNode>; portRole: Map<string, "source" | "target">; spacing: number };
 const DIRECTIONS: FreePortSide[] = ["north", "east", "south", "west"];
 
-function indexGraph(graph: FreePortGraph, spacing = DEFAULT_FREE_PORT_SPACING): IndexedGraph {
+function indexGraph(graph: FreePortRoutedGraph, spacing = DEFAULT_FREE_PORT_SPACING): IndexedGraph {
   if (!Number.isFinite(spacing) || spacing <= 0) throw new Error("Free-port layout spacing must be a positive number.");
   const nodeById = new Map(graph.nodes.map(node => [node.id, node]));
   const containerGroups = graph.containerGroups ?? [];
@@ -115,14 +196,126 @@ function facingSide(dx: number, dy: number): FreePortSide {
   return dy >= 0 ? "south" : "north";
 }
 
-function seedPositions(graph: FreePortGraph, width: number, height: number, spacing: number): Record<string, PortPoint> {
-  const largestWidth = Math.max(...graph.nodes.map(node => node.width));
-  const largestHeight = Math.max(...graph.nodes.map(node => node.height));
-  const columns = Math.max(1, Math.ceil(Math.sqrt(graph.nodes.length * Math.max(0.5, width / height) * 0.5)));
-  const rows = Math.ceil(graph.nodes.length / columns);
-  const horizontalStep = (width - largestWidth - spacing * 2) / Math.max(1, columns - 1);
-  const verticalStep = (height - largestHeight - spacing * 2) / Math.max(1, rows - 1);
-  const marginY = largestHeight / 2 + spacing;
+/** Assign longest-path left-to-right ranks on the graph's SCC condensation DAG. */
+function flowRanks(graph: FreePortRoutedGraph, nodes = graph.nodes): Map<string, number> {
+  const nodeIds = new Set(nodes.map(node => node.id));
+  const outgoing = new Map(nodes.map(node => [node.id, new Set<string>()]));
+  const nodeByPort = new Map(graph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node.id] as const))));
+  for (const edge of graph.edges) {
+    const source = nodeByPort.get(edge.sourcePortId);
+    if (!source || !nodeIds.has(source)) continue;
+    for (const targetPortId of freePortEdgeTargets(edge)) {
+      const target = nodeByPort.get(targetPortId);
+      if (!target || !nodeIds.has(target) || source === target || outgoing.get(source)!.has(target)) continue;
+      outgoing.get(source)!.add(target);
+    }
+  }
+  let nextIndex = 0;
+  const indexByNode = new Map<string, number>();
+  const lowByNode = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const components: string[][] = [];
+  const visit = (nodeId: string) => {
+    indexByNode.set(nodeId, nextIndex);
+    lowByNode.set(nodeId, nextIndex++);
+    stack.push(nodeId);
+    onStack.add(nodeId);
+    for (const targetId of outgoing.get(nodeId)!) {
+      if (!indexByNode.has(targetId)) {
+        visit(targetId);
+        lowByNode.set(nodeId, Math.min(lowByNode.get(nodeId)!, lowByNode.get(targetId)!));
+      } else if (onStack.has(targetId)) lowByNode.set(nodeId, Math.min(lowByNode.get(nodeId)!, indexByNode.get(targetId)!));
+    }
+    if (lowByNode.get(nodeId) !== indexByNode.get(nodeId)) return;
+    const component: string[] = [];
+    while (stack.length) {
+      const member = stack.pop()!;
+      onStack.delete(member);
+      component.push(member);
+      if (member === nodeId) break;
+    }
+    components.push(component);
+  };
+  for (const node of nodes) if (!indexByNode.has(node.id)) visit(node.id);
+
+  const componentByNode = new Map(components.flatMap((component, componentIndex) => component.map(nodeId => [nodeId, componentIndex] as const)));
+  const componentOutgoing = new Map(components.map((_, componentIndex) => [componentIndex, new Set<number>()]));
+  const indegree = new Map(components.map((_, componentIndex) => [componentIndex, 0]));
+  for (const [source, targets] of outgoing) for (const target of targets) {
+    const sourceComponent = componentByNode.get(source)!, targetComponent = componentByNode.get(target)!;
+    if (sourceComponent === targetComponent || componentOutgoing.get(sourceComponent)!.has(targetComponent)) continue;
+    componentOutgoing.get(sourceComponent)!.add(targetComponent);
+    indegree.set(targetComponent, indegree.get(targetComponent)! + 1);
+  }
+  const rankByComponent = new Map<number, number>();
+  let frontier = components.map((_, componentIndex) => componentIndex).filter(componentIndex => indegree.get(componentIndex) === 0);
+  while (frontier.length) {
+    const next: number[] = [];
+    for (const source of frontier) {
+      for (const target of componentOutgoing.get(source)!) {
+        rankByComponent.set(target, Math.max(rankByComponent.get(target) ?? 0, (rankByComponent.get(source) ?? 0) + 1));
+        const degree = indegree.get(target)! - 1;
+        indegree.set(target, degree);
+        if (degree === 0) next.push(target);
+      }
+    }
+    frontier = next;
+  }
+  const ranks = new Map<string, number>();
+  for (const node of nodes) ranks.set(node.id, rankByComponent.get(componentByNode.get(node.id)!) ?? 0);
+  return ranks;
+}
+
+function layoutNodeHeight(node: FreePortNode, spacing: number): number {
+  const visiblePortCount = node.groups.filter(group => !isFreePortNodeEdgeAnchorGroup(group)).reduce((sum, group) => sum + group.portIds.length, 0);
+  return Math.max(node.height, visiblePortCount ? 44 + Math.max(0, visiblePortCount - 1) * spacing : 0);
+}
+
+/**
+ * Pick the initial 2:1 canvas from the graph's directed layers and node sizes.
+ * 720×360 is the smallest working canvas; dense or wide graphs grow as needed.
+ */
+export function freePortLayoutCanvasSize(graph: FreePortRoutedGraph, spacing = DEFAULT_FREE_PORT_SPACING): { width: number; height: number } {
+  if (!graph.nodes.length) return { width: 720, height: 360 };
+  const layersFor = (nodes: FreePortNode[]) => {
+    const ranks = flowRanks(graph, nodes);
+    return [...new Set(nodes.map(node => ranks.get(node.id) ?? 0))].sort((a, b) => a - b)
+      .map(rank => nodes.filter(node => ranks.get(node.id) === rank));
+  };
+  const stackHeight = (nodes: FreePortNode[]) => nodes.reduce((sum, node) => sum + layoutNodeHeight(node, spacing), 0) + Math.max(0, nodes.length - 1) * spacing * 2;
+  let contentWidth: number;
+  let contentHeight: number;
+  const container = graph.containerGroups?.[0];
+  if (container) {
+    const members = graph.nodes.filter(node => node.containerGroupId === container.id);
+    const external = graph.nodes.filter(node => node.containerGroupId !== container.id);
+    const nodeByPort = new Map(graph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node] as const))));
+    const sources = new Set(graph.edges.filter(edge => freePortEdgeTargets(edge).some(portId => nodeByPort.get(portId)?.containerGroupId === container.id)
+      && nodeByPort.get(edge.sourcePortId)?.containerGroupId !== container.id).map(edge => nodeByPort.get(edge.sourcePortId)!.id));
+    const targets = new Set(graph.edges.flatMap(edge => freePortEdgeTargets(edge).filter(portId => nodeByPort.get(edge.sourcePortId)?.containerGroupId === container.id
+      && nodeByPort.get(portId)?.containerGroupId !== container.id).map(portId => nodeByPort.get(portId)!.id)));
+    const splitSides = sources.size > 0 && targets.size > 0;
+    const left = splitSides ? external.filter(node => sources.has(node.id) && !targets.has(node.id)) : sources.size ? external : [];
+    const right = splitSides ? external.filter(node => targets.has(node.id) || (!sources.has(node.id) && !targets.has(node.id))) : sources.size ? [] : external;
+    const memberLayers = layersFor(members);
+    const memberWidths = memberLayers.map(layer => Math.max(...layer.map(node => node.width)));
+    const groupWidth = memberWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, memberWidths.length - 1) * spacing * 2;
+    const groupHeight = Math.max(...memberLayers.map(layer => layer.length * (Math.max(...layer.map(node => layoutNodeHeight(node, spacing))) + spacing * 2)), 0) + spacing * 4 + GROUP_HEADER_HEIGHT;
+    const leftWidth = Math.max(...left.map(node => node.width), 0);
+    const rightWidth = Math.max(...right.map(node => node.width), 0);
+    contentWidth = leftWidth + (left.length ? spacing * 2 : 0) + groupWidth + spacing * 4 + rightWidth;
+    contentHeight = Math.max(groupHeight, stackHeight(left), stackHeight(right));
+  } else {
+    const layers = layersFor(graph.nodes);
+    contentWidth = layers.reduce((sum, layer) => sum + Math.max(...layer.map(node => node.width)), 0) + Math.max(0, layers.length - 1) * spacing * 2;
+    contentHeight = Math.max(...layers.map(stackHeight));
+  }
+  const width = Math.ceil(Math.max(720, contentWidth + spacing * 2, contentHeight * 2));
+  return { width, height: Math.ceil(width / 2) };
+}
+
+function seedPositions(graph: FreePortRoutedGraph, width: number, height: number, spacing: number): Record<string, PortPoint> {
   const positions: Record<string, PortPoint> = {};
   const containerGroup = graph.containerGroups?.[0];
   if (containerGroup) {
@@ -135,73 +328,78 @@ function seedPositions(graph: FreePortGraph, width: number, height: number, spac
     const externalTargets = new Set(graph.edges.flatMap(edge => freePortEdgeTargets(edge).filter(portId => nodeByPort.get(edge.sourcePortId)!.containerGroupId === containerGroup.id
       && nodeByPort.get(portId)!.containerGroupId !== containerGroup.id).map(portId => nodeByPort.get(portId)!.id)));
     const splitExternalSides = externalSources.size > 0 && externalTargets.size > 0;
-    const memberColumns = Math.max(1, Math.ceil(Math.sqrt(members.length)));
-    const memberCellWidth = Math.max(...members.map(node => node.width)) + spacing * 2;
-    const placeCompactCluster = (nodes: FreePortNode[], centerX: number, centerY: number, columnCount: number) => {
-      const rowCount = Math.ceil(nodes.length / columnCount);
-      const cellWidth = Math.max(...nodes.map(node => node.width)) + spacing * 2;
-      const cellHeight = Math.max(...nodes.map(node => node.height)) + spacing * 2;
-      nodes.forEach((node, nodeIndex) => {
-        const row = Math.floor(nodeIndex / columnCount), rowStart = row * columnCount;
-        const itemsInRow = Math.min(columnCount, nodes.length - rowStart), column = nodeIndex - rowStart;
-        const rowWidth = (itemsInRow - 1) * cellWidth;
-        const rowHeight = (rowCount - 1) * cellHeight;
-        positions[node.id] = {
-          x: centerX - rowWidth / 2 + column * cellWidth,
-          y: centerY - rowHeight / 2 + row * cellHeight,
-        };
+    const memberRanks = flowRanks(graph, members);
+    const memberLayers = [...new Set(members.map(node => memberRanks.get(node.id) ?? 0))].sort((a, b) => a - b)
+      .map(rank => members.filter(node => memberRanks.get(node.id) === rank));
+    const memberLayerWidths = memberLayers.map(layer => Math.max(...layer.map(node => node.width)));
+    const groupWidth = memberLayerWidths.reduce((sum, layerWidth) => sum + layerWidth, 0) + Math.max(0, memberLayerWidths.length - 1) * spacing * 2;
+    const frameHalfWidth = groupWidth / 2 + spacing * 2;
+    const leftPeers = splitExternalSides ? external.filter(node => externalSources.has(node.id) && !externalTargets.has(node.id)) : externalSources.size ? external : [];
+    const rightPeers = splitExternalSides ? external.filter(node => externalTargets.has(node.id) || (!externalSources.has(node.id) && !externalTargets.has(node.id))) : externalSources.size ? [] : external;
+    const leftPeerWidth = Math.max(...leftPeers.map(node => node.width), 0);
+    const rightPeerWidth = Math.max(...rightPeers.map(node => node.width), 0);
+    const occupiedWidth = leftPeerWidth + (leftPeers.length ? spacing * 2 : 0) + frameHalfWidth * 2 + spacing * 2 + rightPeerWidth;
+    const leftEdge = Math.max(spacing, (width - occupiedWidth) / 2);
+    const boundedGroupCenterX = leftEdge + leftPeerWidth + (leftPeers.length ? spacing * 2 : 0) + frameHalfWidth;
+    let layerX = boundedGroupCenterX - groupWidth / 2;
+    memberLayers.forEach((layer, layerIndex) => {
+      const layerWidth = memberLayerWidths[layerIndex];
+      const cellHeight = Math.max(...layer.map(node => layoutNodeHeight(node, spacing))) + spacing * 2;
+      const blockHeight = (layer.length - 1) * cellHeight;
+      layer.forEach((node, nodeIndex) => {
+        positions[node.id] = { x: layerX + layerWidth / 2, y: height / 2 - blockHeight / 2 + nodeIndex * cellHeight };
       });
-    };
-    const groupCenterX = splitExternalSides ? width / 2
-      : externalSources.size ? width * 0.58
-        : externalTargets.size ? width * 0.42
-          : width / 2;
-    const groupWidth = (memberColumns - 1) * memberCellWidth + Math.max(...members.map(node => node.width));
-    const groupHalfWidth = groupWidth / 2 + spacing;
-    const boundedGroupCenterX = Math.min(width - groupHalfWidth - spacing, Math.max(groupHalfWidth + spacing, groupCenterX));
-    placeCompactCluster(members, boundedGroupCenterX, height / 2, memberColumns);
+      layerX += layerWidth + spacing * 2;
+    });
     const placeExternalColumn = (nodes: FreePortNode[], x: number) => {
       if (!nodes.length) return;
       const rows = nodes.length;
-      const cellHeight = Math.max(...nodes.map(node => node.height)) + spacing * 2;
+      const cellHeight = Math.max(...nodes.map(node => layoutNodeHeight(node, spacing))) + spacing * 2;
       const blockHeight = (rows - 1) * cellHeight;
       nodes.forEach((node, nodeIndex) => {
         positions[node.id] = { x, y: height / 2 - blockHeight / 2 + nodeIndex * cellHeight };
       });
     };
     if (splitExternalSides) {
-      const leftPeers = external.filter(node => externalSources.has(node.id) && !externalTargets.has(node.id));
-      const rightPeers = external.filter(node => externalTargets.has(node.id) || (!externalSources.has(node.id) && !externalTargets.has(node.id)));
-      placeExternalColumn(leftPeers, Math.max(...leftPeers.map(node => node.width), 0) / 2 + spacing);
-      placeExternalColumn(rightPeers, width - Math.max(...rightPeers.map(node => node.width), 0) / 2 - spacing);
-    } else if (external.length) {
-      const peersOnLeft = externalSources.size > 0;
-      placeExternalColumn(external, peersOnLeft
-        ? Math.max(...external.map(node => node.width)) / 2 + spacing
-        : width - Math.max(...external.map(node => node.width)) / 2 - spacing);
+      if (leftPeers.length) placeExternalColumn(leftPeers, leftEdge + leftPeerWidth / 2);
+      if (rightPeers.length) placeExternalColumn(rightPeers, leftEdge + leftPeerWidth + (leftPeers.length ? spacing * 2 : 0) + frameHalfWidth * 2 + spacing * 2 + rightPeerWidth / 2);
+    } else if (leftPeers.length) {
+      placeExternalColumn(leftPeers, leftEdge + leftPeerWidth / 2);
+    } else if (rightPeers.length) {
+      placeExternalColumn(rightPeers, leftEdge + frameHalfWidth * 2 + spacing * 2 + rightPeerWidth / 2);
     }
     return positions;
   }
-  graph.nodes.forEach((node, nodeIndex) => {
-    const row = Math.floor(nodeIndex / columns);
-    const rowStart = row * columns;
-    const itemsInRow = Math.min(columns, graph.nodes.length - rowStart);
-    const column = nodeIndex - rowStart;
-    const rowWidth = (itemsInRow - 1) * horizontalStep;
-    const jitterX = Math.sin((nodeIndex + 1) * 2.17) * Math.min(42, horizontalStep * 0.08);
-    const jitterY = Math.cos((nodeIndex + 1) * 1.63) * Math.min(31, verticalStep * 0.12);
-    positions[node.id] = {
-      x: Math.min(width - node.width / 2 - spacing, Math.max(node.width / 2 + spacing, width / 2 - rowWidth / 2 + column * horizontalStep + jitterX)),
-      y: Math.min(height - node.height / 2 - spacing, Math.max(node.height / 2 + spacing, marginY + row * verticalStep + jitterY)),
-    };
+  const ranks = flowRanks(graph);
+  const layers = [...new Set(graph.nodes.map(node => ranks.get(node.id) ?? 0))].sort((a, b) => a - b)
+    .map(rank => graph.nodes.filter(node => ranks.get(node.id) === rank));
+  const layerWidth = (layer: FreePortNode[]) => Math.max(...layer.map(node => node.width));
+  const totalLayerWidth = layers.reduce((sum, layer) => sum + layerWidth(layer), 0);
+  const gap = spacing * 2;
+  let left = Math.max(spacing, (width - (totalLayerWidth + gap * Math.max(0, layers.length - 1))) / 2);
+  layers.forEach(layer => {
+    const columnWidth = layerWidth(layer), cellHeight = Math.max(...layer.map(node => layoutNodeHeight(node, spacing))) + spacing * 2;
+    const blockHeight = layer.length * cellHeight;
+    let top = height / 2 - blockHeight / 2;
+    layer.forEach(node => {
+      positions[node.id] = {
+        x: left + columnWidth / 2,
+        y: top + layoutNodeHeight(node, spacing) / 2,
+      };
+      top += cellHeight;
+    });
+    left += columnWidth + gap;
   });
   return positions;
 }
 
 const GROUP_HEADER_HEIGHT = 24;
 
-function containerGroupBounds(graph: FreePortGraph, nodeBounds: Record<string, FreePortBounds>, spacing: number): Record<string, FreePortBounds> {
+function containerGroupBounds(graph: FreePortRoutedGraph, nodeBounds: Record<string, FreePortBounds>, spacing: number): Record<string, FreePortBounds> {
   const result: Record<string, FreePortBounds> = {};
+  // Reserve one spacing lane inside the Group for routes, in addition to the
+  // route clearance already reserved between each member Node and the frame.
+  const framePadding = spacing * 2;
   for (const group of graph.containerGroups ?? []) {
     const members = graph.nodes.filter(node => node.containerGroupId === group.id).map(node => nodeBounds[node.id]);
     if (!members.length) continue;
@@ -210,16 +408,16 @@ function containerGroupBounds(graph: FreePortGraph, nodeBounds: Record<string, F
     const right = Math.max(...members.map(bounds => bounds.x + bounds.width));
     const bottom = Math.max(...members.map(bounds => bounds.y + bounds.height));
     result[group.id] = {
-      x: left - spacing,
-      y: top - spacing - GROUP_HEADER_HEIGHT,
-      width: right - left + spacing * 2,
-      height: bottom - top + spacing * 2 + GROUP_HEADER_HEIGHT,
+      x: left - framePadding,
+      y: top - framePadding - GROUP_HEADER_HEIGHT,
+      width: right - left + framePadding * 2,
+      height: bottom - top + framePadding * 2 + GROUP_HEADER_HEIGHT,
     };
   }
   return result;
 }
 
-function externalNodesAvoidGroups(graph: FreePortGraph, nodeBounds: Record<string, FreePortBounds>, groupBounds: Record<string, FreePortBounds>, spacing: number): boolean {
+function externalNodesAvoidGroups(graph: FreePortRoutedGraph, nodeBounds: Record<string, FreePortBounds>, groupBounds: Record<string, FreePortBounds>, spacing: number): boolean {
   for (const node of graph.nodes) {
     if (node.containerGroupId) continue;
     const bounds = nodeBounds[node.id];
@@ -232,7 +430,7 @@ function externalNodesAvoidGroups(graph: FreePortGraph, nodeBounds: Record<strin
   return true;
 }
 
-function geometryFor(graph: FreePortGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}) {
+function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}) {
   const sides: Record<string, FreePortSide> = {};
   for (const node of graph.nodes) for (const group of node.groups) {
     const peers = graph.edges.flatMap(edge => freePortEdgeTargets(edge).map(targetPortId => ({ edge, targetPortId })))
@@ -251,7 +449,7 @@ function geometryFor(graph: FreePortGraph, index: IndexedGraph, positions: Recor
   for (const node of graph.nodes) {
     let requiredHeight = node.height;
     for (const side of ["east", "west"] as const) {
-      const sideGroups = node.groups.filter(group => sides[group.id] === side);
+      const sideGroups = node.groups.filter(group => sides[group.id] === side && !isFreePortNodeEdgeAnchorGroup(group));
       const portCount = sideGroups.reduce((sum, group) => sum + group.portIds.length, 0);
       const pitch = index.spacing;
       requiredHeight = Math.max(requiredHeight, 44 + Math.max(0, portCount - 1) * pitch);
@@ -263,15 +461,30 @@ function geometryFor(graph: FreePortGraph, index: IndexedGraph, positions: Recor
     const groupsBySide = new Map<FreePortSide, FreePortGroup[]>();
     for (const group of node.groups) groupsBySide.set(sides[group.id], [...(groupsBySide.get(sides[group.id]) ?? []), group]);
     for (const [side, groups] of groupsBySide) {
-      const orderedPorts = groups.flatMap(group => portOrders[group.id] ?? group.portIds);
+      const visiblePorts = groups.filter(group => !isFreePortNodeEdgeAnchorGroup(group)).flatMap(group => portOrders[group.id] ?? group.portIds);
+      const anchorPorts = groups.filter(isFreePortNodeEdgeAnchorGroup).flatMap(group => portOrders[group.id] ?? group.portIds);
       const verticalPitch = index.spacing;
-      const verticalSpan = Math.max(0, orderedPorts.length - 1) * verticalPitch;
+      const verticalSpan = Math.max(0, visiblePorts.length - 1) * verticalPitch;
       const box = bounds[node.id];
       const verticalStart = box.y + 32 + (Math.max(0, box.height - 44) - verticalSpan) / 2;
-      orderedPorts.forEach((portId, order) => {
-        const t = (order + 1) / (orderedPorts.length + 1), box = bounds[node.id];
+      visiblePorts.forEach((portId, order) => {
+        const t = (order + 1) / (visiblePorts.length + 1), box = bounds[node.id];
         ports[portId] = side === "east" ? { x: box.x + box.width, y: verticalStart + order * verticalPitch }
           : side === "west" ? { x: box.x, y: verticalStart + order * verticalPitch }
+            : side === "south" ? { x: box.x + t * box.width, y: box.y + box.height }
+              : { x: box.x + t * box.width, y: box.y };
+      });
+      const peerCoordinate = (portId: string) => {
+        const edge = graph.edges.find(candidate => candidate.sourcePortId === portId || freePortEdgeTargets(candidate).includes(portId));
+        if (!edge) return side === "east" || side === "west" ? positions[node.id].y : positions[node.id].x;
+        const peerPortId = edge.sourcePortId === portId ? freePortEdgeTargets(edge)[0] : edge.sourcePortId;
+        const peer = peerPortId ? index.nodeByPort.get(peerPortId) : undefined;
+        return side === "east" || side === "west" ? positions[peer?.id || node.id].y : positions[peer?.id || node.id].x;
+      };
+      anchorPorts.sort((a, b) => peerCoordinate(a) - peerCoordinate(b) || a.localeCompare(b)).forEach((portId, order) => {
+        const t = (order + 1) / (anchorPorts.length + 1);
+        ports[portId] = side === "east" ? { x: box.x + box.width, y: box.y + t * box.height }
+          : side === "west" ? { x: box.x, y: box.y + t * box.height }
             : side === "south" ? { x: box.x + t * box.width, y: box.y + box.height }
               : { x: box.x + t * box.width, y: box.y };
       });
@@ -280,7 +493,7 @@ function geometryFor(graph: FreePortGraph, index: IndexedGraph, positions: Recor
   return { bounds, ports, sides };
 }
 
-function resolveDynamicOverlaps(graph: FreePortGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, width: number, height: number): void {
+function resolveDynamicOverlaps(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, width: number, height: number): void {
   for (let pass = 0; pass < 16; pass += 1) {
     let moved = false;
     const bounds = geometryFor(graph, index, positions, portOrders).bounds;
@@ -299,7 +512,8 @@ function resolveDynamicOverlaps(graph: FreePortGraph, index: IndexedGraph, posit
       }
       for (const [node, point] of [[a, pa], [b, pb]] as const) {
         point.x = Math.min(width - node.width / 2 - index.spacing, Math.max(node.width / 2 + index.spacing, point.x));
-        point.y = Math.min(height - node.height / 2 - index.spacing, Math.max(node.height / 2 + index.spacing, point.y));
+        const effectiveHeight = layoutNodeHeight(node, index.spacing);
+        point.y = Math.min(height - effectiveHeight / 2 - index.spacing, Math.max(effectiveHeight / 2 + index.spacing, point.y));
       }
       moved = true;
     }
@@ -311,6 +525,16 @@ function rectBlocked(a: PortPoint, b: PortPoint, box: FreePortBounds, clearance 
   const left = box.x - clearance, right = box.x + box.width + clearance, top = box.y - clearance, bottom = box.y + box.height + clearance;
   if (Math.abs(a.y - b.y) < 0.01) return a.y > top && a.y < bottom && Math.max(Math.min(a.x, b.x), left) < Math.min(Math.max(a.x, b.x), right) - 0.01;
   return a.x > left && a.x < right && Math.max(Math.min(a.y, b.y), top) < Math.min(Math.max(a.y, b.y), bottom) - 0.01;
+}
+
+function hasImmediateBacktrack(points: PortPoint[]): boolean {
+  const compact = points.filter((point, index) => index === 0 || Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y) > 0.01);
+  for (let index = 1; index < compact.length - 1; index += 1) {
+    const previous = compact[index - 1], current = compact[index], next = compact[index + 1];
+    if ((Math.abs(previous.y - current.y) < 0.01 && Math.abs(next.y - current.y) < 0.01 && (current.x - previous.x) * (next.x - current.x) < -0.01)
+      || (Math.abs(previous.x - current.x) < 0.01 && Math.abs(next.x - current.x) < 0.01 && (current.y - previous.y) * (next.y - current.y) < -0.01)) return true;
+  }
+  return false;
 }
 
 function routeCandidates(source: PortPoint, target: PortPoint, boxes: FreePortBounds[], startSide: FreePortSide, endSide: FreePortSide, spacing: number, existingRoutes: PortRoute[] = []): PortPoint[][] {
@@ -385,7 +609,7 @@ function routeCandidates(source: PortPoint, target: PortPoint, boxes: FreePortBo
       if (continuesForward) compact.splice(i, 1);
     }
     return compact;
-  });
+  }).filter(points => !hasImmediateBacktrack(points));
 }
 
 function routeCrossesNode(points: PortPoint[], boxes: Record<string, FreePortBounds>, sourceNodeId: string, targetNodeId: string, spacing: number): boolean {
@@ -396,6 +620,20 @@ function routeCrossesNode(points: PortPoint[], boxes: Record<string, FreePortBou
     if (rectBlocked(points[segment - 1], points[segment], box, spacing)) return true;
   }
   return false;
+}
+
+function routeStaysInsideContainerGroup(points: PortPoint[], groupId: string | undefined, groupBounds: Record<string, FreePortBounds>): boolean {
+  if (!groupId) return true;
+  const bounds = groupBounds[groupId];
+  if (!bounds) return false;
+  const inset = 0.5;
+  const content = {
+    left: bounds.x + inset,
+    right: bounds.x + bounds.width - inset,
+    top: bounds.y + GROUP_HEADER_HEIGHT + inset,
+    bottom: bounds.y + bounds.height - inset,
+  };
+  return points.every(point => point.x > content.left && point.x < content.right && point.y > content.top && point.y < content.bottom);
 }
 
 function crossingRoutePairs(routes: PortRoute[]): Array<[string, string]> {
@@ -450,30 +688,60 @@ function obstacleFreeRoute(source: PortPoint, target: PortPoint, boxes: Record<s
   const endX = xValues.findIndex(x => Math.abs(x - end.x) < 0.01), endY = yValues.findIndex(y => Math.abs(y - end.y) < 0.01);
   if (startX < 0 || startY < 0 || endX < 0 || endY < 0 || !isClearPoint(start) || !isClearPoint(end)) return null;
   const stateKey = (x: number, y: number, direction: number) => `${x}:${y}:${direction}`;
-  const startKey = stateKey(startX, startY, 2), distances = new Map([[startKey, { bends: 0 }]]), previous = new Map<string, string>();
+  // Cardinal headings let the search reject a 180° reversal explicitly.
+  const startKey = stateKey(startX, startY, 4), distances = new Map([[startKey, { bends: 0 }]]), previous = new Map<string, string>();
   const visited = new Set<string>();
+  const queue: Array<{ key: string; bends: number }> = [];
+  const push = (item: { key: string; bends: number }) => {
+    queue.push(item);
+    let index = queue.length - 1;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (queue[parent].bends <= item.bends) break;
+      queue[index] = queue[parent]; index = parent;
+    }
+    queue[index] = item;
+  };
+  const pop = () => {
+    const first = queue[0], last = queue.pop()!;
+    if (queue.length) {
+      let index = 0;
+      while (true) {
+        const left = index * 2 + 1, right = left + 1;
+        if (left >= queue.length) break;
+        const child = right < queue.length && queue[right].bends < queue[left].bends ? right : left;
+        if (queue[child].bends >= last.bends) break;
+        queue[index] = queue[child]; index = child;
+      }
+      queue[index] = last;
+    }
+    return first;
+  };
+  push({ key: startKey, bends: 0 });
   let finish = "";
-  while (true) {
-    let current = "", currentCost: { bends: number } | undefined;
-    for (const [key, cost] of distances) if (!visited.has(key) && (!currentCost || cost.bends < currentCost.bends)) { current = key; currentCost = cost; }
-    if (!current) break;
+  while (queue.length) {
+    const entry = pop(), current = entry.key, currentCost = distances.get(current);
+    if (visited.has(current) || !currentCost || entry.bends !== currentCost.bends) continue;
     const [x, y, direction] = current.split(":").map(Number);
     if (x === endX && y === endY) { finish = current; break; }
     visited.add(current);
     const currentPoint = { x: xValues[x], y: yValues[y] };
     const neighbors = [
-      { x: x - 1, y, direction: 0 }, { x: x + 1, y, direction: 0 },
-      { x, y: y - 1, direction: 1 }, { x, y: y + 1, direction: 1 },
+      { x: x + 1, y, direction: 0 }, { x: x - 1, y, direction: 1 },
+      { x, y: y + 1, direction: 2 }, { x, y: y - 1, direction: 3 },
     ];
     for (const next of neighbors) {
+      if ((direction === 0 && next.direction === 1) || (direction === 1 && next.direction === 0)
+        || (direction === 2 && next.direction === 3) || (direction === 3 && next.direction === 2)) continue;
       if (next.x < 0 || next.x >= xValues.length || next.y < 0 || next.y >= yValues.length) continue;
       const nextPoint = { x: xValues[next.x], y: yValues[next.y] };
       if (!isClearPoint(nextPoint) || boxList.some(box => rectBlocked(currentPoint, nextPoint, box, clearance))) continue;
       const nextKey = stateKey(next.x, next.y, next.direction);
-      const nextCost = { bends: currentCost!.bends + (direction === 2 || direction === next.direction ? 0 : 1) };
+      const sameAxis = direction === 4 || (direction < 2) === (next.direction < 2);
+      const nextCost = { bends: currentCost!.bends + (sameAxis ? 0 : 1) };
       const priorCost = distances.get(nextKey);
       if (!priorCost || nextCost.bends < priorCost.bends) {
-        distances.set(nextKey, nextCost); previous.set(nextKey, current);
+        distances.set(nextKey, nextCost); previous.set(nextKey, current); push({ key: nextKey, bends: nextCost.bends });
       }
     }
   }
@@ -485,11 +753,12 @@ function obstacleFreeRoute(source: PortPoint, target: PortPoint, boxes: Record<s
     if (key === startKey) break;
   }
   path.reverse();
-  return [source, ...path, target];
+  const result = [source, ...path, target];
+  return hasImmediateBacktrack(result) ? null : result;
 }
 
-const FANOUT_SEARCH_LIMIT = 96;
-const FANOUT_POINT_LIMIT = 18;
+const FANOUT_SEARCH_LIMIT = 128;
+const FANOUT_POINT_LIMIT = 24;
 const FANOUT_PATH_LIMIT = 4;
 
 function uniquePoints(points: PortPoint[]): PortPoint[] {
@@ -513,9 +782,15 @@ function fanoutJunctionCandidates(source: PortPoint, targets: PortPoint[], boxes
   const xValues = [...xs].sort((a, b) => a - b), yValues = [...ys].sort((a, b) => a - b);
   const centerX = targets.reduce((sum, point) => sum + point.x, 0) / targets.length;
   const centerY = targets.reduce((sum, point) => sum + point.y, 0) / targets.length;
+  const bendLowerBound = (from: PortPoint, to: PortPoint) => Math.abs(from.x - to.x) < 0.01 || Math.abs(from.y - to.y) < 0.01 ? 0 : 1;
   return uniquePoints(xValues.flatMap(x => yValues.map(y => ({ x, y }))))
     .filter(point => targets.some(target => Math.hypot(point.x - target.x, point.y - target.y) > 0.01))
-    .sort((a, b) => Math.abs(a.x - centerX) + Math.abs(a.y - centerY) - (Math.abs(b.x - centerX) + Math.abs(b.y - centerY))
+    // Keep low-turn candidates before applying the bounded search limit. The
+    // target-centroid distance is only a tie-breaker; it must not discard a
+    // farther junction that yields straighter trunk/branch paths.
+    .sort((a, b) => (bendLowerBound(source, a) + targets.reduce((sum, target) => sum + bendLowerBound(a, target), 0))
+        - (bendLowerBound(source, b) + targets.reduce((sum, target) => sum + bendLowerBound(b, target), 0))
+      || Math.abs(a.x - centerX) + Math.abs(a.y - centerY) - (Math.abs(b.x - centerX) + Math.abs(b.y - centerY))
       || a.x - b.x || a.y - b.y)
     .slice(0, FANOUT_POINT_LIMIT);
 }
@@ -543,6 +818,46 @@ export function countFreePortTreeBends(sections: PortRouteSection[], junctions: 
   return bends;
 }
 
+/** Count bends on each complete source-to-target path, including at splits. */
+function countFreePortTreeBendsWithBranchTurns(sections: PortRouteSection[], junctions: PortPoint[]): number {
+  const key = (point: PortPoint) => `${Math.round(point.x * 100) / 100},${Math.round(point.y * 100) / 100}`;
+  const orientation = (from: PortPoint, to: PortPoint) => Math.abs(from.y - to.y) < 0.01 ? "h" : "v";
+  const junctionKeys = new Set(junctions.map(key));
+  const incomingTrunks = new Map<string, PortRouteSection>();
+  for (const section of sections) {
+    if (section.role === "trunk" && section.points.length > 1) incomingTrunks.set(key(section.points.at(-1)!), section);
+  }
+  const prefixCache = new Map<string, PortRouteSection[]>();
+  const prefixToJunction = (junction: PortPoint, visiting = new Set<string>()): PortRouteSection[] => {
+    const junctionKey = key(junction), cached = prefixCache.get(junctionKey);
+    if (cached) return cached;
+    if (visiting.has(junctionKey)) return [];
+    const incoming = incomingTrunks.get(junctionKey);
+    if (!incoming) return [];
+    const nextVisiting = new Set(visiting).add(junctionKey);
+    const start = incoming.points[0];
+    const prefix = junctionKeys.has(key(start)) ? prefixToJunction(start, nextVisiting) : [];
+    const result = [...prefix, incoming];
+    prefixCache.set(junctionKey, result);
+    return result;
+  };
+  const countPathTurns = (points: PortPoint[]) => {
+    const compact = points.filter((point, index) => index === 0 || key(point) !== key(points[index - 1]));
+    let turns = 0;
+    for (let index = 1; index < compact.length - 1; index += 1) {
+      if (orientation(compact[index - 1], compact[index]) !== orientation(compact[index], compact[index + 1])) turns += 1;
+    }
+    return turns;
+  };
+  const branches = sections.filter(section => section.role === "branch" && section.targetPortId && section.points.length > 1);
+  if (!branches.length) return countFreePortTreeBends(sections, junctions);
+  return branches.reduce((sum, branch) => {
+    const prefix = junctionKeys.has(key(branch.points[0])) ? prefixToJunction(branch.points[0]) : [];
+    const path = [...prefix, branch].flatMap((section, index) => index === 0 ? section.points : section.points.slice(1));
+    return sum + countPathTurns(path);
+  }, 0);
+}
+
 export function isBetterFreePortFanoutScore(
   candidate: { crossings: number; bends: number; topology: number; spacingPreference: number },
   current: { crossings: number; bends: number; topology: number; spacingPreference: number },
@@ -568,7 +883,8 @@ function uniqueRoutePaths(paths: PortPoint[][]): PortPoint[][] {
   });
 }
 
-function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnType<typeof geometryFor>, refineGlobalCrossings = false): PortRoute[] {
+function routeGraph(graph: FreePortRoutedGraph, index: IndexedGraph, geometry: ReturnType<typeof geometryFor>, refineGlobalCrossings = false): PortRoute[] {
+  const groupBounds = containerGroupBounds(graph, geometry.bounds, index.spacing);
   let routes: PortRoute[] = [];
   const edges = [...graph.edges].sort((a, b) => {
     const degree = (portId: string) => graph.edges.filter(edge => edge.sourcePortId === portId || freePortEdgeTargets(edge).includes(portId)).length;
@@ -579,6 +895,9 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
     const source = geometry.ports[edge.sourcePortId];
     const sourceSide = geometry.sides[sourceNode.groups.find(group => group.portIds.includes(edge.sourcePortId))!.id];
     const targetNodes = targets.map(portId => index.nodeByPort.get(portId)!);
+    const sharedContainerGroupId = sourceNode.containerGroupId && targetNodes.every(node => node.containerGroupId === sourceNode.containerGroupId)
+      ? sourceNode.containerGroupId
+      : undefined;
     const targetPoints = targets.map(portId => geometry.ports[portId]);
     const targetSides = targets.map((portId, targetIndex) => geometry.sides[targetNodes[targetIndex].groups.find(group => group.portIds.includes(portId))!.id]);
     if (targets.length === 1) {
@@ -589,6 +908,7 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
       let best: PortPoint[] | undefined;
       let bestScore: { crossings: number; bends: number; spacingPreference: number } | undefined;
       for (const points of candidates) {
+        if (!routeStaysInsideContainerGroup(points, sharedContainerGroupId, groupBounds)) continue;
         if (routeCrossesNode(points, geometry.bounds, sourceNode.id, targetNode.id, index.spacing)) continue;
         let bends = 0;
         for (let i = 1; i < points.length - 1; i += 1) if (Math.abs(points[i - 1].x - points[i].x) > 0.01 && Math.abs(points[i].x - points[i + 1].x) > 0.01) bends += 1;
@@ -609,6 +929,7 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
     let bestFanoutScore: { crossings: number; bends: number; topology: number; spacingPreference: number } | undefined;
     let evaluated = 0;
     const topologyCounts = [0, 0, 0, 0];
+    const candidateCounts = new Map<string, number>();
     const pathCache = new Map<string, PortPoint[][]>();
     const legalPaths = (from: PortPoint, to: PortPoint, startSide: FreePortSide, endSide: FreePortSide, sourceId: string, targetId: string) => {
       const cacheKey = [from.x, from.y, to.x, to.y, startSide, endSide, sourceId, targetId].join("|");
@@ -617,7 +938,9 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
       const candidates = routeCandidates(from, to, Object.values(geometry.bounds), startSide, endSide, index.spacing, routes);
       const visibilityRoute = obstacleFreeRoute(from, to, geometry.bounds, startSide, endSide, index.spacing);
       if (visibilityRoute) candidates.push(visibilityRoute);
-      const legal = uniqueRoutePaths(candidates.filter(points => !routeCrossesNode(points, geometry.bounds, sourceId, targetId, index.spacing)));
+      const legal = uniqueRoutePaths(candidates.filter(points => !hasImmediateBacktrack(points)
+        && routeStaysInsideContainerGroup(points, sharedContainerGroupId, groupBounds)
+        && !routeCrossesNode(points, geometry.bounds, sourceId, targetId, index.spacing)));
       if (visibilityRoute && legal.slice(0, FANOUT_PATH_LIMIT).every(points => points !== visibilityRoute)) {
         legal.splice(FANOUT_PATH_LIMIT - 1, 1, visibilityRoute);
       }
@@ -626,16 +949,47 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
       return result;
     };
     const consider = (sections: PortRouteSection[], topology: number) => {
-      if (evaluated >= FANOUT_SEARCH_LIMIT || topologyCounts[topology] >= 24) return;
-      evaluated += 1;
-      topologyCounts[topology] += 1;
+      if (evaluated >= FANOUT_SEARCH_LIMIT || topologyCounts[topology] >= 32) return;
       const junctions = deriveFreePortJunctions(sections);
       // Reject incidental joins/loops where independently selected branch
       // paths rejoin away from the declared one- or two-level topology.
       if (junctions.length !== (topology === 0 ? 1 : 2)) return;
+      const pointKey = (point: PortPoint) => `${Math.round(point.x * 100) / 100},${Math.round(point.y * 100) / 100}`;
+      const junctionKeys = new Set(junctions.map(pointKey));
+      const incomingTrunks = new Map<string, PortRouteSection>();
+      for (const section of sections) if (section.role === "trunk" && section.points.length > 1) incomingTrunks.set(pointKey(section.points.at(-1)!), section);
+      const prefixToJunction = (junction: PortPoint, seen = new Set<string>()): PortRouteSection[] => {
+        const key = pointKey(junction), incoming = incomingTrunks.get(key);
+        if (!incoming || seen.has(key)) return [];
+        const start = incoming.points[0];
+        return [...(junctionKeys.has(pointKey(start)) ? prefixToJunction(start, new Set(seen).add(key)) : []), incoming];
+      };
+      // A branch must continue away from its incoming trunk. Reject a U-turn
+      // at any junction before scoring, even if it has fewer obstacle hits.
+      if (sections.filter(section => section.role === "branch" && section.points.length > 1).some(branch => {
+        const prefix = junctionKeys.has(pointKey(branch.points[0])) ? prefixToJunction(branch.points[0]) : [];
+        const points = [...prefix, branch].flatMap((section, index) => index === 0 ? section.points : section.points.slice(1));
+        if (hasImmediateBacktrack(points)) return true;
+        const incoming = incomingTrunks.get(pointKey(branch.points[0]));
+        if (!incoming || incoming.points.length < 2) return false;
+        const junction = branch.points[0], beforeJunction = incoming.points.at(-2)!, atJunction = incoming.points.at(-1)!;
+        const direction = { x: Math.sign(atJunction.x - beforeJunction.x), y: Math.sign(atJunction.y - beforeJunction.y) };
+        // Once a branch leaves a junction, it may turn, but it cannot travel
+        // back across the incoming trunk's axis toward the source.
+        return branch.points.slice(1).some(point => (point.x - junction.x) * direction.x + (point.y - junction.y) * direction.y < -0.01);
+      })) return;
+      const candidateKey = `${topology}:${junctions.map(point => `${point.x},${point.y}`).join(";")}`;
+      const candidateCount = candidateCounts.get(candidateKey) ?? 0;
+      // Interleave the search across junction coordinates. Without this cap,
+      // the first junction can consume a topology's entire budget with path
+      // combinations before other split locations are even compared.
+      if (candidateCount >= FANOUT_PATH_LIMIT) return;
+      candidateCounts.set(candidateKey, candidateCount + 1);
+      evaluated += 1;
+      topologyCounts[topology] += 1;
       const route: PortRoute = { id: edge.id, sections, junctions, points: sections.flatMap(section => section.points) };
       const crossings = countOrthogonalRouteCrossings([...routes, route]);
-      const bends = countFreePortTreeBends(sections, junctions);
+      const bends = countFreePortTreeBendsWithBranchTurns(sections, junctions);
       const spacingPreference = freePortRouteSpacingPreference(route, routes, index.spacing);
       const score = { crossings, bends, topology, spacingPreference };
       if (!bestFanoutScore || isBetterFreePortFanoutScore(score, bestFanoutScore)) {
@@ -672,7 +1026,7 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
         if (evaluated >= FANOUT_SEARCH_LIMIT) break;
         for (const secondary of junctionCandidates) {
           if (evaluated >= FANOUT_SEARCH_LIMIT) break;
-          if (topologyCounts[singleton + 1] >= 24) break;
+          if (topologyCounts[singleton + 1] >= 32) break;
           if (Math.hypot(secondary.x - junction.x, secondary.y - junction.y) < 0.01) continue;
           const singletonPaths = branchPaths(junction, singleton);
           const continuations = continuationPaths(junction, secondary);
@@ -713,6 +1067,9 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
         const targets = freePortEdgeTargets(edge);
         if (targets.length !== 1) continue;
         const targetPortId = targets[0], sourceNode = index.nodeByPort.get(edge.sourcePortId)!, targetNode = index.nodeByPort.get(targetPortId)!;
+        const sharedContainerGroupId = sourceNode.containerGroupId && sourceNode.containerGroupId === targetNode.containerGroupId
+          ? sourceNode.containerGroupId
+          : undefined;
         const source = geometry.ports[edge.sourcePortId], target = geometry.ports[targetPortId];
         const sourceSide = geometry.sides[sourceNode.groups.find(group => group.portIds.includes(edge.sourcePortId))!.id];
         const targetSide = geometry.sides[targetNode.groups.find(group => group.portIds.includes(targetPortId))!.id];
@@ -726,6 +1083,7 @@ function routeGraph(graph: FreePortGraph, index: IndexedGraph, geometry: ReturnT
           const key = points.map(point => `${point.x},${point.y}`).join(";");
           if (seen.has(key)) continue;
           seen.add(key);
+          if (!routeStaysInsideContainerGroup(points, sharedContainerGroupId, groupBounds)) continue;
           if (routeCrossesNode(points, geometry.bounds, sourceNode.id, targetNode.id, index.spacing)) continue;
           const candidateRoutes = [...otherRoutes, { id: edge.id, points }];
           const candidateScore = scoreRouteSet(candidateRoutes, index.spacing);
@@ -827,11 +1185,12 @@ function portReorderCandidates<T>(order: T[]): T[][] {
   return candidates;
 }
 
-function layoutScore(graph: FreePortGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}, refineGlobalCrossings = false) {
+function layoutScore(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}, refineGlobalCrossings = false) {
   const geometry = geometryFor(graph, index, positions, portOrders, sideChoices);
   const containerGroups = containerGroupBounds(graph, geometry.bounds, index.spacing);
   if (!externalNodesAvoidGroups(graph, geometry.bounds, containerGroups, index.spacing)) return {
     geometry, containerGroupBounds: containerGroups, routes: [], crossings: Number.POSITIVE_INFINITY,
+    directionPreferencePenalty: Number.POSITIVE_INFINITY,
     sideConflictPenalty: Number.POSITIVE_INFINITY, spacingPreference: Number.POSITIVE_INFINITY, nodeOverlaps: Number.POSITIVE_INFINITY,
     compactGapPenalty: Number.POSITIVE_INFINITY,
     bends: Number.POSITIVE_INFINITY, totalLength: Number.POSITIVE_INFINITY,
@@ -844,6 +1203,7 @@ function layoutScore(graph: FreePortGraph, index: IndexedGraph, positions: Recor
   }));
   if (dynamicNodeOverlap) return {
     geometry, containerGroupBounds: containerGroups, routes: [], crossings: Number.POSITIVE_INFINITY,
+    directionPreferencePenalty: Number.POSITIVE_INFINITY,
     sideConflictPenalty: Number.POSITIVE_INFINITY, spacingPreference: Number.POSITIVE_INFINITY, nodeOverlaps: Number.POSITIVE_INFINITY,
     compactGapPenalty: Number.POSITIVE_INFINITY,
     bends: Number.POSITIVE_INFINITY, totalLength: Number.POSITIVE_INFINITY,
@@ -859,6 +1219,7 @@ function layoutScore(graph: FreePortGraph, index: IndexedGraph, positions: Recor
       containerGroupBounds: containerGroups,
       routes: [],
       crossings: Number.POSITIVE_INFINITY,
+      directionPreferencePenalty: Number.POSITIVE_INFINITY,
       sideConflictPenalty: Number.POSITIVE_INFINITY,
       spacingPreference: Number.POSITIVE_INFINITY,
       nodeOverlaps: Number.POSITIVE_INFINITY,
@@ -868,6 +1229,13 @@ function layoutScore(graph: FreePortGraph, index: IndexedGraph, positions: Recor
     };
   }
   const crossings = countOrthogonalRouteCrossings(routes);
+  const directionPreferencePenalty = graph.edges.reduce((sum, edge) => {
+    const source = index.nodeByPort.get(edge.sourcePortId)!;
+    return sum + freePortEdgeTargets(edge).reduce((targetSum, portId) => {
+      const target = index.nodeByPort.get(portId)!;
+      return target.id === source.id || positions[source.id].x + index.spacing < positions[target.id].x ? targetSum : targetSum + 1;
+    }, 0);
+  }, 0);
   const spacingPreference = routeClearancePenalty(routes, index.spacing);
   let sideConflictPenalty = 0;
   for (const node of graph.nodes) {
@@ -885,9 +1253,9 @@ function layoutScore(graph: FreePortGraph, index: IndexedGraph, positions: Recor
   }
   const totalLength = routes.reduce((sum, route) => sum + sectionsOf(route).reduce((part, section) => part + section.points.slice(1).reduce((length, point, i) => length + Math.hypot(point.x - section.points[i].x, point.y - section.points[i].y), 0), 0), 0);
   const bends = routes.reduce((sum, route) => sum + (route.sections
-    ? countFreePortTreeBends(route.sections, route.junctions ?? [])
+    ? countFreePortTreeBendsWithBranchTurns(route.sections, route.junctions ?? [])
     : Math.max(0, route.points.length - 2)), 0);
-  return { geometry, containerGroupBounds: containerGroups, routes, crossings, sideConflictPenalty, spacingPreference, nodeOverlaps, compactGapPenalty, bends, totalLength };
+  return { geometry, containerGroupBounds: containerGroups, routes, crossings, directionPreferencePenalty, sideConflictPenalty, spacingPreference, nodeOverlaps, compactGapPenalty, bends, totalLength };
 }
 
 function footprintSize(score: ReturnType<typeof layoutScore>): { width: number; height: number; area: number; perimeter: number } {
@@ -916,11 +1284,14 @@ function containerGroupArea(score: ReturnType<typeof layoutScore>): number {
 }
 
 function totalRouteBends(score: ReturnType<typeof layoutScore>): number {
-  return score.routes.reduce((sum, route) => sum + sectionsOf(route).reduce((part, section) => part + Math.max(0, section.points.length - 2), 0), 0);
+  return score.routes.reduce((sum, route) => sum + (route.sections
+    ? countFreePortTreeBendsWithBranchTurns(route.sections, route.junctions ?? [])
+    : Math.max(0, route.points.length - 2)), 0);
 }
 
 function isMoreCompactLayout(candidate: ReturnType<typeof layoutScore>, current: ReturnType<typeof layoutScore>): boolean {
   const candidateFootprint = footprintSize(candidate), currentFootprint = footprintSize(current);
+  if (candidate.directionPreferencePenalty > current.directionPreferencePenalty) return false;
   if (candidate.bends !== current.bends) return candidate.bends < current.bends;
   if (candidate.sideConflictPenalty !== current.sideConflictPenalty) return candidate.sideConflictPenalty < current.sideConflictPenalty;
   if (Math.abs(candidate.spacingPreference - current.spacingPreference) > 0.01) return candidate.spacingPreference < current.spacingPreference;
@@ -939,13 +1310,14 @@ function nodeBoundsFitCanvas(score: ReturnType<typeof layoutScore>, width: numbe
 /** Crossing count is the primary objective; aesthetic costs only break ties. */
 function isBetterLayoutScore(candidate: ReturnType<typeof layoutScore>, current: ReturnType<typeof layoutScore>): boolean {
   if (candidate.crossings !== current.crossings) return candidate.crossings < current.crossings;
+  if (candidate.directionPreferencePenalty !== current.directionPreferencePenalty) return candidate.directionPreferencePenalty < current.directionPreferencePenalty;
   if (candidate.bends !== current.bends) return candidate.bends < current.bends;
   if (candidate.sideConflictPenalty !== current.sideConflictPenalty) return candidate.sideConflictPenalty < current.sideConflictPenalty;
   if (Math.abs(candidate.spacingPreference - current.spacingPreference) > 0.01) return candidate.spacingPreference < current.spacingPreference;
   return candidate.compactGapPenalty < current.compactGapPenalty - 0.01;
 }
 
-function countImprovingPortReorders(graph: FreePortGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide>): number {
+function countImprovingPortReorders(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide>): number {
   // The returned optimized layout is scored with the full-route rip-up/reroute
   // pass. Use that same objective here; comparing it with greedy route scores
   // can report improvements that do not exist in the emitted layout.
@@ -965,16 +1337,16 @@ function sideCandidates(group: FreePortGroup): FreePortSide[] {
   return group.direction === "output" ? ["west", "east"] : DIRECTIONS;
 }
 
-function positionsAreValid(graph: FreePortGraph, positions: Record<string, PortPoint>, width: number, height: number, spacing: number): boolean {
+function positionsAreValid(graph: FreePortRoutedGraph, positions: Record<string, PortPoint>, width: number, height: number, spacing: number): boolean {
   if (graph.nodes.some(node => positions[node.id].x < node.width / 2 + spacing || positions[node.id].x > width - node.width / 2 - spacing
-    || positions[node.id].y < node.height / 2 + spacing || positions[node.id].y > height - node.height / 2 - spacing)) return false;
+    || positions[node.id].y < layoutNodeHeight(node, spacing) / 2 + spacing || positions[node.id].y > height - layoutNodeHeight(node, spacing) / 2 - spacing)) return false;
   return !graph.nodes.some((node, index) => graph.nodes.slice(index + 1).some(other =>
     Math.abs(positions[node.id].x - positions[other.id].x) < (node.width + other.width) / 2 + spacing
-    && Math.abs(positions[node.id].y - positions[other.id].y) < (node.height + other.height) / 2 + spacing));
+    && Math.abs(positions[node.id].y - positions[other.id].y) < (layoutNodeHeight(node, spacing) + layoutNodeHeight(other, spacing)) / 2 + spacing));
 }
 
 function countImprovingNodeSwaps(
-  graph: FreePortGraph,
+  graph: FreePortRoutedGraph,
   index: IndexedGraph,
   positions: Record<string, PortPoint>,
   portOrders: Record<string, string[]>,
@@ -994,7 +1366,7 @@ function countImprovingNodeSwaps(
 }
 
 /** Free 2D placement search with route-scored node moves, node swaps, and variable Port-order sweeps. */
-export function layoutFreePortGraph(graph: FreePortGraph, options: { width: number; height: number; spacing?: number }): FreePortLayoutResult {
+export function layoutFreePortGraph(graph: FreePortRoutedGraph, options: { width: number; height: number; spacing?: number }): FreePortLayoutResult {
   const index = indexGraph(graph, options.spacing ?? DEFAULT_FREE_PORT_SPACING);
   const spacing = index.spacing;
   const initialPositions = seedPositions(graph, options.width, options.height, spacing);
@@ -1015,8 +1387,9 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
         for (const [dx, dy] of directions) {
           const candidate = structuredClone(positions), point = candidate[node.id];
           point.x = Math.min(options.width - node.width / 2 - spacing, Math.max(node.width / 2 + spacing, point.x + dx * step));
-          point.y = Math.min(options.height - node.height / 2 - spacing, Math.max(node.height / 2 + spacing, point.y + dy * step));
-          if (graph.nodes.some(other => other.id !== node.id && Math.abs(candidate[other.id].x - point.x) < (node.width + other.width) / 2 + spacing && Math.abs(candidate[other.id].y - point.y) < (node.height + other.height) / 2 + spacing)) continue;
+          const effectiveHeight = layoutNodeHeight(node, spacing);
+          point.y = Math.min(options.height - effectiveHeight / 2 - spacing, Math.max(effectiveHeight / 2 + spacing, point.y + dy * step));
+          if (graph.nodes.some(other => other.id !== node.id && Math.abs(candidate[other.id].x - point.x) < (node.width + other.width) / 2 + spacing && Math.abs(candidate[other.id].y - point.y) < (effectiveHeight + layoutNodeHeight(other, spacing)) / 2 + spacing)) continue;
           const score = layoutScore(graph, index, candidate, portOrders, sideChoices);
           if (isBetterLayoutScore(score, bestScore)) { bestPositions = candidate; bestScore = score; }
         }
@@ -1283,12 +1656,19 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
     }
   }
   optimizedScore = layoutScore(graph, index, positions, portOrders, sideChoices, true);
-  // Compact only after the crossing-first phase has found a zero-crossing
-  // layout. This second phase moves complete nodes and rejects every move
-  // that would reintroduce crossings, add bends to any route, overlap nodes,
-  // or move a card outside the canvas.
-  if (optimizedScore.crossings === 0) {
+  // Compact the selected crossing-first layout regardless of its crossing
+  // count. Keep the selected crossing count as an upper bound, and preserve
+  // its bend baseline, non-overlap, and canvas constraints while moving nodes.
+  {
+    const crossingBaseline = optimizedScore.crossings;
     const bendBaseline = totalRouteBends(optimizedScore);
+    const maxCompactEvaluations = 48;
+    let compactEvaluations = 0;
+    const evaluateCompactCandidate = (candidate: Record<string, PortPoint>) => {
+      if (compactEvaluations >= maxCompactEvaluations) return undefined;
+      compactEvaluations += 1;
+      return layoutScore(graph, index, candidate, portOrders, sideChoices, true);
+    };
     const directions = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
     const connectedPairs = new Map<string, string[]>();
     for (const edge of graph.edges) for (const targetPortId of freePortEdgeTargets(edge)) {
@@ -1331,11 +1711,13 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
         minimumDelta = Math.max(minimumDelta, spacing + node.width / 2 - point.x);
       }
       for (const deltaX of [-240, -168, -96, -24]) {
+        if (compactEvaluations >= maxCompactEvaluations) break;
         if (deltaX < minimumDelta) continue;
         const candidate = structuredClone(basePositions);
         for (const nodeId of moveGroup) candidate[nodeId].x += deltaX;
         if (!positionsAreValid(graph, candidate, options.width, options.height, spacing)) continue;
-        let score = layoutScore(graph, index, candidate, portOrders, sideChoices, true);
+        let score = evaluateCompactCandidate(candidate);
+        if (!score) break;
         // A horizontal move can change an input group's side and expand the
         // node frame. Recenter only nodes whose newly measured frame crosses
         // the canvas inset, then score the resulting complete layout.
@@ -1349,11 +1731,14 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
             else if (bottomCorrection > 0) { candidate[nodeId].y -= bottomCorrection; recentered = true; }
           }
           if (!recentered) break;
-          score = layoutScore(graph, index, candidate, portOrders, sideChoices, true);
+          const recenteredScore = evaluateCompactCandidate(candidate);
+          if (!recenteredScore) { score = undefined; break; }
+          score = recenteredScore;
         }
+        if (!score) break;
         if (!positionsAreValid(graph, candidate, options.width, options.height, spacing)) continue;
         const withinCanvas = nodeBoundsFitCanvas(score, options.width, options.height, spacing);
-        if (score.crossings !== 0 || totalRouteBends(score) > bendBaseline || !withinCanvas) continue;
+        if (score.crossings > crossingBaseline || totalRouteBends(score) > bendBaseline || !withinCanvas) continue;
         if (isMoreCompactLayout(score, bestScore)) { bestPositions = candidate; bestScore = score; }
       }
       if (bestPositions !== positions) {
@@ -1361,13 +1746,15 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
         optimizedScore = bestScore;
       }
     }
-    for (const step of [24, 12, 6, 3, 1.5]) {
+    compactSearch: for (const step of [24, 12, 6, 3, 1.5]) {
       let improved = true, round = 0;
       while (improved && round < 2) {
         improved = false; round += 1;
         for (const moveGroup of moveGroups) {
+          if (compactEvaluations >= maxCompactEvaluations) break compactSearch;
           let bestPositions = positions, bestScore = optimizedScore;
           for (const [dx, dy] of directions) {
+            if (compactEvaluations >= maxCompactEvaluations) break;
             const candidate = structuredClone(positions);
             let canMoveGroup = true;
             for (const nodeId of moveGroup) {
@@ -1382,8 +1769,9 @@ export function layoutFreePortGraph(graph: FreePortGraph, options: { width: numb
             }
             if (!canMoveGroup) continue;
             if (!positionsAreValid(graph, candidate, options.width, options.height, spacing)) continue;
-            const score = layoutScore(graph, index, candidate, portOrders, sideChoices, true);
-            if (score.crossings !== 0 || totalRouteBends(score) > bendBaseline
+            const score = evaluateCompactCandidate(candidate);
+            if (!score) break;
+            if (score.crossings > crossingBaseline || totalRouteBends(score) > bendBaseline
               || !nodeBoundsFitCanvas(score, options.width, options.height, spacing)) continue;
             if (isMoreCompactLayout(score, bestScore)) { bestPositions = candidate; bestScore = score; }
           }

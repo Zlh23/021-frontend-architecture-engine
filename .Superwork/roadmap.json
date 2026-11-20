@@ -13,7 +13,7 @@
   "launchPlans": {
     "current": {
       "summary": "确定组件与集成方式",
-      "overview": "定义可在 Next.js 项目中直接复用的前端组件包及其扩展方式，并用 021 的示例页面验证消费项目如何集成、定制和贡献通用改进。",
+      "overview": "在 021 公共 FreePortGraphCanvas 中增加 Node-to-Node 关系边，保留真实 Port-to-Port 边；随后让 019 项目图用直接 Node Edge 表达派生 Environment 关系，移除虚构的“关系”Port。",
       "milestoneIds": [
         "frontend-engine-direction"
       ],
@@ -619,17 +619,16 @@
         {
           "id": "freeport-workbench-zero-crossing-restore",
           "title": "恢复 Project Workbench 零交叉布局并加精确回归",
-          "details": "承接 freeport-route-tree-joint-search / 既有 restore 工作。用户刚固定本轮 Project Workbench 布局画布为 **720×360（2:1）**——这是当前唯一基准尺寸；后续其他尺寸另行定义。不得用 600×387、1120×660、1280×820 混作当前完成判据。不要把此尺寸推广到其他例子或所有未来用途。\n\n范围：同一完整 Project Workbench graph（含 Unconnected API）；测试 / layout / UI overlay 均按 **720×360** 核对。检查该尺寸下 crossings 是否为 0；若不是，按已知可行解修复（长度不参与选解；crossings→bends；节点避让与端口方向合法；勿放宽几何或隐藏交叉；不改无关 Event distribution）。\n\n禁全量测试/production build/commit/push/tag/发布。主 Agent 独立验收 DEV 实际 canvas=720×360 且 badge/线路几何为 0。",
+          "details": "恢复 Project Workbench 的零交叉布局，并固定有向图的左到右初始排布倾向。720×360 是 2:1 的最小起始画布；布局按图内容向外扩展，不能把节点或路线限制在固定尺寸内。源节点（无入边）从左侧开始，下游节点沿有向层级逐步向右，汇点（只有入边）位于右侧。先满足连线、节点与 Group 的硬约束，再用交叉数与转折等分数选择布局。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "本轮唯一基准：Project Workbench 画布固定 720×360（2:1）。测试、layout 与 UI overlay 均用该尺寸核对；不得用 600×387 / 1120×660 / 1280×820 作为当前完成判据；不把该尺寸推广到其他例子或全部未来用途。",
-            "同一完整 Project Workbench graph（含 Unconnected API）在 720×360 下 layout.crossings===0；独立正交交叉计数与 scorer 一致；若非 0，按已知可行解修复，不得以「暂时非零」结案；不得放宽几何约束或隐藏交叉。",
-            "长度不参与选解；crossings→bends；节点避让与端口方向合法；不改无关 Event distribution 完成目标。",
-            "精确回归：同一 Project Workbench graph @720×360 强制 crossings===0，并确认 scorer 与屏幕几何一致。",
-            "021 DEV：Project workbench 实际 canvas 固定为 720×360；UI crossings badge=0，线路目视无交叉。",
-            "只做必要定向测试/typecheck；禁止全量测试、production build、commit/push/tag/发布。"
+            "Project Workbench 图以 720×360 作为最小 2:1 起始基准；若图内容需要更大空间，布局画布按同一 2:1 比例扩展，不得裁切节点、Port、Group 或路线。",
+            "初始排布沿有向关系从左到右推进：无入边节点位于最左层，下游节点按最长路径层级递进，只有入边的汇点位于最右层；孤立节点归入起始层，循环节点合并后参与分层。",
+            "相同输入图与尺寸下，完整 Project Workbench 图（含 Unconnected API）优先获得零交叉；独立正交交叉计数与 scorer 一致，不得隐藏或省略关系。",
+            "布局搜索不得因维护左到右偏好而放宽节点避让、端口方向、Group 边界或路线完整性约束；交叉数优先于弯折数等美化分数。",
+            "021 DEV 与集成消费页面都能完整呈现图；视口缩放适配不构成布局边界，改变容器尺寸不应把布局裁切或拉伸。"
           ],
           "status": "completed",
           "relatedDocuments": [
@@ -670,7 +669,41 @@
             "2026-11-19 本轮 720×360 基准实施：同一 GraphExamples Project Workbench 图数据源（7 nodes、11 edges、含 Unconnected API）在 layout options `{width:720,height:360}` 原算法列数权重 0.72 下为 3 crossings，独立计数亦 3；根因 A 为初始列数向上取整成 4 列后局部搜索陷入局部最优。将 seed 列数权重调整为 0.5 后相同图/尺寸 scorer=0、独立计数=0；评分仍 crossings→bends，无长度偏好。",
             "页面只为 Project Workbench 增加独立 class；`.workbenchPortPanel` 外壳为 722×362（canvas 根边框各 1px），故组件 ResizeObserver 测量的内部 viewport 为精确 720×360。其他样例不应用此固定尺寸；Event distribution 的 container-group seed 分支未受该列数启发式影响。",
             "本轮精确回归 `node --experimental-strip-types --test-name-pattern='GraphExamples Project workbench' Test/free-port-fanout.test.mjs` 通过 1/1，强制 720×360 下零交叉/scorer一致，并检查 18px Node clearance、合法 Port 进出方向及正交路由避障。`npm run typecheck`、`git diff --check` 通过。Core MCP `run_project_tests` 因缺少结构化测试目录返回 INTERNAL_ERROR，按已注册单文件命令完成定向测试。Agent 侧 CUA 浏览器宿主仍不可用；DEV 实际尺寸/badge/目视线路由由主 Agent独立验收后再关闭 Plan。",
-            "主 Agent 独立验收（未改源码）：定向 `GraphExamples Project workbench` 测试 1/1 pass；同图 layout@720×360 crossings=0/独立计数=0。DEV http://127.0.0.1:3340/ Project workbench viewport client=720×360（section 外框含边框约722×362）；badge/`data-crossing-count`=0；含 Unconnected API；SVG 段相交粗计=0；线路目视无交叉。确认未用 600×387/1120×660/1280×820 作本轮判据。"
+            "主 Agent 独立验收（未改源码）：定向 `GraphExamples Project workbench` 测试 1/1 pass；同图 layout@720×360 crossings=0/独立计数=0。DEV http://127.0.0.1:3340/ Project workbench viewport client=720×360（section 外框含边框约722×362）；badge/`data-crossing-count`=0；含 Unconnected API；SVG 段相交粗计=0；线路目视无交叉。确认未用 600×387/1120×660/1280×820 作本轮判据。",
+            "2026-11-20 用户澄清 720×360 是最小的 2:1 起始基准，不是固定布局边界；完整图按节点、端口与分组空间需要扩展并保持 2:1。021 的 FreePortGraphCanvas 已据此采用内容驱动画布尺寸；019 浏览器中的 Project 图与 Backend Environment 图均显示 0 crossings，目视确认来源在左、流向逐层向右、接收端在右。"
+          ]
+        },
+        {
+          "id": "support-node-to-node-edges",
+          "title": "支持从 Node 直接发出的关系连线",
+          "details": "扩展 021 FreePortGraph 的 Edge 端点模型，使关系可以直接以 Node 为起点和终点，不必为没有语义的连接创建可见 Port。公共契约保留现有真实 Port-to-Port 关系，同时新增 Node-to-Node 关系；Node 端点锚定在节点边界上，由布局器选择侧边和落点，并由同一正交路由、交叉计数、障碍避让、分叉和边界穿越逻辑处理。Canvas 渲染直接边时保持 Node 色彩渐变、箭头方向和 Group/Node 边界断口。019 项目图随后将每个派生 Environment 关系输入为 Node-to-Node Edge，移除仅为连线而建的“关系”Port。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "FreePortGraph 公共类型与包根导出支持真实 Port-to-Port Edge 和直接 Node-to-Node Edge；节点端点使用稳定 Node ID，未知节点、重复关系 ID、自连接等无效输入有明确诊断。",
+            "Node-to-Node Edge 的端点从节点边界产生，不在 Node 内生成、显示或要求虚构 Port；布局器为端点选择合法边界侧/锚点，并将节点关系纳入候选搜索、路线计算、交叉计数、边界约束和结果完整性验证。",
+            "直接 Node Edge 与 Port Edge 共用画布呈现：保留方向箭头、从来源 Node 到目标 Node 的颜色渐变、Group/Node 边界穿越效果，以及已有画布缩放和平移行为。",
+            "一条 Node Edge 可明确连到一个或多个目标 Node；多目标情况保留单条逻辑关系和共享分支/junction，不丢失目标或与其他关系错误合并。",
+            "019 项目图使用派生的 Environment 节点与直接 Node-to-Node Edge，不再创建用于表示边的“关系”Port；Environment 图的 Interface Port 语义及现有映射保持不变。",
+            "021 FreePortGraphCanvas Feature 文档准确说明两种 Edge 端点契约及节点端点定位方式。",
+            "初始节点排布按有向层级从左向右推进；无入边节点先出现，汇点位于最右层。720×360 是 2:1 最小起始画布，布局根据图实际需要扩展而不受固定尺寸边界限制。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "2026-11-20 在 019 实际前端复核：Project 与 Backend Environment 图均完整渲染并报告 0 crossings；Backend 图中 GitHub/Embedding 等来源在左，ProjectData 到 ProjectValidation 层级向右，外部接收节点在右。无测试或构建运行。"
           ]
         }
       ]

@@ -1,10 +1,10 @@
-import type { FreePortGraph, FreePortLayoutResult } from "./freePortLayout";
+import type { FreePortLayoutResult, FreePortRoutedGraph } from "./freePortLayout";
 
 type LayoutResponse = { result?: FreePortLayoutResult; error?: string };
 
 /** Run free-port placement and route optimization in an isolated browser Worker. */
 export function calculateFreePortLayoutInWorker(
-  graph: FreePortGraph,
+  graph: FreePortRoutedGraph,
   options: { width: number; height: number; spacing: number },
   signal?: AbortSignal,
 ): Promise<FreePortLayoutResult> {
