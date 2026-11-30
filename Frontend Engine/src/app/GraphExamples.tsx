@@ -197,7 +197,6 @@ const portDemoSpecs: PortDemoSpec[] = [
 function createPortDemo(spec: PortDemoSpec): PortDemo {
   const labels = Object.fromEntries(spec.nodes.map(node => [node.id, node.label]));
   for (const node of spec.nodes) for (const port of node.declaredPorts ?? []) labels[port.id] = port.label;
-  const nodeColors = Object.fromEntries(spec.nodes.map(node => [node.id, node.color]));
   const incoming = new Map<string, string[]>(), outgoing = new Map<string, string[]>();
   const edges = spec.edges.map(([id, source, target, label]) => {
     const sourcePortId = `${id}:source-port`, targetNodes = Array.isArray(target) ? target : [target];

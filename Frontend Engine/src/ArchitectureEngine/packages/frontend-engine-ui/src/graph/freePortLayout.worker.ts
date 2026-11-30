@@ -1,6 +1,6 @@
 import { layoutFreePortGraph, type FreePortLayoutResult, type FreePortRoutedGraph } from "./freePortLayout";
 
-type LayoutMessage = { graph: FreePortRoutedGraph; options: { width: number; height: number; spacing: number } };
+type LayoutMessage = { graph: FreePortRoutedGraph; options: { width: number; height: number; spacing: number; seedCount?: number } };
 type LayoutResponse = { result?: FreePortLayoutResult; error?: string };
 
 self.addEventListener("message", (event: MessageEvent<LayoutMessage>) => {

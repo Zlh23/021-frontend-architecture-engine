@@ -5,7 +5,7 @@ type LayoutResponse = { result?: FreePortLayoutResult; error?: string };
 /** Run free-port placement and route optimization in an isolated browser Worker. */
 export function calculateFreePortLayoutInWorker(
   graph: FreePortRoutedGraph,
-  options: { width: number; height: number; spacing: number },
+  options: { width: number; height: number; spacing: number; seedCount?: number },
   signal?: AbortSignal,
 ): Promise<FreePortLayoutResult> {
   if (typeof Worker === "undefined") return Promise.reject(new Error("Free-port graph layout requires a browser Worker."));

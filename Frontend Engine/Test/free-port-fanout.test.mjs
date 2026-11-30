@@ -17,7 +17,7 @@ registerHooks({
   },
 });
 
-const { countFreePortTreeBends, deriveFreePortJunctions, freePortFanoutSingletonPartitions, freePortNodeOverlaps, freePortRouteSpacingPreference, isBetterFreePortFanoutScore, layoutFreePortGraph, measureFreePortNodeSize } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts");
+const { countFreePortTreeBends, DEFAULT_FREE_PORT_SPACING, deriveFreePortJunctions, freePortFanoutSingletonPartitions, freePortNodeOverlaps, freePortRouteSpacingPreference, isBetterFreePortFanoutScore, layoutFreePortGraph, measureFreePortNodeSize, resolveFreePortGraph } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts");
 const { countOrthogonalRouteCrossings } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/portOrdering.ts");
 const { projectWorkbenchDemo } = await import("../src/app/projectWorkbenchDemo.ts");
 
@@ -63,6 +63,30 @@ function makeDemoGraph(nodes, edgeSpecs, containerGroups = []) {
 }
 
 const projectWorkbenchGraph = projectWorkbenchDemo.graph;
+
+test("Node-edge anchor groups reserve enough node space for route-lane spacing", () => {
+  const graph = {
+    nodes: [
+      { id: "source", width: 80, height: 48, groups: [] },
+      { id: "target-a", width: 80, height: 48, groups: [] },
+      { id: "target-b", width: 80, height: 48, groups: [] },
+      { id: "target-c", width: 80, height: 48, groups: [] },
+    ],
+    edges: [
+      { id: "edge-a", sourceNodeId: "source", targetNodeId: "target-a" },
+      { id: "edge-b", sourceNodeId: "source", targetNodeId: "target-b" },
+      { id: "edge-c", sourceNodeId: "source", targetNodeId: "target-c" },
+    ],
+  };
+  const resolved = resolveFreePortGraph(graph);
+  const source = resolved.nodes.find(node => node.id === "source");
+  const anchorCount = source.groups.filter(group => group.id.startsWith("__node-edge-anchor__:")).reduce((sum, group) => sum + group.portIds.length, 0);
+  const requiredAnchorExtent = (anchorCount + 1) * DEFAULT_FREE_PORT_SPACING;
+
+  assert.equal(anchorCount, 3);
+  assert.ok(source.height >= requiredAnchorExtent);
+  assert.ok(source.width >= requiredAnchorExtent);
+});
 
 const eventDistributionGraph = makeDemoGraph([
   { id: "publisher", label: "Publisher" }, { id: "event-bus", label: "Event Bus", containerGroupId: "event-environment" },
