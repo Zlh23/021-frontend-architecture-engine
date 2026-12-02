@@ -1,5 +1,5 @@
 import { containerGroupBounds, facingSide, geometryFor, indexGraph, initialPortOrders } from "../algorithmA/freePortGeometry.ts";
-import { DEFAULT_FREE_PORT_SPACING, freePortEdgeTargets } from "../algorithmA/freePortGraph.ts";
+import { DEFAULT_FREE_PORT_SPACING, freePortEdgeTargets, isFreePortNodeEdgeAnchorGroup } from "../algorithmA/freePortGraph.ts";
 import { layoutSatisfiesHardGeometry, nodesPairwiseClearAt, routeIdsWithSubSpacingClearance } from "../algorithmA/freePortRouteQuality.ts";
 import { routeCrossesNode, routingBoundsForEdge } from "../algorithmA/freePortRouting.ts";
 import type { PortPoint, PortRoute } from "../algorithmA/portOrdering.ts";
@@ -76,7 +76,7 @@ function routesCrossNodes(graph:FreePortRoutedGraph,routes:PortRoute[],bounds:Re
  }
  return [...new Set(violations)];
 }
-function chooseSides(graph:FreePortRoutedGraph,positions:Record<string,PortPoint>):Record<string,FreePortSide>{const owner=new Map<string,string>();graph.nodes.forEach(n=>n.groups.forEach(g=>g.portIds.forEach(p=>owner.set(p,n.id))));const deltas=new Map<string,PortPoint[]>();for(const e of graph.edges)for(const t of freePortEdgeTargets(e)){const a=positions[owner.get(e.sourcePortId)!],b=positions[owner.get(t)!];deltas.set(e.sourcePortId,[...(deltas.get(e.sourcePortId)??[]),{x:b.x-a.x,y:b.y-a.y}]);deltas.set(t,[...(deltas.get(t)??[]),{x:a.x-b.x,y:a.y-b.y}]);}const result:Record<string,FreePortSide>={};for(const node of graph.nodes)for(const group of node.groups)for(const port of group.portIds){const peers=deltas.get(port)??[],dx=peers.reduce((s,p)=>s+p.x,0),dy=peers.reduce((s,p)=>s+p.y,0);result[port]=group.direction==="output"?(dx>=0?"east":"west"):facingSide(dx,dy);}return result;}
+function chooseSides(graph:FreePortRoutedGraph,positions:Record<string,PortPoint>):Record<string,FreePortSide>{const owner=new Map<string,string>();graph.nodes.forEach(n=>n.groups.forEach(g=>g.portIds.forEach(p=>owner.set(p,n.id))));const deltas=new Map<string,PortPoint[]>();for(const e of graph.edges)for(const t of freePortEdgeTargets(e)){const a=positions[owner.get(e.sourcePortId)!],b=positions[owner.get(t)!];deltas.set(e.sourcePortId,[...(deltas.get(e.sourcePortId)??[]),{x:b.x-a.x,y:b.y-a.y}]);deltas.set(t,[...(deltas.get(t)??[]),{x:a.x-b.x,y:a.y-b.y}]);}const result:Record<string,FreePortSide>={};for(const node of graph.nodes)for(const group of node.groups)for(const port of group.portIds){const peers=deltas.get(port)??[],dx=peers.reduce((s,p)=>s+p.x,0),dy=peers.reduce((s,p)=>s+p.y,0);result[port]=isFreePortNodeEdgeAnchorGroup(group)?facingSide(dx,dy):group.direction==="output"?(dx>=0?"east":"west"):facingSide(dx,dy);}return result;}
 
 function routeGpuCandidateWithSides(graph:FreePortRoutedGraph,positions:Record<string,PortPoint>,spacing:number,sideOverrides:Record<string,FreePortSide>,portOrderOverrides:Record<string,string[]> = {},routeOrder:RouteOrder="longest-first",pathVariant=0,diagnostics?:GpuRouteDiagnostics):CandidateGeometry|null{
  const reject=(reason:string,example?:string)=>{if(diagnostics){diagnostics.rejections[reason]=(diagnostics.rejections[reason]??0)+1;if(example){const values=diagnostics.examples[reason]??(diagnostics.examples[reason]=[]);if(values.length<4&&!values.includes(example))values.push(example);}}};
@@ -114,7 +114,7 @@ export function routeGpuCandidate(graph:FreePortRoutedGraph,positions:Record<str
    const failedEdges=graph.edges.filter(edge=>failedIds.has(edge.id));
    const ports=new Set(failedEdges.flatMap(edge=>[edge.sourcePortId,...freePortEdgeTargets(edge)]));
    let best:CandidateGeometry=current;
-   for(const portId of ports){const node=nodeByPort.get(portId),group=node?.groups.find(item=>item.portIds.includes(portId));if(!group)continue;const choices:FreePortSide[]=group.direction==="output"?["east","west"]:["north","east","south","west"];
+   for(const portId of ports){const node=nodeByPort.get(portId),group=node?.groups.find(item=>item.portIds.includes(portId));if(!group)continue;const choices:FreePortSide[]=group.direction==="output"&&!isFreePortNodeEdgeAnchorGroup(group)?["east","west"]:["north","east","south","west"];
      for(const side of choices){if(side===current.sides[portId])continue;const trial=routeAtSides({...current.sides,[portId]:side},current.portOrders);if(isAccepted(trial))return trial;if(trial&&exactCandidateRank(trial)<exactCandidateRank(best))best=trial;}
    }
    if(best===current)break;current=best;
