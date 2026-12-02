@@ -1,0 +1,582 @@
+{
+  "environments": [
+    {
+      "id": "frontend",
+      "name": "Frontend"
+    },
+    {
+      "id": "backend",
+      "name": "Backend"
+    },
+    {
+      "id": "agent",
+      "name": "Agent"
+    }
+  ],
+  "externalEnvironments": [
+    {
+      "id": "github-history-provider",
+      "name": "GitHub 历史版本服务",
+      "interfaces": [
+        {
+          "id": "github-history-access",
+          "title": "GitHub 历史 Tag 与 Roadmap",
+          "subtitle": "git ls-remote · HTTPS raw content",
+          "descriptionMarkdown": "## 描述\n读取 GitHub origin 的 Tag 列表，并按提交 ID 读取历史 `.Superwork/roadmap.json` 与项目文档快照。历史 Tag 与 Raw Content 服务提供只读版本数据，用于比较和版本列表展示。",
+          "parsedContract": {
+            "input": "",
+            "output": "",
+            "description": "读取 GitHub origin 的 Tag 列表，并按提交 ID 读取历史 `.Superwork/roadmap.json` 与项目文档快照。历史 Tag 与 Raw Content 服务提供只读版本数据，用于比较和版本列表展示。",
+            "inputExample": "",
+            "outputExample": "",
+            "issues": [
+              "缺少「输入」区块",
+              "缺少「输出」区块",
+              "缺少「输入示例」区块",
+              "缺少「输出示例」区块"
+            ]
+          },
+          "operations": [
+            {
+              "name": "listRemoteTags",
+              "input": "git ls-remote --tags origin",
+              "output": "{ repository, versions: [{ tag, commit, url, summary }] }",
+              "description": "列出远端 Tag 和其提交 ID。",
+              "inputExample": "git -C projectDirectory ls-remote --tags origin",
+              "outputExample": "{ \"versions\": [{ \"tag\": \"alpha-2.3\", \"commit\": \"<commit-sha>\" }] }"
+            },
+            {
+              "name": "readRemoteRoadmap",
+              "input": "GET raw.githubusercontent.com/{owner}/{repo}/{commit}/.Superwork/roadmap.json",
+              "output": "RoadmapDocument | null",
+              "description": "按提交 ID 读取该 Tag 的 Roadmap 和计划。",
+              "inputExample": "GET https://raw.githubusercontent.com/owner/repo/<commit>/.Superwork/roadmap.json",
+              "outputExample": "{ \"schemaVersion\": 6, \"launchPlans\": { \"current\": { \"tag\": \"alpha-2.3\" } } }"
+            },
+            {
+              "name": "readRemoteDocument",
+              "input": "GET raw.githubusercontent.com/{owner}/{repo}/{commit}/.Superwork/{documentPath}",
+              "output": "Document JSON | null",
+              "description": "按提交 ID 读取项目、Environment 或 Domain 文档，用于文档比较。",
+              "inputExample": "GET https://raw.githubusercontent.com/owner/repo/<commit>/.Superwork/project.json",
+              "outputExample": "{ \"id\": \"019-superwork\", \"environmentIds\": [\"frontend\", \"backend\"] }"
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-data"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project-embedding-provider",
+      "name": "可选 Embedding 服务",
+      "interfaces": [
+        {
+          "id": "optional-embedding-http-api",
+          "title": "可选 Embedding HTTP API",
+          "subtitle": "HTTP(S) · configurable base URL",
+          "descriptionMarkdown": "## 描述\n配置 `SUPERWORK_EMBEDDING_BASE_URL` 后，项目搜索会调用外部 Embedding 服务检查健康状态、读取模型信息并生成查询或文档向量。未配置或服务不可用时，语义检索退化为关键词检索。",
+          "parsedContract": {
+            "input": "",
+            "output": "",
+            "description": "配置 `SUPERWORK_EMBEDDING_BASE_URL` 后，项目搜索会调用外部 Embedding 服务检查健康状态、读取模型信息并生成查询或文档向量。未配置或服务不可用时，语义检索退化为关键词检索。",
+            "inputExample": "",
+            "outputExample": "",
+            "issues": [
+              "缺少「输入」区块",
+              "缺少「输出」区块",
+              "缺少「输入示例」区块",
+              "缺少「输出示例」区块"
+            ]
+          },
+          "operations": [
+            {
+              "name": "GET /health",
+              "input": "GET {baseUrl}/health",
+              "output": "{ ready: boolean }",
+              "description": "检查 Embedding 服务是否就绪。",
+              "inputExample": "GET http://embedding.local/health",
+              "outputExample": "{ \"ready\": true }"
+            },
+            {
+              "name": "GET /info",
+              "input": "GET {baseUrl}/info",
+              "output": "{ model: string, revision: string, dimensions: number }",
+              "description": "读取模型与向量维数，校验缓存向量是否匹配。",
+              "inputExample": "GET http://embedding.local/info",
+              "outputExample": "{ \"model\": \"Qwen/Qwen3-Embedding-4B\", \"revision\": \"r1\", \"dimensions\": 2560 }"
+            },
+            {
+              "name": "POST /v1/embeddings",
+              "input": "{ model, input, input_type: \"query\" | \"document\" }",
+              "output": "{ data: [{ index, embedding: number[] }] }",
+              "description": "生成查询或文档向量，用于混合搜索。",
+              "inputExample": "POST http://embedding.local/v1/embeddings { \"model\": \"Qwen/Qwen3-Embedding-4B\", \"input\": \"项目定位\", \"input_type\": \"query\" }",
+              "outputExample": "{ \"data\": [{ \"index\": 0, \"embedding\": [0.01, -0.02] }] }"
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-data"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project-test-runner",
+      "name": "被测项目测试进程",
+      "interfaces": []
+    },
+    {
+      "id": "external-agent",
+      "name": "外部 Agent",
+      "interfaces": []
+    },
+    {
+      "id": "021-fae",
+      "name": "021 FAE",
+      "interfaces": [
+        {
+          "id": "free-port-graph-canvas",
+          "title": "FreePort Graph Canvas",
+          "subtitle": "React · Environment/Project graph rendering",
+          "descriptionMarkdown": "## 描述\n以声明式 FreePortGraph 和可选的已保存布局快照呈现可交互图表；处理缩放、平移、Fit、Node/Port 选择和绘制。布局适配与业务文档 ID 映射由 ProjectExplorer 提供。\n\n## 输入\ngraph: FreePortGraph；可选 layoutSnapshot、onSelect(selection) 与可访问标签。\n\n## 输出\n可交互图表；用户选择 Node/Port 时通过 onSelect 返回稳定 ID。\n\n## 输入示例\n```ts\n<FreePortGraphCanvas graph={graph} layoutSnapshot={snapshot} onSelect={handleSelect} />\n```\n\n## 输出示例\n```ts\n{ kind: \"port\", id: \"interface:project-agent-conversation\" }\n```",
+          "parsedContract": {
+            "input": "graph: FreePortGraph；可选 layoutSnapshot、onSelect(selection) 与可访问标签。",
+            "output": "可交互图表；用户选择 Node/Port 时通过 onSelect 返回稳定 ID。",
+            "description": "以声明式 FreePortGraph 和可选的已保存布局快照呈现可交互图表；处理缩放、平移、Fit、Node/Port 选择和绘制。布局适配与业务文档 ID 映射由 ProjectExplorer 提供。",
+            "inputExample": "```ts\n<FreePortGraphCanvas graph={graph} layoutSnapshot={snapshot} onSelect={handleSelect} />\n```",
+            "outputExample": "```ts\n{ kind: \"port\", id: \"interface:project-agent-conversation\" }\n```",
+            "issues": []
+          },
+          "operations": [
+            {
+              "name": "FreePortGraphCanvas",
+              "input": "FreePortGraph、可选 FreePortLayoutSnapshot、onSelect",
+              "output": "可交互 React 图表；选择事件返回 Node/Port 稳定 ID",
+              "description": "绘制 FreePort 图与已保存布局，并提供缩放、平移、Fit 及 Node/Port 选择。",
+              "inputExample": "<FreePortGraphCanvas graph={graph} layoutSnapshot={snapshot} onSelect={handleSelect} />",
+              "outputExample": "{ kind: \"port\", id: \"interface:project-agent-conversation\" }"
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-explorer"
+            }
+          ]
+        },
+        {
+          "id": "free-port-layout-engine",
+          "title": "FreePort Graph Layout Engine",
+          "subtitle": "Algorithm B · GPU layout and persisted snapshots",
+          "descriptionMarkdown": "## 描述\n使用唯一的 GPU 原生 Algorithm B 为 FreePortGraph 生成布局，供 ProjectData 为 Environment 图与项目图预计算并保存快照。B 在 GPU 上筛选节点位置，再由精确路由器检查完整布局；不调用 Algorithm A，也不在失败时切换算法。\n\n## 输入\nFreePortGraph 与固定间距配置。\n\n## 输出\nFreePortLayoutResult，包含节点 bounds、端口位置、连线路由、布局尺寸和几何检查。\n\n## 输入示例\n```ts\n<FreePortGraphCanvas graph={graph} onLayout={saveSnapshot} />\n```\n\n## 输出示例\n```ts\n{ optimized: { graphBounds: { width: 600, height: 400 }, routes: [...], geometryChecks: { ok: true } } }\n```",
+          "parsedContract": {
+            "input": "FreePortGraph 与固定间距配置。",
+            "output": "FreePortLayoutResult，包含节点 bounds、端口位置、连线路由、布局尺寸和几何检查。",
+            "description": "使用唯一的 GPU 原生 Algorithm B 为 FreePortGraph 生成布局，并检查完整布局的几何硬约束。",
+            "inputExample": "```ts\n<FreePortGraphCanvas graph={graph} onLayout={saveSnapshot} />\n```",
+            "outputExample": "```ts\n{ optimized: { graphBounds: { width: 600, height: 400 }, routes: [...], geometryChecks: { ok: true } } }\n```",
+            "issues": []
+          },
+          "operations": [
+            {
+              "name": "layoutFreePortGraph",
+              "input": "FreePortGraph；画布尺寸由图本身决定，间距与 GPU 搜索参数由引擎固定。",
+              "output": "FreePortLayoutResult（initial/optimized、routes、bounds、geometryChecks）",
+              "description": "使用 FAE Algorithm B 为 FreePort 图计算 GPU 搜索、精确路由与压缩后的唯一布局。",
+              "inputExample": "<FreePortGraphCanvas graph={graph} onLayout={saveSnapshot} />",
+              "outputExample": "{ optimized: { graphBounds: { width: 600, height: 400 }, routes: [...], geometryChecks: { ok: true } } }"
+            },
+            {
+              "name": "freePortLayoutSnapshotKey",
+              "input": "FreePortGraph",
+              "output": "稳定布局快照缓存键 string",
+              "description": "以图输入和 Algorithm B 版本生成快照身份，用于缓存命中与输入变更检测。",
+              "inputExample": "freePortLayoutSnapshotKey(graph)",
+              "outputExample": "\"021-algorithm-b-gpu-v1:…\""
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-data"
+            }
+          ]
+        },
+        {
+          "id": "free-port-node-sizing",
+          "title": "FreePort Node Sizing",
+          "subtitle": "measureFreePortNodeSize · measured geometry",
+          "descriptionMarkdown": "## 描述\n按标题、输出 Port 标签和输入 Port 数量测量节点尺寸，使图适配器的 Node bounds 与 FAE 渲染几何一致。\n\n## 输入\ntitle: string、outputPortLabels: string[]、可选 inputPortCount: number。\n\n## 输出\n{ width: number, height: number }，单位为布局像素。\n\n## 输入示例\n```ts\nmeasureFreePortNodeSize(\"ProjectExplorer\", [\"组件接口\"], 2)\n```\n\n## 输出示例\n```ts\n{ width: 154, height: 72 }\n```",
+          "parsedContract": {
+            "input": "title: string、outputPortLabels: string[]、可选 inputPortCount: number。",
+            "output": "{ width: number, height: number }，单位为布局像素。",
+            "description": "按标题、输出 Port 标签和输入 Port 数量测量节点尺寸，使图适配器的 Node bounds 与 FAE 渲染几何一致。",
+            "inputExample": "```ts\nmeasureFreePortNodeSize(\"ProjectExplorer\", [\"组件接口\"], 2)\n```",
+            "outputExample": "```ts\n{ width: 154, height: 72 }\n```",
+            "issues": []
+          },
+          "operations": [
+            {
+              "name": "measureFreePortNodeSize",
+              "input": "title、outputPortLabels、可选 inputPortCount",
+              "output": "节点 width 与 height（像素）",
+              "description": "测量标题和可见输出 Port 标签所需的节点边界大小。",
+              "inputExample": "measureFreePortNodeSize(\"ProjectExplorer\", [\"组件接口\"], 2)",
+              "outputExample": "{ width: 154, height: 72 }"
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-explorer"
+            },
+            {
+              "domainId": "project-data"
+            }
+          ]
+        },
+        {
+          "id": "select-menu",
+          "title": "SelectMenu",
+          "subtitle": "React · accessible menu and selection",
+          "descriptionMarkdown": "## 描述\n提供受控或非受控的可访问下拉菜单，支持键盘操作、Portal 弹层定位和自定义选项呈现。项目列表与选择语义由 ProjectExplorer 提供。\n\n## 输入\noptions、value、placeholder、ariaLabel、定位参数、选项渲染函数与 onValueChange。\n\n## 输出\n带焦点与键盘行为的菜单；选择后通过 onValueChange 返回 option.value。\n\n## 输入示例\n```ts\n<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />\n```\n\n## 输出示例\n```ts\nonValueChange(\"019-superwork\")\n```",
+          "parsedContract": {
+            "input": "options、value、placeholder、ariaLabel、定位参数、选项渲染函数与 onValueChange。",
+            "output": "带焦点与键盘行为的菜单；选择后通过 onValueChange 返回 option.value。",
+            "description": "提供受控或非受控的可访问下拉菜单，支持键盘操作、Portal 弹层定位和自定义选项呈现。项目列表与选择语义由 ProjectExplorer 提供。",
+            "inputExample": "```ts\n<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />\n```",
+            "outputExample": "```ts\nonValueChange(\"019-superwork\")\n```",
+            "issues": []
+          },
+          "operations": [
+            {
+              "name": "SelectMenu",
+              "input": "选项、当前值、可访问标签、菜单尺寸与选项选择回调",
+              "output": "可访问下拉菜单；选择回调返回 option.value",
+              "description": "提供 Portal 菜单、焦点管理、键盘选择及视口边界定位。",
+              "inputExample": "<SelectMenu options={projects} value={selected} ariaLabel=\"项目\" onValueChange={onSelect} />",
+              "outputExample": "onValueChange(\"019-superwork\")"
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "project-explorer"
+            }
+          ]
+        },
+        {
+          "id": "scroll-fade-viewport",
+          "title": "ScrollFadeViewport",
+          "subtitle": "React · scroll viewport with edge state",
+          "descriptionMarkdown": "## 描述\n提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 019 的布局与渐隐配色。\n\n## 输入\nchildren、viewportClassName、contentClassName、edge 样式类、滚动属性和 onScroll。\n\n## 输出\n可滚动视口 DOM；overflow 时设置 data-edge-top/data-edge-bottom，滚动时触发 onScroll。\n\n## 输入示例\n```ts\n<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>\n```\n\n## 输出示例\n```ts\nviewport.dataset.edgeBottom = \"true\"\n```",
+          "parsedContract": {
+            "input": "children、viewportClassName、contentClassName、edge 样式类、滚动属性和 onScroll。",
+            "output": "可滚动视口 DOM；overflow 时设置 data-edge-top/data-edge-bottom，滚动时触发 onScroll。",
+            "description": "提供可滚动视口，并按滚动位置、内容溢出和尺寸变化更新顶部/底部渐隐状态。WorkspaceLayout 通过适配层保留 019 的布局与渐隐配色。",
+            "inputExample": "```ts\n<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>\n```",
+            "outputExample": "```ts\nviewport.dataset.edgeBottom = \"true\"\n```",
+            "issues": []
+          },
+          "operations": [
+            {
+              "name": "ScrollFadeViewport",
+              "input": "children、视口/内容/边缘样式类与 onScroll",
+              "output": "可滚动视口及顶部/底部溢出状态",
+              "description": "管理可滚动区域的动态渐隐边缘状态并转发滚动事件。",
+              "inputExample": "<ScrollFadeViewport className=\"task-list\" onScroll={handleScroll}>{items}</ScrollFadeViewport>",
+              "outputExample": "viewport.dataset.edgeBottom = \"true\""
+            }
+          ],
+          "scope": "external",
+          "callers": [
+            {
+              "domainId": "workspace-layout"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "domains": [
+    {
+      "id": "project-explorer",
+      "environmentId": "frontend",
+      "name": "ProjectExplorer",
+      "accent": "#168BC2"
+    },
+    {
+      "id": "workspace-layout",
+      "environmentId": "frontend",
+      "name": "WorkspaceLayout",
+      "accent": "#D58A27"
+    },
+    {
+      "id": "project-data",
+      "environmentId": "backend",
+      "name": "ProjectData",
+      "accent": "#8b79d6"
+    },
+    {
+      "id": "project-validation",
+      "environmentId": "backend",
+      "name": "ProjectValidation",
+      "accent": "#c45f81"
+    },
+    {
+      "id": "project-test-view",
+      "environmentId": "frontend",
+      "name": "ProjectTestView",
+      "accent": "#d88324"
+    },
+    {
+      "id": "agent-skills",
+      "environmentId": "agent",
+      "name": "AgentSkills",
+      "accent": "#6c8dd5"
+    }
+  ],
+  "interfaces": [
+    {
+      "interfaceId": "superwork-mcp-api",
+      "definitionDomainId": "project-data",
+      "callers": [
+        {
+          "externalEnvironmentId": "external-agent"
+        }
+      ],
+      "title": "Superwork 文档 MCP",
+      "name": "POST /api/mcp · Backend HTTP"
+    },
+    {
+      "interfaceId": "project-explorer-component-api",
+      "definitionDomainId": "project-explorer",
+      "callers": [
+        {
+          "domainId": "workspace-layout"
+        }
+      ],
+      "bidirectional": true,
+      "title": "组件接口",
+      "name": "Environment 与 Domain 视图 / 源码与文档呈现"
+    },
+    {
+      "interfaceId": "project-validation-test-runs",
+      "definitionDomainId": "project-validation",
+      "callers": [
+        {
+          "externalEnvironmentId": "external-agent"
+        }
+      ],
+      "title": "项目测试控制与查询 MCP",
+      "name": "run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review"
+    },
+    {
+      "interfaceId": "project-data-runtime-services",
+      "definitionDomainId": "project-data",
+      "callers": [
+        {
+          "domainId": "project-validation"
+        }
+      ],
+      "title": "本地项目数据服务",
+      "name": "resolveProjectDirectory / loadSuperworkProject / readProjectRoadmap / publishProjectRealtimeEvent"
+    },
+    {
+      "interfaceId": "test-report-ingress",
+      "definitionDomainId": "project-validation",
+      "callers": [
+        {
+          "externalEnvironmentId": "project-test-runner"
+        }
+      ],
+      "title": "测试报告接收",
+      "name": "POST /api/test-runs"
+    },
+    {
+      "interfaceId": "test-window-component",
+      "definitionDomainId": "project-test-view",
+      "callers": [
+        {
+          "domainId": "workspace-layout"
+        }
+      ],
+      "title": "项目测试窗口",
+      "name": "TestWindow(props)"
+    },
+    {
+      "interfaceId": "frontend-backend-http-api",
+      "definitionDomainId": "project-data",
+      "callers": [
+        {
+          "domainId": "workspace-layout"
+        },
+        {
+          "domainId": "project-test-view"
+        }
+      ],
+      "title": "Frontend–Backend HTTP API",
+      "name": "HTTP · 127.0.0.1:9666"
+    }
+  ],
+  "callbackRelations": [],
+  "communications": [
+    {
+      "id": "superwork-mcp-api:external-agent",
+      "interfaceId": "superwork-mcp-api",
+      "title": "Superwork 文档 MCP",
+      "name": "Superwork 文档 MCP: POST /api/mcp · Backend HTTP",
+      "callerExternalEnvironmentId": "external-agent",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "project-explorer-component-api:workspace-layout",
+      "interfaceId": "project-explorer-component-api",
+      "title": "组件接口",
+      "name": "组件接口: Environment 与 Domain 视图 / 源码与文档呈现",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-explorer",
+      "bidirectional": true
+    },
+    {
+      "id": "project-validation-test-runs:external-agent",
+      "interfaceId": "project-validation-test-runs",
+      "title": "项目测试控制与查询 MCP",
+      "name": "项目测试控制与查询 MCP: run_project_tests / read_current_project_test_status / list_project_test_runs / read_project_test_run / resolve_test_review",
+      "callerExternalEnvironmentId": "external-agent",
+      "definitionDomainId": "project-validation"
+    },
+    {
+      "id": "project-data-runtime-services:project-validation",
+      "interfaceId": "project-data-runtime-services",
+      "title": "本地项目数据服务",
+      "name": "本地项目数据服务: resolveProjectDirectory / loadSuperworkProject / readProjectRoadmap / publishProjectRealtimeEvent",
+      "callerDomainId": "project-validation",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "test-report-ingress:project-test-runner",
+      "interfaceId": "test-report-ingress",
+      "title": "测试报告接收",
+      "name": "测试报告接收: POST /api/test-runs",
+      "callerExternalEnvironmentId": "project-test-runner",
+      "definitionDomainId": "project-validation"
+    },
+    {
+      "id": "test-window-component:workspace-layout",
+      "interfaceId": "test-window-component",
+      "title": "项目测试窗口",
+      "name": "项目测试窗口: TestWindow(props)",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-test-view"
+    },
+    {
+      "id": "frontend-backend-http-api:workspace-layout",
+      "interfaceId": "frontend-backend-http-api",
+      "title": "Frontend–Backend HTTP API",
+      "name": "Frontend–Backend HTTP API: HTTP · 127.0.0.1:9666",
+      "callerDomainId": "workspace-layout",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "frontend-backend-http-api:project-test-view",
+      "interfaceId": "frontend-backend-http-api",
+      "title": "Frontend–Backend HTTP API",
+      "name": "Frontend–Backend HTTP API: HTTP · 127.0.0.1:9666",
+      "callerDomainId": "project-test-view",
+      "definitionDomainId": "project-data"
+    },
+    {
+      "id": "github-history-access:project-data",
+      "interfaceId": "github-history-access",
+      "title": "GitHub 历史 Tag 与 Roadmap",
+      "name": "GitHub 历史 Tag 与 Roadmap: git ls-remote · HTTPS raw content",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "github-history-provider"
+    },
+    {
+      "id": "optional-embedding-http-api:project-data",
+      "interfaceId": "optional-embedding-http-api",
+      "title": "可选 Embedding HTTP API",
+      "name": "可选 Embedding HTTP API: HTTP(S) · configurable base URL",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "project-embedding-provider"
+    },
+    {
+      "id": "free-port-graph-canvas:project-explorer",
+      "interfaceId": "free-port-graph-canvas",
+      "title": "FreePort Graph Canvas",
+      "name": "FreePort Graph Canvas: React · Environment/Project graph rendering",
+      "callerDomainId": "project-explorer",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    },
+    {
+      "id": "free-port-layout-engine:project-data",
+      "interfaceId": "free-port-layout-engine",
+      "title": "FreePort Graph Layout Engine",
+      "name": "FreePort Graph Layout Engine: Algorithm B · GPU layout and persisted snapshots",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    },
+    {
+      "id": "free-port-node-sizing:project-explorer",
+      "interfaceId": "free-port-node-sizing",
+      "title": "FreePort Node Sizing",
+      "name": "FreePort Node Sizing: measureFreePortNodeSize · measured geometry",
+      "callerDomainId": "project-explorer",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    },
+    {
+      "id": "free-port-node-sizing:project-data",
+      "interfaceId": "free-port-node-sizing",
+      "title": "FreePort Node Sizing",
+      "name": "FreePort Node Sizing: measureFreePortNodeSize · measured geometry",
+      "callerDomainId": "project-data",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    },
+    {
+      "id": "select-menu:project-explorer",
+      "interfaceId": "select-menu",
+      "title": "SelectMenu",
+      "name": "SelectMenu: React · accessible menu and selection",
+      "callerDomainId": "project-explorer",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    },
+    {
+      "id": "scroll-fade-viewport:workspace-layout",
+      "interfaceId": "scroll-fade-viewport",
+      "title": "ScrollFadeViewport",
+      "name": "ScrollFadeViewport: React · scroll viewport with edge state",
+      "callerDomainId": "workspace-layout",
+      "interfaceOwnerExternalEnvironmentId": "021-fae"
+    }
+  ],
+  "domainRelations": [
+    {
+      "fromDomainId": "workspace-layout",
+      "toDomainId": "project-explorer",
+      "interfaceId": "project-explorer-component-api",
+      "label": "组件接口"
+    },
+    {
+      "fromDomainId": "project-validation",
+      "toDomainId": "project-data",
+      "interfaceId": "project-data-runtime-services",
+      "label": "本地项目数据服务"
+    },
+    {
+      "fromDomainId": "workspace-layout",
+      "toDomainId": "project-test-view",
+      "interfaceId": "test-window-component",
+      "label": "项目测试窗口"
+    }
+  ]
+}

@@ -90,14 +90,40 @@
 .projectGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
 .environmentGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
 .boundaryPortCard { margin-top: 2px; }
-.portOrderCompare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,560px),1fr)); align-items: start; gap: 12px; width: 100%; max-width: 1900px; margin-inline: auto; min-width: 0; }
+.portDemoSelector { display: flex; width: min(100%,560px); flex-direction: column; gap: 5px; color: #9db0ba; font-size: 10px; }
+.portDemoSelector select { min-height: 34px; padding: 0 10px; border: 1px solid #3b5361; border-radius: 5px; background: #18252e; color: #dce8ee; font: inherit; }
+.portOrderCompare { display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: 12px; width: 100%; min-width: 0; }
 .portOrderPanel { display: flex; height: 420px; min-width: 0; flex-direction: column; gap: 6px; }
 .portOrderPanel > header { display: flex; min-width: 0; flex-direction: column; gap: 3px; color: #d9e3e9; font-size: 11px; }
 .portOrderPanel > header span { color: #9db0ba; font-size: 9px; }
 .portOrderPanel > section { flex: 1 1 auto; min-height: 0; }
-/* The canvas root has a 1px border, so its outer box is 722×362 for a 720×360 viewport. */
-.workbenchPortPanel { grid-column: 1 / -1; justify-self: start; width: 722px; height: auto; }
-.workbenchPortPanel > section { flex: 0 0 362px; height: 362px; min-height: 220px; }
+.algorithmBCard { margin-top: 2px; }
+.algorithmBPageIntro { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
+.algorithmBPageIntro h1 { margin: 0; color: #e3ebf0; font-size: clamp(28px,4vw,46px); font-weight: 640; letter-spacing: -.04em; }
+.algorithmBPageIntro h1 em { color: #82bfd8; font-style: normal; }
+.algorithmBPageIntro > p { max-width: 510px; margin: 0; color: #9aabb6; font-size: 11px; line-height: 1.7; }
+.algorithmBHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.algorithmBHeader > div:first-child { max-width: 850px; }
+.algorithmBHeader > div:first-child > span { color: #7cb9d1; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.algorithmBHeader h3 { margin: 5px 0; color: #dce7ed; font-size: 16px; }
+.algorithmBHeader p,.algorithmBNotice,.algorithmBError { margin: 0; color: #91a4af; font-size: 10px; line-height: 1.65; }
+.algorithmBControls { display: flex; flex: none; align-items: flex-end; gap: 8px; }
+.algorithmBControls label { display: flex; min-width: 210px; flex-direction: column; gap: 4px; color: #91a4af; font-size: 9px; }
+.algorithmBControls select,.algorithmBControls button { min-height: 32px; border: 1px solid #3b5361; border-radius: 5px; background: #18252e; color: #dce8ee; font: inherit; font-size: 10px; padding: 0 10px; }
+.algorithmBControls button { cursor: pointer; }
+.algorithmBControls button:disabled { cursor: wait; opacity: .6; }
+.algorithmBNotice { margin-top: 14px; }
+.algorithmBError { margin-top: 12px; color: #ff9999; }
+.algorithmBResults { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 14px; }
+.algorithmBCandidate { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.algorithmBCandidate > header { display: flex; justify-content: space-between; gap: 10px; color: #d9e3e9; font-size: 10px; }
+.algorithmBCandidate > header span { color: #8fa5b4; font-size: 9px; }
+.algorithmBCandidate > section { height: 380px; min-height: 300px; --fe-graph-background: #101920; }
+.algorithmBMetrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px 10px; margin: 0; padding: 8px 10px; border: 1px solid #293d49; border-radius: 5px; background: #121c23; }
+.algorithmBMetrics div { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 5px; }
+.algorithmBMetrics dt { color: #8095a1; font-size: 8px; }
+.algorithmBMetrics dd { margin: 0; color: #dbe6eb; font-size: 9px; white-space: nowrap; }
+.algorithmBMetrics dd small { color: #758c99; font-size: 8px; }
 .portOrderSource { margin: 0; color: #8498a3; font-size: 8px; line-height: 1.6; }
 .portOrderSource a { color: #8dc6dc; text-decoration: underline; text-underline-offset: 2px; }
 .graphNode text { font-family: var(--font-compact, system-ui), sans-serif; }
@@ -105,3 +131,4 @@
 .graphNode[data-graph-interactive]:focus-visible rect { stroke: #8fd4ed; stroke-width: 4; }
 @media (max-width: 900px) { .graphGrid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .portOrderCompare { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 900px) { .algorithmBHeader { align-items: flex-start; flex-direction: column; } .algorithmBControls { width: 100%; } .algorithmBControls label { flex: 1 1 auto; } .algorithmBPageIntro { align-items: flex-start; flex-direction: column; } }

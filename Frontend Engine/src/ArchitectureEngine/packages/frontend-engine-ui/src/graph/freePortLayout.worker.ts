@@ -1,11 +1,15 @@
-import { layoutFreePortGraph, type FreePortLayoutResult, type FreePortRoutedGraph } from "./freePortLayout";
+import { layoutFreePortGraphGpu, type AlgorithmGpuResult, type GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
+import type { FreePortGraph } from "./algorithmA/freePortTypes.ts";
 
-type LayoutMessage = { graph: FreePortRoutedGraph; options: { width: number; height: number; spacing: number } };
-type LayoutResponse = { result?: FreePortLayoutResult; error?: string };
+type LayoutMessage = { graph: FreePortGraph; options: { spacing: number; seed: number; population: number; generations: number; finalists: number } };
+type LayoutResponse = { progress?: GpuLayoutProgress; result?: AlgorithmGpuResult; error?: string };
 
-self.addEventListener("message", (event: MessageEvent<LayoutMessage>) => {
+self.addEventListener("message", async (event: MessageEvent<LayoutMessage>) => {
   try {
-    const result = layoutFreePortGraph(event.data.graph, event.data.options);
+    const result = await layoutFreePortGraphGpu(event.data.graph, {
+      ...event.data.options,
+      onProgress: progress => self.postMessage({ progress } satisfies LayoutResponse),
+    });
     self.postMessage({ result } satisfies LayoutResponse);
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) } satisfies LayoutResponse);

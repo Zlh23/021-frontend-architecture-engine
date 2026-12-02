@@ -39,23 +39,29 @@ const fanoutGraph = {
   ],
 };
 
-function makeDemoGraph(nodes, edgeSpecs, containerGroups = []) {
+function makeDemoGraph(nodes, edgeSpecs, containerGroups = [], targetPortLabels = {}) {
   const incoming = new Map(), outgoing = new Map();
-  const edges = edgeSpecs.map(([id, source, targets]) => {
+  const labels = Object.fromEntries(nodes.map(node => [node.id, node.label]));
+  const edges = edgeSpecs.map(([id, source, targets, label]) => {
     const sourcePortId = `${id}:source-port`;
     const targetPortIds = targets.map(target => `${id}:${target}:target-port`);
+    labels[sourcePortId] = label;
+    targetPortIds.forEach((portId, index) => {
+      const targetId = targets[index];
+      labels[portId] = targetPortLabels[`${id}:${targetId}`] || `${nodes.find(node => node.id === targetId).label} Interface`;
+    });
     outgoing.set(source, [...(outgoing.get(source) ?? []), sourcePortId]);
     targets.forEach((target, index) => incoming.set(target, [...(incoming.get(target) ?? []), targetPortIds[index]]));
-    return { id, sourcePortId, ...(targetPortIds.length === 1 ? { targetPortId: targetPortIds[0] } : { targetPortIds }) };
+    return { id, label, sourcePortId, ...(targetPortIds.length === 1 ? { targetPortId: targetPortIds[0] } : { targetPortIds }) };
   });
   const graphNodes = nodes.map(({ id, label, containerGroupId }) => {
     const inputPorts = incoming.get(id) ?? [], outputPorts = outgoing.get(id) ?? [];
-    const size = measureFreePortNodeSize(label, outputPorts.map(() => "Events"), inputPorts.length);
+    const size = measureFreePortNodeSize(label, outputPorts.map(portId => labels[portId]), inputPorts.length);
     return {
       id, label, ...size, containerGroupId,
       groups: [
-        ...(inputPorts.length ? [{ id: `${id}:inputs`, portIds: [...inputPorts].reverse(), order: "variable", direction: "input" }] : []),
-        ...(outputPorts.length ? [{ id: `${id}:outputs`, portIds: outputPorts, order: "variable", direction: "output" }] : []),
+        ...(inputPorts.length ? [{ id: `${id}:inputs`, portIds: [...inputPorts].reverse(), portLabels: Object.fromEntries(inputPorts.map(portId => [portId, labels[portId]])), order: "variable", direction: "input" }] : []),
+        ...(outputPorts.length ? [{ id: `${id}:outputs`, portIds: outputPorts, portLabels: Object.fromEntries(outputPorts.map(portId => [portId, labels[portId]])), order: "variable", direction: "output" }] : []),
       ],
     };
   });
@@ -69,10 +75,14 @@ const eventDistributionGraph = makeDemoGraph([
   { id: "email-worker", label: "Email Worker", containerGroupId: "event-environment" }, { id: "push-worker", label: "Push Worker", containerGroupId: "event-environment" },
   { id: "audit-log", label: "Audit Log", containerGroupId: "event-environment" }, { id: "activity-view", label: "Activity View" },
 ], [
-  ["broadcast-event", "publisher", ["event-bus", "email-worker", "push-worker"]], ["write-audit", "event-bus", ["audit-log"]],
-  ["email-activity", "email-worker", ["activity-view"]], ["push-activity", "push-worker", ["activity-view"]],
-  ["audit-activity", "audit-log", ["activity-view"]],
-], [{ id: "event-environment", label: "Event Environment" }]);
+  ["broadcast-event", "publisher", ["event-bus", "email-worker", "push-worker"], "Events"], ["write-audit", "event-bus", ["audit-log"], "Audit"],
+  ["email-activity", "email-worker", ["activity-view"], "Activity"], ["push-activity", "push-worker", ["activity-view"], "Activity"],
+  ["audit-activity", "audit-log", ["activity-view"], "Events"],
+], [{ id: "event-environment", label: "Event Environment" }], {
+  "broadcast-event:event-bus": "Event Bus Subscription",
+  "broadcast-event:email-worker": "Email Events",
+  "broadcast-event:push-worker": "Push Notifications",
+});
 
 test("FreePort fanout exposes both real split points while keeping one logical route and exact targets", () => {
   const graph = structuredClone(fanoutGraph);

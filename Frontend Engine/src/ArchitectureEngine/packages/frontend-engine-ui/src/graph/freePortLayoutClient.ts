@@ -1,12 +1,14 @@
-import type { FreePortLayoutResult, FreePortRoutedGraph } from "./freePortLayout";
+import type { FreePortGraph, FreePortLayoutResult } from "./freePortLayout";
+import type { AlgorithmGpuResult, GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
 
-type LayoutResponse = { result?: FreePortLayoutResult; error?: string };
+type LayoutResponse = { progress?: GpuLayoutProgress; result?: AlgorithmGpuResult; error?: string };
 
 /** Run free-port placement and route optimization in an isolated browser Worker. */
 export function calculateFreePortLayoutInWorker(
-  graph: FreePortRoutedGraph,
-  options: { width: number; height: number; spacing: number },
+  graph: FreePortGraph,
+  options: { spacing: number; seed: number; population: number; generations: number; finalists: number },
   signal?: AbortSignal,
+  onProgress?: (progress: GpuLayoutProgress) => void,
 ): Promise<FreePortLayoutResult> {
   if (typeof Worker === "undefined") return Promise.reject(new Error("Free-port graph layout requires a browser Worker."));
   if (signal?.aborted) return Promise.reject(new DOMException("Free-port graph layout was aborted.", "AbortError"));
@@ -33,7 +35,8 @@ export function calculateFreePortLayoutInWorker(
     const abort = () => finish(() => reject(new DOMException("Free-port graph layout was aborted.", "AbortError")));
     const onMessage = (event: MessageEvent<LayoutResponse>) => {
       const response = event.data;
-      if (response.result) finish(() => resolve(response.result!));
+      if (response.progress) { onProgress?.(response.progress); return; }
+      if (response.result) finish(() => resolve(response.result!.result));
       else finish(() => reject(new Error(response.error || "Free-port graph Worker returned no layout.")));
     };
     const onError = (event: ErrorEvent) => finish(() => reject(new Error(event.message || "Free-port graph Worker failed.")));

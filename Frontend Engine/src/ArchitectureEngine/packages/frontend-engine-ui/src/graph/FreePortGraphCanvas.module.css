@@ -1,18 +1,19 @@
 .root { position: relative; display: flex; min-width: 0; min-height: 220px; flex-direction: column; overflow: hidden; color: #d9e3e9; background: #101920; border: 1px solid #2b3d48; border-radius: 8px; }
-.crossings { position: absolute; z-index: 2; top: 9px; left: 10px; color: #69c49a; font: 650 9px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.crossings { position: absolute; z-index: 2; top: 9px; left: 10px; color: #69c49a; font: 650 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .controls { position: absolute; z-index: 2; top: 6px; right: 7px; display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid #30434f; border-radius: 6px; background: #101920ed; }
-.button { display: inline-grid; min-width: 25px; min-height: 24px; place-items: center; padding: 0 5px; border: 1px solid #3a4f5b; border-radius: 4px; background: #17232c; color: inherit; font: 600 10px/1 system-ui, sans-serif; cursor: pointer; }
+.button { display: inline-grid; min-width: 27px; min-height: 26px; place-items: center; padding: 0 5px; border: 1px solid #3a4f5b; border-radius: 4px; background: #17232c; color: inherit; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; }
 .button:hover { background: #243641; }
-.zoom { min-width: 35px; color: #aab8c0; font: 9px/1 system-ui, sans-serif; text-align: center; }
+.zoom { min-width: 38px; color: #aab8c0; font: 11px/1 system-ui, sans-serif; text-align: center; }
 .viewport { position: relative; flex: 1 1 auto; min-width: 0; min-height: 180px; overflow: hidden; cursor: grab; outline: none; touch-action: none; }
 .viewport:active { cursor: grabbing; }
 .viewport:focus-visible { outline: 2px solid #8dc6dc; outline-offset: -2px; }
 .svg { position: absolute; top: 0; left: 0; display: block; max-width: none; max-height: none; overflow: visible; transform-origin: 0 0; }
-.status { position: absolute; z-index: 1; top: 50%; left: 50%; max-width: 80%; transform: translate(-50%, -50%); color: #9db0ba; font-size: 11px; text-align: center; }
+.status { position: absolute; z-index: 1; top: 50%; left: 50%; max-width: 80%; transform: translate(-50%, -50%); color: #9db0ba; font-size: 13px; text-align: center; }
 .status[data-state="error"] { color: #ff9b91; }
 .node { cursor: pointer; }
+.nodeBadge { pointer-events: none; }
 .port { cursor: pointer; }
 .port:focus-visible, .node:focus-visible { outline: 2px solid #8dc6dc; outline-offset: 2px; }
 .edge { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .junction { fill: #e5f1f5; stroke: #18242c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.groupLabel { fill: #a9c1ce; font: 650 10px system-ui, sans-serif; }
+.groupLabel { fill: #a9c1ce; font: 650 12px system-ui, sans-serif; }
