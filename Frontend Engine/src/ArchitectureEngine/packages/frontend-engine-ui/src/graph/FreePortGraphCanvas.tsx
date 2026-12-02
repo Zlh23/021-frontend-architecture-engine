@@ -160,6 +160,7 @@ export function FreePortGraphCanvas({
   useEffect(() => {
     if (snapshotMatches || layoutSnapshotLoading) return;
     const controller = new AbortController();
+    setErrorState(previous => previous?.key === requestKey ? null : previous);
     setProgressState(null);
     // The GPU solver owns Node Edge normalization. Passing the already routed
     // graph here would normalize its private anchor Ports a second time.
