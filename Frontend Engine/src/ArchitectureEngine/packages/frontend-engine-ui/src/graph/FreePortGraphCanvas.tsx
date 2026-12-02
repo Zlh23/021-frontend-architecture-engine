@@ -161,7 +161,9 @@ export function FreePortGraphCanvas({
     if (snapshotMatches || layoutSnapshotLoading) return;
     const controller = new AbortController();
     setProgressState(null);
-    void calculateFreePortLayoutInWorker(layoutGraph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 24 }, controller.signal, progress => {
+    // The GPU solver owns Node Edge normalization. Passing the already routed
+    // graph here would normalize its private anchor Ports a second time.
+    void calculateFreePortLayoutInWorker(graph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 24 }, controller.signal, progress => {
       if (!controller.signal.aborted) setProgressState({ key: requestKey, progress });
     }).then(next => {
       if (controller.signal.aborted) return;
@@ -174,7 +176,7 @@ export function FreePortGraphCanvas({
       if (!controller.signal.aborted && !(reason instanceof DOMException && reason.name === "AbortError")) setErrorState({ key: requestKey, error: reason instanceof Error ? reason.message : String(reason) });
     });
     return () => controller.abort();
-  }, [layoutGraph, spacing, requestKey, snapshotMatches, layoutSnapshotLoading]);
+  }, [graph, spacing, requestKey, snapshotMatches, layoutSnapshotLoading]);
 
   useEffect(() => {
     if (!layout || !viewport.width || !viewport.height || interactedRef.current) return;
