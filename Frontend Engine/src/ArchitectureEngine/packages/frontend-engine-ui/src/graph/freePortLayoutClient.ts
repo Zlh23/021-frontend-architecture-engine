@@ -3,8 +3,21 @@ import type { AlgorithmGpuResult, GpuLayoutProgress } from "./algorithmGpu/freeP
 
 type LayoutResponse = { progress?: GpuLayoutProgress; result?: AlgorithmGpuResult; error?: string };
 
+let layoutQueue: Promise<void> = Promise.resolve();
+
 /** Run free-port placement and route optimization in an isolated browser Worker. */
 export function calculateFreePortLayoutInWorker(
+  graph: FreePortGraph,
+  options: { spacing: number; seed: number; population: number; generations: number; finalists: number },
+  signal?: AbortSignal,
+  onProgress?: (progress: GpuLayoutProgress) => void,
+): Promise<FreePortLayoutResult> {
+  const result = layoutQueue.then(() => runLayoutWorker(graph, options, signal, onProgress));
+  layoutQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+function runLayoutWorker(
   graph: FreePortGraph,
   options: { spacing: number; seed: number; population: number; generations: number; finalists: number },
   signal?: AbortSignal,
