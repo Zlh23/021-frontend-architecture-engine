@@ -320,15 +320,15 @@ pub fn geometry_for(
                         } else {
                             Some(edge.source_port_id.clone())
                         };
-                        if let Some(peer) = peer {
-                            if let Some(owner) = graph.node_by_port.get(&peer) {
-                                let p = positions[&graph.nodes[*owner].id];
-                                return if matches!(side, Side::East | Side::West) {
-                                    p.y
-                                } else {
-                                    p.x
-                                };
-                            }
+                        if let Some(peer) = peer
+                            && let Some(owner) = graph.node_by_port.get(&peer)
+                        {
+                            let p = positions[&graph.nodes[*owner].id];
+                            return if matches!(side, Side::East | Side::West) {
+                                p.y
+                            } else {
+                                p.x
+                            };
                         }
                     }
                     let p = positions[&node.id];
@@ -425,11 +425,12 @@ pub fn initial_positions(graph: &ResolvedGraph, spacing: f64) -> HashMap<String,
                 Some(edge_targets(edge)),
             ) {
                 for target in targets {
-                    if let Some(&to) = graph.node_by_port.get(&target) {
-                        if source != to && ranks[to] < ranks[source] + 1 {
-                            ranks[to] = ranks[source] + 1;
-                            changed = true;
-                        }
+                    if let Some(&to) = graph.node_by_port.get(&target)
+                        && source != to
+                        && ranks[to] < ranks[source] + 1
+                    {
+                        ranks[to] = ranks[source] + 1;
+                        changed = true;
                     }
                 }
             }

@@ -9,7 +9,9 @@
     "dev": "node scripts/dev.mjs",
     "dev:next": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/dev.mjs --start",
+    "backend:build": "node scripts/build-algorithm-b-native.mjs",
+    "backend:start": "node \"Backend Engine/Node Backend/server.mjs\"",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types Test/run-tests.mjs"

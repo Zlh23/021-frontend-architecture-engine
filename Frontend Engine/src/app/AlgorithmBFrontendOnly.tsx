@@ -1,59 +1,48 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FreePortGraphCanvas, freePortLayoutSnapshotKey, type FreePortLayoutResult } from "@021/frontend-engine-ui";
-import { DEFAULT_FREE_PORT_SPACING } from "../ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmA/freePortGraph.ts";
-import { algorithmBExamples } from "./algorithmBExamples";
-import { requestAlgorithmBLayout, type BackendLayout } from "./algorithmBJobClient";
+import { useEffect, useMemo, useState } from "react";
+import { FreePortGraphCanvas, freePortLayoutSnapshotKey } from "@021/frontend-engine-ui";
+import { readAlgorithmBExamples, type AlgorithmBExampleSnapshot } from "./algorithmBExamplesClient";
+import { AlgorithmStageTimings } from "./AlgorithmStageTimings";
 import styles from "./algorithmBFrontendOnly.module.css";
 
-const SEARCH = { spacing: DEFAULT_FREE_PORT_SPACING, seed: 90210, population: 512, generations: 6, finalists: 8 } as const;
-
 export function AlgorithmBFrontendOnly() {
-  const [selected, setSelected] = useState(algorithmBExamples[0].id);
-  const [resultState, setResultState] = useState<{ exampleId: string; value: BackendLayout } | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [selected, setSelected] = useState("");
+  const [examples, setExamples] = useState<AlgorithmBExampleSnapshot[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [jobMeta, setJobMeta] = useState<{ hash: string; cacheHit: boolean } | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const example = useMemo(() => algorithmBExamples.find(item => item.id === selected) || algorithmBExamples[0], [selected]);
-  const snapshotKey = useMemo(() => freePortLayoutSnapshotKey(example.graph), [example]);
+  const example = examples.find(item => item.id === selected) || examples[0];
+  const snapshotKey = useMemo(() => example ? freePortLayoutSnapshotKey(example.graph) : "", [example]);
+  const pendingCount = examples.filter(item => item.status === "queued" || item.status === "running").length;
+  const visible = example?.status === "completed" ? example.result || null : null;
+  const running = example?.status === "queued" || example?.status === "running";
 
-  const calculate = useCallback(async () => {
-    abortRef.current?.abort();
+  useEffect(() => {
     const controller = new AbortController();
-    abortRef.current = controller;
-    setRunning(true);
-    setError(null);
-    setProgress(null);
-    setResultState(null);
-    setJobMeta(null);
-    try {
-      setProgress("正在查询后端哈希缓存…");
-      const value = await requestAlgorithmBLayout({ contractVersion: 1, graph: example.graph, options: SEARCH }, controller.signal,
-        (message, hash, cacheHit) => { setProgress(message); if (hash) setJobMeta({ hash, cacheHit: Boolean(cacheHit) }); });
-      if (!controller.signal.aborted) setResultState({ exampleId: example.id, value });
-      setProgress(null);
-    } catch (reason) {
-      if (!controller.signal.aborted && !(reason instanceof DOMException && reason.name === "AbortError")) setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      if (!controller.signal.aborted) setRunning(false);
-    }
-  }, [example]);
+    let timer: number | undefined;
+    let active = true;
+    const poll = async () => {
+      try {
+        const next = await readAlgorithmBExamples(controller.signal);
+        if (!active) return;
+        setExamples(next);
+        setError(null);
+        setSelected(current => current && next.some(item => item.id === current) ? current : next[0]?.id || "");
+        if (next.some(item => item.status === "queued" || item.status === "running")) timer = window.setTimeout(poll, 1200);
+      } catch (reason) {
+        if (!active || (reason instanceof DOMException && reason.name === "AbortError")) return;
+        setError(reason instanceof Error ? reason.message : String(reason));
+        timer = window.setTimeout(poll, 2500);
+      }
+    };
+    void poll();
+    return () => { active = false; controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
+  }, []);
 
-  useEffect(() => {
-    if (!algorithmBExamples.some(item => item.id === selected)) setSelected(algorithmBExamples[0].id);
-  }, [selected]);
-
-  useEffect(() => {
-    void calculate();
-    return () => { abortRef.current?.abort(); abortRef.current = null; };
-  }, [calculate]);
-
-  const visible = resultState?.exampleId === selected ? resultState.value : null;
   const layout = visible?.result.optimized;
-  const snapshot = visible ? { key: snapshotKey, result: visible.result } : null;
+  const routeMetrics = visible?.routerMetrics?.routeCandidateCalls
+    ? visible.routerMetrics
+    : undefined;
+  const snapshot = visible && snapshotKey ? { key: snapshotKey, result: visible.result } : null;
   const pendingChecks = layout ? [
     layout.geometryChecks?.atMostOneIntersectionPerPair === false ? "同一对路线有多个交点" : null,
     layout.geometryChecks?.noParallelRouteOverlap === false ? "路线存在平行重叠" : null,
@@ -65,36 +54,40 @@ export function AlgorithmBFrontendOnly() {
     layout.geometryChecks?.nodesOutsideGroups === false ? "外部 Node 与 Group 净空" : null,
   ].filter((item): item is string => Boolean(item)) : [];
 
+  if (!example) return <section className={styles.root}>
+    <p className={error ? styles.error : styles.status} role={error ? "alert" : "status"}>{error ? `读取后端示例失败：${error}` : "正在读取后端预计算的布局示例…"}</p>
+  </section>;
+
   return <section className={styles.root}>
     <header className={styles.toolbar}>
       <div>
-        <span className={styles.eyebrow}>021 FREEPORT / ALGORITHM B / RUST BACKEND</span>
-        <h2>Algorithm B Rust 后端验收</h2>
-        <p>使用同一组 019 Environment 图和版本化布局请求，由 Rust 服务运行 wgpu 候选搜索与精确布线；前端只提交输入并渲染服务端布局快照。</p>
+        <span className={styles.eyebrow}>021 FREEPORT / ALGORITHM B / NODE.JS BACKEND</span>
+        <h2>Algorithm B Node.js 后端验收</h2>
+        <p>示例包含 019 真实环境图和固定种子生成的随机拓扑，节点数、关系数与分组各不相同。Node.js 后端启动时自动生成并保存缺失布局；前端只读取状态与快照。</p>
       </div>
       <div className={styles.actions}>
-        <label>019 Environment
-          <select value={example.id} onChange={event => setSelected(event.target.value as typeof example.id)} disabled={running}>
-            {algorithmBExamples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        <label>布局示例
+          <select value={example.id} onChange={event => setSelected(event.target.value)}>
+            {examples.map(item => <option key={item.id} value={item.id}>{item.label}{item.status === "completed" ? " · 已保存" : item.status === "failed" ? " · 失败" : " · 后端计算中"}</option>)}
           </select>
         </label>
-        <button type="button" onClick={() => void calculate()} disabled={running}>{running ? "后端处理中…" : "读取 / 生成布局"}</button>
       </div>
     </header>
 
     <div className={styles.contract}>
-      <span>种子 <b>{SEARCH.seed}</b></span><span>GPU 候选 <b>{SEARCH.population.toLocaleString()} × {SEARCH.generations} 代</b></span>
-      <span>精确路由决赛数 <b>{SEARCH.finalists} / 代</b></span><span>执行位置 <b>Rust 后端 + wgpu</b></span>
-      <span>HTTP 布局请求 <b>同源 API → Rust</b></span>
+      <span>种子 <b>{example.options.seed}</b></span><span>GPU 候选 <b>{example.options.population.toLocaleString()} × {example.options.generations} 代</b></span>
+      <span>精确路由决赛数 <b>{example.options.finalists} / 代</b></span><span>执行位置 <b>Node.js Worker + GPU 内核</b></span>
+      <span>预计算队列 <b>{pendingCount ? `${pendingCount} 个示例处理中` : "全部示例已完成"}</b></span>
     </div>
 
     {running ? <p className={styles.status} role="status" aria-live="polite">
-      {progress || "正在连接 Algorithm B Rust 后端…"}
+      {example.status === "queued" ? "后端预计算队列中；打开页面不会启动布局计算。" : "后端正在预计算此示例；前端只读取状态。"}
     </p> : null}
+    {example.status === "failed" ? <p className={styles.error} role="alert">后端预计算失败：{example.error || "未提供错误详情。"}</p> : null}
     {error ? <p className={styles.error} role="alert">前端 Algorithm B 运行失败：{error}</p> : null}
 
     <section className={styles.result}>
-      <header><strong>{example.label}</strong><span>视口目标 720 × 360 · 画布不限尺寸　{jobMeta ? `${jobMeta.cacheHit ? "本地缓存" : "后台生成并落盘"} · ${jobMeta.hash.slice(0, 12)}` : ""}　{layout ? (visible!.hardValid ? "几何检查：全部通过" : "当前最佳布局：仍有几何目标待改进") : running ? "等待布局" : "尚无结果"}</span></header>
+      <header><strong>{example.label}</strong><span>视口目标 720 × 360 · 画布不限尺寸　后端落盘 · {example.hash.slice(0, 12)}　{layout ? (visible!.hardValid ? "几何检查：全部通过" : "当前最佳布局：仍有几何目标待改进") : running ? "等待后端预计算" : "尚无结果"}</span></header>
       {layout ? <>
         <dl className={styles.metrics}>
           <div><dt>交叉</dt><dd>{layout.crossings}</dd></div>
@@ -105,16 +98,33 @@ export function AlgorithmBFrontendOnly() {
           <div><dt>占地</dt><dd>{Math.round(layout.graphBounds.width)} × {Math.round(layout.graphBounds.height)}</dd></div>
           <div><dt>线长</dt><dd>{Math.round(layout.totalLength ?? 0).toLocaleString()}</dd></div>
           <div><dt>转折</dt><dd>{layout.quality?.bends ?? "—"}</dd></div>
+          <div><dt>综合评分（越低越好）</dt><dd>{layout.quality?.overallScore?.toFixed(3) ?? "—"}</dd></div>
+          <div className={styles.scoreBreakdown}><dt>评分构成</dt><dd>{layout.quality?.scoreComponents
+            ? `面积 ×${layout.quality.scoreWeights?.area ?? 6}：${layout.quality.scoreComponents.area.toFixed(3)} · 线长 ×${layout.quality.scoreWeights?.lineLength ?? 1}：${layout.quality.scoreComponents.lineLength.toFixed(3)} · 转折 ×${layout.quality.scoreWeights?.bends ?? 0.25}：${layout.quality.scoreComponents.bends.toFixed(3)}（每折 ${layout.quality.bendLengthEquivalentPx ?? 5.5} px）· 超尺寸 ×${layout.quality.scoreWeights?.targetOverflow ?? 2}：${layout.quality.scoreComponents.targetOverflow.toFixed(3)} · 方向偏好 ${layout.quality.scoreComponents.directionPreference.toFixed(3)}`
+            : "—"}</dd></div>
           <div><dt>耗时</dt><dd>{(visible!.elapsedMs / 1000).toFixed(2)} 秒</dd></div>
           <div><dt>GPU 评分器</dt><dd>{visible!.gpuDevice}</dd></div>
           <div><dt>GPU 计算</dt><dd>{(visible!.gpuElapsedMs / 1000).toFixed(3)} 秒</dd></div>
           <div><dt>候选总数</dt><dd>{visible!.gpuCandidates.toLocaleString()}</dd></div>
-          <div><dt>精确路由检查</dt><dd>{visible!.exactCandidates.toLocaleString()}</dd></div>
+          <div><dt>外层布局提案</dt><dd>{visible!.exactCandidates.toLocaleString()}</dd></div>
+          <div><dt>路由候选 / 目标</dt><dd>{routeMetrics ? `${routeMetrics.routeCandidateCalls.toLocaleString()} / ${routeMetrics.routeTargets.toLocaleString()}` : "此缓存未记录"}</dd></div>
+          <div><dt>网格寻路 / 直达捷径</dt><dd>{routeMetrics ? `${routeMetrics.routeGridSearches.toLocaleString()} / ${(routeMetrics.directRouteShortcuts ?? 0).toLocaleString()}` : "—"}</dd></div>
+          <div><dt>CPU 路由 / 几何 / 校验</dt><dd>{routeMetrics ? `${(routeMetrics.routeSearchElapsedUs / 1e6).toFixed(2)} / ${(routeMetrics.geometryElapsedUs / 1e6).toFixed(2)} / ${(routeMetrics.validationElapsedUs / 1e6).toFixed(2)} 秒` : "—"}</dd></div>
+          <div><dt>逐段障碍检查 / 空间索引查询</dt><dd>{routeMetrics ? `${routeMetrics.obstacleSegmentChecks.toLocaleString()} / ${(routeMetrics.obstacleIndexedEdges ?? 0).toLocaleString()}` : "—"}</dd></div>
         </dl>
-        {!visible!.hardValid || layout.geometryChecks?.withinTargetBounds === false ? <p className={styles.status}>已展示本轮搜索到的最佳完整布线结果；待改进：{[...pendingChecks, ...(layout.geometryChecks?.withinTargetBounds === false ? ["720 × 360 尺寸软目标"] : [])].join("、") || "—"}。这些是优化目标，不会丢弃整张图。</p> : null}
-        <FreePortGraphCanvas graph={example.graph} layoutSnapshot={snapshot} ariaLabel={`${example.label} · Rust 后端 Algorithm B`} />
-      </> : <div className={styles.placeholder}>{error ? "搜索预算内没有找到可完整布线的候选。" : "Rust 后端返回布局后会在此显示。"}</div>}
+        <div className={styles.resultGrid}>
+          <div className={styles.visualColumn}>
+            {!visible!.hardValid || layout.geometryChecks?.withinTargetBounds === false ? <p className={styles.status}>已展示本轮搜索到的最佳完整布线结果；待改进：{[...pendingChecks, ...(layout.geometryChecks?.withinTargetBounds === false ? ["720 × 360 尺寸软目标"] : [])].join("、") || "—"}。这些是优化目标，不会丢弃整张图。</p> : null}
+            <div className={styles.graphViewport}>
+              <FreePortGraphCanvas graph={example.graph} layoutSnapshot={snapshot} layoutSnapshotLoading={example.status === "queued" || example.status === "running"} layoutSnapshotStatusMessage={example.status === "queued" ? "等待后端预计算…" : "后端正在计算并保存布局…"} layoutSnapshotFailed={example.status === "failed"} ariaLabel={`${example.label} · Node.js 后端 Algorithm B`} />
+            </div>
+          </div>
+          <aside className={styles.timingsColumn} aria-label="布局计算步骤与耗时">
+            <AlgorithmStageTimings stages={visible!.stageTimings} />
+          </aside>
+        </div>
+      </> : <div className={styles.placeholder}>{error ? "搜索预算内没有找到可完整布线的候选。" : "Node.js 后端返回布局后会在此显示。"}</div>}
     </section>
-    <footer className={styles.footnote}>该页面将结果来源标为 Rust 后端；只有通过实际服务请求的布局结果才会显示。</footer>
+    <footer className={styles.footnote}>切换示例与刷新页面只读取后端状态；布局任务由 Node.js 服务在启动时预先入队，并按版本化哈希保存到本地缓存。</footer>
   </section>;
 }

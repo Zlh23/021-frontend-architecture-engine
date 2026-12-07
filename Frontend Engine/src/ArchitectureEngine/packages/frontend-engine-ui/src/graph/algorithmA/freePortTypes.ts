@@ -30,6 +30,22 @@ export type FreePortLayout = {
     nodeOverlaps: number;
     totalLength: number;
     routeCost: number;
+    overallScore?: number;
+    scoreComponents?: {
+      area: number;
+      lineLength: number;
+      bends: number;
+      targetOverflow: number;
+      directionPreference: number;
+    };
+    scoreWeights?: {
+      area: number;
+      lineLength: number;
+      bends: number;
+      targetOverflow: number;
+      directionPreference: number;
+    };
+    bendLengthEquivalentPx?: number;
     shapeCost: number;
     aspectRatioError: number;
     sideConflictPenalty: number;

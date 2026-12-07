@@ -1,5 +1,5 @@
 use crate::{
-    contract::{LayoutRequest, LayoutResponse},
+    contract::{LayoutRequest, LayoutResponse, LayoutStageTiming},
     geometry::{self, Point, Side},
     gpu::{CandidateScoreRequest, GpuEngine},
     graph::{self, ResolvedGraph},
@@ -7,6 +7,7 @@ use crate::{
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    thread,
     time::Instant,
 };
 
@@ -98,11 +99,11 @@ fn seed_positions(graph: &ResolvedGraph, spacing: f64) -> HashMap<String, Point>
                         lcost += (x_l - p[other].x).abs();
                         rcost += (x_r - p[other].x).abs();
                     }
-                } else if b.is_some_and(|id| id == &n.id) {
-                    if let Some(other) = a {
-                        lcost += (x_l - p[other].x).abs();
-                        rcost += (x_r - p[other].x).abs();
-                    }
+                } else if b.is_some_and(|id| id == &n.id)
+                    && let Some(other) = a
+                {
+                    lcost += (x_l - p[other].x).abs();
+                    rcost += (x_r - p[other].x).abs();
                 }
             }
         }
@@ -223,6 +224,137 @@ fn route_position(
         })
         .min_by(|a, b| candidate_rank(a).total_cmp(&candidate_rank(b)))
 }
+
+// Most post-processing proposals are clearly worse than the current best.
+// Route one deterministic edge order first, then use a rigorous score lower
+// bound for this fixed Node/Port state before paying for the other orders.
+// If the first result is not a fully valid zero-crossing layout, retain the
+// exhaustive four-order retry because another edge order may be necessary to
+// make the state feasible.
+fn route_position_competitive(
+    graph: &ResolvedGraph,
+    positions: HashMap<String, Point>,
+    spacing: f64,
+    variant: usize,
+    orders: Option<&HashMap<String, Vec<String>>>,
+    sides: Option<&HashMap<String, Side>>,
+) -> Option<Candidate> {
+    let mut best =
+        router::route_candidate(graph, positions.clone(), spacing, variant, orders, sides);
+    let Some(first) = best.as_ref() else {
+        for route_variant in 1..4 {
+            if let Some(candidate) = router::route_candidate(
+                graph,
+                positions.clone(),
+                spacing,
+                variant + route_variant,
+                orders,
+                sides,
+            ) && best
+                .as_ref()
+                .is_none_or(|current| candidate_rank(&candidate) < candidate_rank(current))
+            {
+                best = Some(candidate);
+            }
+        }
+        return best;
+    };
+    if !first.hard_valid || first.crossings != 0 {
+        for route_variant in 1..4 {
+            if let Some(candidate) = router::route_candidate(
+                graph,
+                positions.clone(),
+                spacing,
+                variant + route_variant,
+                orders,
+                sides,
+            ) && best
+                .as_ref()
+                .is_none_or(|current| candidate_rank(&candidate) < candidate_rank(current))
+            {
+                best = Some(candidate);
+            }
+        }
+        return best;
+    }
+
+    // Compare against the first exact result, not the global incumbent. The
+    // caller may need this candidate as a beam state or repair seed even when
+    // it does not improve the global best; only skip variants that provably
+    // cannot improve this state's best route.
+    let threshold = candidate_rank(first);
+    if route_score_lower_bound(graph, &positions, spacing, orders, sides)
+        .is_some_and(|lower_bound| lower_bound + 1e-6 >= threshold)
+    {
+        return best;
+    }
+
+    for route_variant in 1..4 {
+        if let Some(candidate) = router::route_candidate(
+            graph,
+            positions.clone(),
+            spacing,
+            variant + route_variant,
+            orders,
+            sides,
+        ) && best
+            .as_ref()
+            .is_none_or(|current| candidate_rank(&candidate) < candidate_rank(current))
+        {
+            best = Some(candidate);
+        }
+    }
+    best
+}
+
+fn route_score_lower_bound(
+    graph: &ResolvedGraph,
+    positions: &HashMap<String, Point>,
+    spacing: f64,
+    order_overrides: Option<&HashMap<String, Vec<String>>>,
+    side_overrides: Option<&HashMap<String, Side>>,
+) -> Option<f64> {
+    let mut orders = geometry::initial_port_orders(graph);
+    if let Some(overrides) = order_overrides {
+        orders.extend(overrides.clone());
+    }
+    let geom = geometry::geometry_for(
+        graph,
+        positions,
+        &orders,
+        &side_overrides.cloned().unwrap_or_default(),
+    )
+    .ok()?;
+    let groups = geometry::group_bounds(graph, &geom.bounds, spacing);
+    let mut left = f64::INFINITY;
+    let mut right = f64::NEG_INFINITY;
+    let mut top = f64::INFINITY;
+    let mut bottom = f64::NEG_INFINITY;
+    for bounds in geom.bounds.values().chain(groups.values()) {
+        left = left.min(bounds.x);
+        right = right.max(bounds.x + bounds.width);
+        top = top.min(bounds.y);
+        bottom = bottom.max(bounds.y + bounds.height);
+    }
+    let mut minimum_length = 0.0;
+    for edge in &graph.edges {
+        let source = geom.ports.get(&edge.source_port_id)?;
+        // A fan-out tree can share its trunk, so the longest source-to-target
+        // Manhattan distance is a safe lower bound (summing branches is not).
+        let edge_minimum = graph::edge_targets(edge)
+            .iter()
+            .filter_map(|target_id| geom.ports.get(target_id))
+            .map(|target| (source.x - target.x).abs() + (source.y - target.y).abs())
+            .fold(0.0, f64::max);
+        minimum_length += edge_minimum;
+    }
+    Some(router::layout_target_score(
+        (right - left).max(1.0),
+        (bottom - top).max(1.0),
+        minimum_length,
+    ))
+}
+
 fn route_value_paths(route: &serde_json::Value) -> Vec<Vec<Point>> {
     let mut paths = Vec::new();
     if let Some(points) = route.get("points").and_then(serde_json::Value::as_array) {
@@ -365,37 +497,36 @@ fn route_position_adaptive(
     // can miss the useful move: the first conflicting route may need to claim
     // a lane before the other one. Reorder only the currently conflicting
     // relationships, then let exact routing place every remaining route.
-    if let Some(seed) = best.clone() {
-        if seed.crossings > 0 {
-            for (index, (first, second)) in
-                conflict_route_pairs(&seed).into_iter().take(2).enumerate()
+    if let Some(seed) = best.clone()
+        && seed.crossings > 0
+    {
+        for (index, (first, second)) in conflict_route_pairs(&seed).into_iter().take(2).enumerate()
+        {
+            for (offset, priority) in [vec![first.clone(), second.clone()], vec![second, first]]
+                .into_iter()
+                .enumerate()
             {
-                for (offset, priority) in [vec![first.clone(), second.clone()], vec![second, first]]
-                    .into_iter()
-                    .enumerate()
+                let trial = router::route_candidate_prioritized(
+                    graph,
+                    positions.clone(),
+                    spacing,
+                    variant.wrapping_add(8 + index * 2 + offset),
+                    orders,
+                    sides,
+                    &priority,
+                );
+                if let Some(candidate) = trial.filter(|candidate| {
+                    best.as_ref().is_none_or(|current| {
+                        candidate_rank(candidate) + 1e-6 < candidate_rank(current)
+                    })
+                }) {
+                    best = Some(candidate);
+                }
+                if best
+                    .as_ref()
+                    .is_some_and(|candidate| candidate.hard_valid && candidate.crossings == 0)
                 {
-                    let trial = router::route_candidate_prioritized(
-                        graph,
-                        positions.clone(),
-                        spacing,
-                        variant.wrapping_add(8 + index * 2 + offset),
-                        orders,
-                        sides,
-                        &priority,
-                    );
-                    if let Some(candidate) = trial.filter(|candidate| {
-                        best.as_ref().is_none_or(|current| {
-                            candidate_rank(candidate) + 1e-6 < candidate_rank(current)
-                        })
-                    }) {
-                        best = Some(candidate);
-                    }
-                    if best
-                        .as_ref()
-                        .is_some_and(|candidate| candidate.hard_valid && candidate.crossings == 0)
-                    {
-                        return best;
-                    }
+                    return best;
                 }
             }
         }
@@ -444,18 +575,12 @@ fn candidate_rank(c: &Candidate) -> f64 {
     let bounds = &c.result["optimized"]["graphBounds"];
     let w = bounds["width"].as_f64().unwrap_or(1.0);
     let h = bounds["height"].as_f64().unwrap_or(1.0);
-    let group_direction_penalty = c.result["optimized"]["quality"]["directionPreferencePenalty"]
-        .as_u64()
-        .unwrap_or(0) as f64;
-    // Prefer inbound Group interfaces on the left and outbound interfaces on
-    // the right, while allowing route quality and hard geometry to win.
-    let bends = c.result["optimized"]["quality"]["bends"]
-        .as_u64()
-        .unwrap_or(0) as f64;
-    rank + c.crossings as f64 * 1e15
-        + router::layout_target_score(w, h, c.length)
-        + bends * 0.01
-        + group_direction_penalty
+    let score = c.result["optimized"]["quality"]["overallScore"]
+        .as_f64()
+        .unwrap_or_else(|| router::layout_target_score(w, h, c.length));
+    // Geometry feasibility and crossings stay lexicographically ahead of the
+    // unified soft score. All feasible candidates use exactly the same score.
+    rank + c.crossings as f64 * 1e15 + score
 }
 fn transformed(
     base: &HashMap<String, Point>,
@@ -646,25 +771,26 @@ fn reorder_group_ports(
             aggregate[slot] = port.clone();
         }
         next.insert(key, aggregate);
-    } else if let Some(node) = graph.nodes.iter().find(|node| node.id == node_id) {
-        if node.groups.len() > 1 && node.groups.iter().all(|group| group.order == "variable") {
-            let aggregate = node
-                .groups
-                .iter()
-                .filter(|group| !graph::is_anchor_group(group))
-                .flat_map(|group| {
-                    if group.id == group_id {
-                        moved.to_vec()
-                    } else {
-                        orders
-                            .get(&group.id)
-                            .cloned()
-                            .unwrap_or_else(|| group.port_ids.clone())
-                    }
-                })
-                .collect();
-            next.insert(key, aggregate);
-        }
+    } else if let Some(node) = graph.nodes.iter().find(|node| node.id == node_id)
+        && node.groups.len() > 1
+        && node.groups.iter().all(|group| group.order == "variable")
+    {
+        let aggregate = node
+            .groups
+            .iter()
+            .filter(|group| !graph::is_anchor_group(group))
+            .flat_map(|group| {
+                if group.id == group_id {
+                    moved.to_vec()
+                } else {
+                    orders
+                        .get(&group.id)
+                        .cloned()
+                        .unwrap_or_else(|| group.port_ids.clone())
+                }
+            })
+            .collect();
+        next.insert(key, aggregate);
     }
     next
 }
@@ -711,17 +837,16 @@ fn refine_port_variables(
                             continue;
                         }
                         spent += 1;
-                        if let Some(candidate) = route_position(
+                        if let Some(candidate) = route_position_competitive(
                             graph,
                             best.positions.clone(),
                             spacing,
                             variant + spent,
                             Some(&orders),
                             Some(&best.sides),
-                        ) {
-                            if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local) {
-                                local = candidate;
-                            }
+                        ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local)
+                        {
+                            local = candidate;
                         }
                     }
                 }
@@ -761,17 +886,16 @@ fn refine_port_variables(
             let mut sides = best.sides.clone();
             sides.insert(port.clone(), *side);
             spent += 1;
-            if let Some(candidate) = route_position(
+            if let Some(candidate) = route_position_competitive(
                 graph,
                 best.positions.clone(),
                 spacing,
                 variant + spent,
                 Some(&best.orders),
                 Some(&sides),
-            ) {
-                if candidate_rank(&candidate) + 1e-6 < candidate_rank(&best) {
-                    best = candidate;
-                }
+            ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&best)
+            {
+                best = candidate;
             }
         }
     }
@@ -903,9 +1027,8 @@ fn refine_geometry_trial(
     }
     for node_variants in &variants {
         let mut alternatives: Vec<_> = node_variants.iter().skip(1).cloned().collect();
-        alternatives.sort_by(|a, b| {
-            joint_proposal_rank(graph, &positions, a, sides, spacing)
-                .total_cmp(&joint_proposal_rank(graph, &positions, b, sides, spacing))
+        sort_by_score_once(&mut alternatives, |candidate| {
+            joint_proposal_rank(graph, &positions, candidate, sides, spacing)
         });
         alternatives.truncate((budget / 4).max(1));
         for candidate in alternatives {
@@ -919,9 +1042,8 @@ fn refine_geometry_trial(
         .into_iter()
         .filter(|candidate| !prioritized_keys.contains(&port_reorder_key(candidate)))
         .collect();
-    compound.sort_by(|a, b| {
-        joint_proposal_rank(graph, &positions, a, sides, spacing)
-            .total_cmp(&joint_proposal_rank(graph, &positions, b, sides, spacing))
+    sort_by_score_once(&mut compound, |candidate| {
+        joint_proposal_rank(graph, &positions, candidate, sides, spacing)
     });
     prioritized.extend(compound);
     let trial_limit = budget.max(1).min(prioritized.len());
@@ -1010,17 +1132,16 @@ fn refine_joint_compactness(
                 let mut sides = best.sides.clone();
                 sides.insert(port.clone(), *side);
                 checked += 1;
-                if let Some(candidate) = route_position(
+                if let Some(candidate) = route_position_competitive(
                     graph,
                     best.positions.clone(),
                     spacing,
                     round + checked,
                     Some(&best.orders),
                     Some(&sides),
-                ) {
-                    if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best) {
-                        local_best = candidate;
-                    }
+                ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best)
+                {
+                    local_best = candidate;
                 }
             }
             best = local_best;
@@ -1059,17 +1180,16 @@ fn refine_joint_compactness(
                             continue;
                         }
                         checked += 1;
-                        if let Some(candidate) = route_position(
+                        if let Some(candidate) = route_position_competitive(
                             graph,
                             positions,
                             spacing,
                             round + checked,
                             Some(&best.orders),
                             Some(&best.sides),
-                        ) {
-                            if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best) {
-                                local_best = candidate;
-                            }
+                        ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best)
+                        {
+                            local_best = candidate;
                         }
                     }
                     if candidate_rank(&local_best) + 1e-6 < candidate_rank(&best) {
@@ -1155,17 +1275,16 @@ fn refine_joint_compactness(
                         continue;
                     }
                     checked += 1;
-                    if let Some(candidate) = route_position(
+                    if let Some(candidate) = route_position_competitive(
                         graph,
                         positions,
                         spacing,
                         round + checked,
                         Some(&best.orders),
                         Some(&best.sides),
-                    ) {
-                        if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best) {
-                            local_best = candidate;
-                        }
+                    ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best)
+                    {
+                        local_best = candidate;
                     }
                 }
             }
@@ -1184,10 +1303,10 @@ fn refine_joint_compactness(
                 continue;
             };
             for target in graph::edge_targets(edge) {
-                if let Some(destination) = graph.node_by_port.get(&target).copied() {
-                    if source != destination {
-                        pair_ids.insert((source.min(destination), source.max(destination)));
-                    }
+                if let Some(destination) = graph.node_by_port.get(&target).copied()
+                    && source != destination
+                {
+                    pair_ids.insert((source.min(destination), source.max(destination)));
                 }
             }
         }
@@ -1245,17 +1364,16 @@ fn refine_joint_compactness(
                     continue;
                 }
                 checked += 1;
-                if let Some(candidate) = route_position(
+                if let Some(candidate) = route_position_competitive(
                     graph,
                     positions,
                     spacing,
                     round + checked,
                     Some(&best.orders),
                     Some(&best.sides),
-                ) {
-                    if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best) {
-                        local_best = candidate;
-                    }
+                ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best)
+                {
+                    local_best = candidate;
                 }
             }
             // Position swaps are only meaningful within the same geometric
@@ -1270,17 +1388,16 @@ fn refine_joint_compactness(
                 );
                 if position_seen.insert(key) {
                     checked += 1;
-                    if let Some(candidate) = route_position(
+                    if let Some(candidate) = route_position_competitive(
                         graph,
                         positions,
                         spacing,
                         round + checked,
                         Some(&best.orders),
                         Some(&best.sides),
-                    ) {
-                        if candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best) {
-                            local_best = candidate;
-                        }
+                    ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&local_best)
+                    {
+                        local_best = candidate;
                     }
                 }
             }
@@ -1303,13 +1420,12 @@ fn refine_joint_compactness(
                     continue;
                 };
                 for target in graph::edge_targets(edge) {
-                    if let Some(destination) = graph.node_by_port.get(&target).copied() {
-                        if source != destination
-                            && graph.nodes[source].container_group_id
-                                == graph.nodes[destination].container_group_id
-                        {
-                            related.insert((source.min(destination), source.max(destination)));
-                        }
+                    if let Some(destination) = graph.node_by_port.get(&target).copied()
+                        && source != destination
+                        && graph.nodes[source].container_group_id
+                            == graph.nodes[destination].container_group_id
+                    {
+                        related.insert((source.min(destination), source.max(destination)));
                     }
                 }
             }
@@ -1417,9 +1533,8 @@ fn refine_joint_compactness(
                         ));
                     }
                 }
-                arrangements.sort_by(|a, b| {
-                    joint_position_rank(graph, &a.0, spacing)
-                        .total_cmp(&joint_position_rank(graph, &b.0, spacing))
+                sort_by_score_once(&mut arrangements, |arrangement| {
+                    joint_position_rank(graph, &arrangement.0, spacing)
                 });
                 arrangements.truncate(4);
                 for (positions, first_id, second_id) in arrangements {
@@ -1445,10 +1560,9 @@ fn refine_joint_compactness(
                         &trial_orders,
                         &trial_sides,
                         &[first_id, second_id],
-                    ) {
-                        if candidate_rank(&candidate) + 1e-6 < candidate_rank(&best) {
-                            best = candidate;
-                        }
+                    ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&best)
+                    {
+                        best = candidate;
                     }
                     // Moving a Group's internal Nodes changes the frame; the
                     // best external peer arrangement may need to move with it.
@@ -1471,10 +1585,9 @@ fn refine_joint_compactness(
                             &trial_orders,
                             &trial_sides,
                             &[first_id, second_id],
-                        ) {
-                            if candidate_rank(&candidate) + 1e-6 < candidate_rank(&best) {
-                                best = candidate;
-                            }
+                        ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&best)
+                        {
+                            best = candidate;
                         }
                     }
                 }
@@ -1707,7 +1820,7 @@ fn fit_target_envelope(graph: &ResolvedGraph, seed: Candidate, spacing: f64) -> 
             }
         }
         checked += 1;
-        if let Some(candidate) = route_position(
+        if let Some(candidate) = route_position_competitive(
             graph,
             positions,
             spacing,
@@ -1810,7 +1923,7 @@ fn compact_external_rows(
                     }
                 }
                 checked += 1;
-                if let Some(candidate) = route_position(
+                if let Some(candidate) = route_position_competitive(
                     graph,
                     positions,
                     spacing,
@@ -1831,6 +1944,20 @@ fn compact_external_rows(
         }
     }
     (best, checked)
+}
+
+// External peers have two complementary moves: assign them to a side/row of
+// the Group, then compact their rows toward the Group's centre. Run both over
+// one evolving incumbent and share the same exact-route gate so stage 30 does
+// not restart from an unrelated snapshot.
+fn refine_external_layout(
+    graph: &ResolvedGraph,
+    seed: Candidate,
+    spacing: f64,
+) -> (Candidate, usize) {
+    let (fitted, fit_checks) = fit_target_envelope(graph, seed, spacing);
+    let (compacted, compact_checks) = compact_external_rows(graph, fitted, spacing);
+    (compacted, fit_checks + compact_checks)
 }
 
 fn compact_target_height(
@@ -1884,16 +2011,11 @@ fn candidate_state_key(candidate: &Candidate) -> String {
     )
 }
 
-// Keep the joint search multi-objective. A single weighted score is useful for
-// choosing the final result, but using it to prune every intermediate state
-// discards layouts that trade a little area for a much shorter route (or the
-// reverse) before their next Node/Port move can realize the improvement.
-fn joint_objectives(candidate: &Candidate) -> [f64; 6] {
+// Keep hard feasibility/crossings separate, then use the same unified score
+// used by final selection. Action-family retention below still preserves
+// intermediate structural moves that need a follow-up Node/Port change.
+fn joint_objectives(candidate: &Candidate) -> [f64; 2] {
     let layout = &candidate.result["optimized"];
-    let bounds = &layout["graphBounds"];
-    let width = bounds["width"].as_f64().unwrap_or(f64::INFINITY);
-    let height = bounds["height"].as_f64().unwrap_or(f64::INFINITY);
-    let bends = layout["quality"]["bends"].as_u64().unwrap_or(u64::MAX) as f64;
     let constraint_cost = if candidate.hard_valid {
         candidate.crossings as f64
     } else {
@@ -1901,17 +2023,15 @@ fn joint_objectives(candidate: &Candidate) -> [f64; 6] {
     };
     [
         constraint_cost,
-        candidate.length,
-        width * height,
-        (width - router::TARGET_WIDTH).max(0.0),
-        (height - router::TARGET_HEIGHT).max(0.0),
-        bends,
+        layout["quality"]["overallScore"]
+            .as_f64()
+            .unwrap_or(f64::INFINITY),
     ]
 }
 
 fn select_joint_frontier(pool: Vec<(usize, usize, Candidate)>, limit: usize) -> Vec<Candidate> {
     let mut unique = HashSet::new();
-    let mut items: Vec<(usize, usize, Candidate, [f64; 6])> = pool
+    let mut items: Vec<(usize, usize, Candidate, [f64; 2])> = pool
         .into_iter()
         .filter_map(|(parent, kind, candidate)| {
             unique.insert(candidate_state_key(&candidate)).then(|| {
@@ -1932,7 +2052,7 @@ fn select_joint_frontier(pool: Vec<(usize, usize, Candidate)>, limit: usize) -> 
         let dominated = (0..items.len()).any(|j| {
             j != i && {
                 let mut strictly_better = false;
-                for objective in 0..6 {
+                for objective in 0..2 {
                     if items[j].3[objective] > items[i].3[objective] + 1e-9 {
                         return false;
                     }
@@ -1947,15 +2067,10 @@ fn select_joint_frontier(pool: Vec<(usize, usize, Candidate)>, limit: usize) -> 
             pareto.push(i);
         }
     }
-    if pareto.len() <= limit {
-        return pareto.into_iter().map(|i| items[i].2.clone()).collect();
-    }
-
-    // NSGA-style crowding distance retains objective extremes and the useful
-    // trade-offs between them. Route length, area, overflow and bends are not
-    // forced into one lossy score until final result selection.
+    // Keep diversity across feasibility and overall score while action-family
+    // retention below protects useful intermediate structural moves.
     let mut crowding = vec![0.0f64; items.len()];
-    for objective in 0..6 {
+    for objective in 0..2 {
         let mut order = pareto.clone();
         order.sort_by(|a, b| items[*a].3[objective].total_cmp(&items[*b].3[objective]));
         let min = items[order[0]].3[objective];
@@ -1997,18 +2112,24 @@ fn select_joint_frontier(pool: Vec<(usize, usize, Candidate)>, limit: usize) -> 
             .collect();
         family
             .sort_by(|a, b| candidate_rank(&items[*a].2).total_cmp(&candidate_rank(&items[*b].2)));
-        if let Some(index) = family.into_iter().find(|index| {
-            let (parent, _, candidate, _) = &items[*index];
-            parents.get(parent).copied().unwrap_or(0) < 2
-                && !selected_keys.contains(&candidate_state_key(candidate))
-        }) {
+        let family_limit = if kind == 12 { 4 } else { 1 };
+        let mut kept = 0usize;
+        for index in family {
             let (parent, _, candidate, _) = &items[index];
-            selected_keys.insert(candidate_state_key(candidate));
+            if parents.get(parent).copied().unwrap_or(0) >= 2
+                || !selected_keys.insert(candidate_state_key(candidate))
+            {
+                continue;
+            }
             selected.push(index);
             *parents.entry(*parent).or_default() += 1;
-            if selected.len() == limit {
+            kept += 1;
+            if kept >= family_limit || selected.len() == limit {
                 break;
             }
+        }
+        if selected.len() == limit {
+            break;
         }
     }
     for index in pareto {
@@ -2136,7 +2257,11 @@ fn push_chain_candidates(
         }
     };
     let initial_displaced = HashMap::<usize, usize>::from([(target_index, 0)]);
-    let mut frontier = VecDeque::from([(next, initial_displaced, false)]);
+    // The requested Node has already moved, even if its sweep does not hit a
+    // blocker. Treat that as a valid terminal candidate; otherwise free-space
+    // moves (including a legal landing on another side of a Group) vanished
+    // unless they happened to push a second Node.
+    let mut frontier = VecDeque::from([(next, initial_displaced, true)]);
     let mut results = Vec::new();
     let mut seen = HashSet::new();
     let mut result_seen = HashSet::new();
@@ -2371,10 +2496,12 @@ fn push_contact_moves(
             }
         }
     }
-    // Also offer the nearest legal position beside the Group boundary. This
-    // lets an outside Node sweep inward through the external row, while the
-    // swept-body resolver above pushes those external peers perpendicular to
-    // the motion. It never places an outside Node inside the Group.
+    // Offer legal positions on every side of each Group. Restricting an
+    // external Node to the nearest side traps it on its initial side of the
+    // Group: e.g. a peer above the Group can never be proposed below it, and a
+    // peer left of the Group can never move to its right. The swept-body
+    // resolver may push colliding external peers; exact geometry still rejects
+    // any final placement that overlaps the Group or violates clearance.
     if target.container_group_id.is_none() {
         let groups = geometry::group_bounds(graph, &geom.bounds, spacing);
         for group in &graph.container_groups {
@@ -2385,32 +2512,28 @@ fn push_contact_moves(
             let right = bounds.x + bounds.width + target.width * 0.5 + 2.0 * spacing;
             let top = bounds.y - target.height * 0.5 - 2.0 * spacing;
             let bottom = bounds.y + bounds.height + target.height * 0.5 + 2.0 * spacing;
-            let center_x = bounds.x + bounds.width * 0.5;
-            let center_y = bounds.y + bounds.height * 0.5;
-            let destination = if center.x < center_x {
+            for destination in [
                 Point {
                     x: left,
                     y: center.y,
-                }
-            } else if center.x > center_x {
+                },
                 Point {
                     x: right,
                     y: center.y,
-                }
-            } else if center.y < center_y {
+                },
                 Point {
                     x: center.x,
                     y: top,
-                }
-            } else {
+                },
                 Point {
                     x: center.x,
                     y: bottom,
+                },
+            ] {
+                let delta = (destination.x - center.x, destination.y - center.y);
+                if delta.0.abs() + delta.1.abs() > spacing * 0.25 {
+                    moves.push(delta);
                 }
-            };
-            let delta = (destination.x - center.x, destination.y - center.y);
-            if delta.0.abs() + delta.1.abs() > spacing * 0.25 {
-                moves.push(delta);
             }
         }
     }
@@ -2560,6 +2683,97 @@ fn joint_neighbor_states(graph: &ResolvedGraph, state: &Candidate, spacing: f64)
             }
         }
     }
+    // Pair independent one-Node relocations before routing. A coupled move can
+    // reduce the whole graph's width/height product even when either half by
+    // itself makes the envelope temporarily worse, so a one-move-at-a-time
+    // beam can discard the useful combination before it is ever evaluated.
+    let mut single_node_moves = HashMap::<String, Vec<JointState>>::new();
+    for (_, proposal) in out.iter().filter(|(kind, _)| (0..=4).contains(kind)) {
+        let changed: Vec<_> = nodes
+            .iter()
+            .filter_map(|node| {
+                let before = state.positions.get(&node.id)?;
+                let after = proposal.0.get(&node.id)?;
+                ((before.x - after.x).abs() > 1e-6 || (before.y - after.y).abs() > 1e-6)
+                    .then(|| node.id.clone())
+            })
+            .collect();
+        if changed.len() == 1 {
+            single_node_moves
+                .entry(changed[0].clone())
+                .or_default()
+                .push(proposal.clone());
+        }
+    }
+    for (node_id, proposals) in single_node_moves.iter_mut() {
+        let Some(origin) = state.positions.get(node_id) else {
+            continue;
+        };
+        let mut by_direction = HashMap::<(i8, i8), Vec<(f64, JointState)>>::new();
+        for proposal in proposals.drain(..) {
+            let Some(destination) = proposal.0.get(node_id) else {
+                continue;
+            };
+            let dx = (destination.x - origin.x).signum() as i8;
+            let dy = (destination.y - origin.y).signum() as i8;
+            let rank = joint_position_rank(graph, &proposal.0, spacing);
+            by_direction
+                .entry((dx, dy))
+                .or_default()
+                .push((rank, proposal));
+        }
+        let mut diverse = Vec::new();
+        for moves in by_direction.values_mut() {
+            moves.sort_by(|a, b| a.0.total_cmp(&b.0));
+            diverse.extend(moves.drain(..).take(2).map(|(_, proposal)| proposal));
+        }
+        sort_by_score_once(&mut diverse, |proposal| {
+            joint_position_rank(graph, &proposal.0, spacing)
+        });
+        *proposals = diverse;
+    }
+    let moved_ids: Vec<_> = single_node_moves.keys().cloned().collect();
+    let mut paired_moves = Vec::<(f64, String, JointState)>::new();
+    for left in 0..moved_ids.len() {
+        for right in left + 1..moved_ids.len() {
+            for first in &single_node_moves[&moved_ids[left]] {
+                for second in &single_node_moves[&moved_ids[right]] {
+                    let mut positions = state.positions.clone();
+                    if let Some(point) = first.0.get(&moved_ids[left]) {
+                        positions.insert(moved_ids[left].clone(), *point);
+                    }
+                    if let Some(point) = second.0.get(&moved_ids[right]) {
+                        positions.insert(moved_ids[right].clone(), *point);
+                    }
+                    let proposal = (positions, state.orders.clone(), state.sides.clone());
+                    let rank = joint_position_rank(graph, &proposal.0, spacing);
+                    paired_moves.push((
+                        rank,
+                        format!("{}|{}", moved_ids[left], moved_ids[right]),
+                        proposal,
+                    ));
+                }
+            }
+        }
+    }
+    paired_moves.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut paired_seen = HashSet::new();
+    let mut pair_counts = HashMap::<String, usize>::new();
+    let selected_pairs: Vec<_> = paired_moves
+        .into_iter()
+        .filter(|(_, pair, proposal)| {
+            let count = pair_counts.entry(pair.clone()).or_default();
+            if *count >= 2 || !paired_seen.insert(joint_state_key(proposal)) {
+                return false;
+            }
+            *count += 1;
+            true
+        })
+        .take(96)
+        .collect();
+    for (_, _, proposal) in selected_pairs {
+        out.push((12, proposal));
+    }
     // Add a bounded set of pairwise compound candidates for graph-connected
     // Nodes. First shortlist structural moves cheaply, then consider only the
     // best two endpoint-distance Port reorders per affected group. The earlier
@@ -2569,9 +2783,8 @@ fn joint_neighbor_states(graph: &ResolvedGraph, state: &Candidate, spacing: f64)
         geometric_by_kind[item.0].push(item.clone());
     }
     for moves in &mut geometric_by_kind {
-        moves.sort_by(|a, b| {
-            joint_position_rank(graph, &a.1.0, spacing)
-                .total_cmp(&joint_position_rank(graph, &b.1.0, spacing))
+        sort_by_score_once(moves, |movement| {
+            joint_position_rank(graph, &movement.1.0, spacing)
         });
         moves.truncate(4);
     }
@@ -2674,7 +2887,9 @@ fn refine_push_chains(
             break;
         };
         let mut proposals = Vec::<(f64, String, u8, JointState)>::new();
+        let mut by_target = Vec::<(String, Vec<JointState>)>::new();
         for node in &graph.nodes {
+            let mut target_moves = Vec::new();
             for (dx, dy) in push_contact_moves(graph, &geom, &best.positions, &node.id, spacing) {
                 for positions in
                     push_chain_candidates(graph, &geom, &best.positions, &node.id, dx, dy, spacing)
@@ -2693,14 +2908,122 @@ fn refine_push_chains(
                     } else {
                         3
                     };
-                    proposals.push((rank, node.id.clone(), direction, state));
+                    proposals.push((rank, node.id.clone(), direction, state.clone()));
+                    target_moves.push(state);
+                }
+            }
+            sort_by_score_once(&mut target_moves, |state| {
+                joint_proposal_rank(graph, &state.0, &state.1, &state.2, spacing)
+            });
+            // Keep alternatives from a wider contact neighborhood. A farther
+            // Group-side landing may be worse as a single move but valuable
+            // when paired with another external Node's displacement.
+            target_moves.truncate(12);
+            if !target_moves.is_empty() {
+                by_target.push((node.id.clone(), target_moves));
+            }
+        }
+
+        // Two independent pushes may only become useful together. Previously
+        // this stage accepted a push only when that single push improved the
+        // score, so a temporarily neutral/worse first move could never combine
+        // with a second move that reduces the overall footprint (for example,
+        // moving one external Node right while another yields downward).
+        // Compose bounded pairs, including chains that move the same blocker.
+        // Shared displacements add as vectors; exact geometry and routing reject
+        // combinations that collide or create an invalid route.
+        let changed_nodes = |positions: &HashMap<String, Point>| {
+            positions
+                .iter()
+                .filter_map(|(id, point)| {
+                    let before = best.positions.get(id)?;
+                    ((point.x - before.x).abs() > 1e-6 || (point.y - before.y).abs() > 1e-6)
+                        .then(|| id.clone())
+                })
+                .collect::<HashSet<_>>()
+        };
+        let mut compound = Vec::<(f64, String, u8, JointState)>::new();
+        for left in 0..by_target.len() {
+            for right in left + 1..by_target.len() {
+                for first in &by_target[left].1 {
+                    let first_changed = changed_nodes(&first.0);
+                    if first_changed.is_empty() {
+                        continue;
+                    }
+                    for second in &by_target[right].1 {
+                        let second_changed = changed_nodes(&second.0);
+                        if second_changed.is_empty() {
+                            continue;
+                        }
+                        let mut positions = best.positions.clone();
+                        for id in first_changed.union(&second_changed) {
+                            let Some(base) = best.positions.get(id).copied() else {
+                                continue;
+                            };
+                            let first_delta = first
+                                .0
+                                .get(id)
+                                .map_or((0.0, 0.0), |point| (point.x - base.x, point.y - base.y));
+                            let second_delta = second
+                                .0
+                                .get(id)
+                                .map_or((0.0, 0.0), |point| (point.x - base.x, point.y - base.y));
+                            let combined = Point {
+                                x: base.x + first_delta.0 + second_delta.0,
+                                y: base.y + first_delta.1 + second_delta.1,
+                            };
+                            if (combined.x - base.x).abs() > 1e-6
+                                || (combined.y - base.y).abs() > 1e-6
+                            {
+                                positions.insert(id.clone(), combined);
+                            }
+                        }
+                        let state = (positions, best.orders.clone(), best.sides.clone());
+                        let key = joint_state_key(&state);
+                        if !seen.insert(key) {
+                            continue;
+                        }
+                        let rank =
+                            joint_proposal_rank(graph, &state.0, &state.1, &state.2, spacing);
+                        compound.push((
+                            rank,
+                            format!("{}+{}", by_target[left].0, by_target[right].0),
+                            4,
+                            state,
+                        ));
+                    }
                 }
             }
         }
+        compound.sort_by(|a, b| a.0.total_cmp(&b.0));
+        compound.truncate(512);
+        proposals.extend(compound);
         proposals.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let limit = route_budget.saturating_sub(checked).min(48);
+        let limit = route_budget.saturating_sub(checked).min(128);
         let mut selected = Vec::with_capacity(limit);
         let mut families = HashSet::new();
+        // Keep both individual pushes and composed pushes in the exact-route
+        // budget; neither family should starve the other by rank alone.
+        let singles_quota = limit.div_ceil(2);
+        for proposal in proposals.iter().filter(|proposal| proposal.2 < 4) {
+            if selected.len() >= singles_quota {
+                break;
+            }
+            if families.insert((proposal.1.clone(), proposal.2)) {
+                selected.push(proposal.3.clone());
+            }
+        }
+        let compound_quota = limit.saturating_sub(selected.len());
+        let mut compound_selected = 0usize;
+        for proposal in proposals.iter().filter(|proposal| proposal.2 == 4) {
+            if compound_selected >= compound_quota || selected.len() >= limit {
+                break;
+            }
+            if families.insert((proposal.1.clone(), proposal.2)) {
+                selected.push(proposal.3.clone());
+                compound_selected += 1;
+            }
+        }
         for proposal in &proposals {
             if selected.len() >= limit {
                 break;
@@ -2733,10 +3056,9 @@ fn refine_push_chains(
                 round.wrapping_mul(route_budget).wrapping_add(checked),
                 Some(&state.1),
                 Some(&state.2),
-            ) {
-                if candidate_rank(&candidate) + 1e-6 < candidate_rank(&round_best) {
-                    round_best = candidate;
-                }
+            ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&round_best)
+            {
+                round_best = candidate;
             }
         }
         if candidate_rank(&round_best) + 1e-6 >= candidate_rank(&best) {
@@ -2760,7 +3082,6 @@ fn joint_position_rank(
     let mut right = f64::NEG_INFINITY;
     let mut top = f64::INFINITY;
     let mut bottom = f64::NEG_INFINITY;
-    let mut centers = HashMap::new();
     for node in &graph.nodes {
         let Some(center) = positions.get(&node.id).copied() else {
             continue;
@@ -2771,7 +3092,6 @@ fn joint_position_rank(
         right = right.max(center.x + width * 0.5);
         top = top.min(center.y - height * 0.5);
         bottom = bottom.max(center.y + height * 0.5);
-        centers.insert(node.id.clone(), center);
     }
     let mut length = 0.0;
     for edge in &graph.edges {
@@ -2786,8 +3106,8 @@ fn joint_position_rank(
                 continue;
             }
             if let (Some(a), Some(b)) = (
-                centers.get(&graph.nodes[source].id),
-                centers.get(&graph.nodes[target].id),
+                positions.get(&graph.nodes[source].id),
+                positions.get(&graph.nodes[target].id),
             ) {
                 length += (a.x - b.x).abs() + (a.y - b.y).abs();
             }
@@ -2798,6 +3118,12 @@ fn joint_position_rank(
     router::layout_target_score(width, height, length)
 }
 
+fn sort_by_score_once<T>(items: &mut Vec<T>, mut score: impl FnMut(&T) -> f64) {
+    let mut scored: Vec<(f64, T)> = items.drain(..).map(|item| (score(&item), item)).collect();
+    scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+    items.extend(scored.into_iter().map(|(_, item)| item));
+}
+
 fn joint_proposal_rank(
     graph: &ResolvedGraph,
     positions: &HashMap<String, Point>,
@@ -2805,23 +3131,27 @@ fn joint_proposal_rank(
     sides: &HashMap<String, Side>,
     spacing: f64,
 ) -> f64 {
+    let started = Instant::now();
     let node_rank = joint_position_rank(graph, positions, spacing);
-    let Ok(geom) = geometry::geometry_for(graph, positions, orders, sides) else {
-        return node_rank;
-    };
-    let mut endpoint_length = 0.0;
-    for edge in &graph.edges {
-        let Some(source) = geom.ports.get(&edge.source_port_id) else {
-            continue;
-        };
-        for target_id in graph::edge_targets(edge) {
-            let Some(target) = geom.ports.get(&target_id) else {
+    let rank = if let Ok(geom) = geometry::geometry_for(graph, positions, orders, sides) {
+        let mut endpoint_length = 0.0;
+        for edge in &graph.edges {
+            let Some(source) = geom.ports.get(&edge.source_port_id) else {
                 continue;
             };
-            endpoint_length += (source.x - target.x).abs() + (source.y - target.y).abs();
+            for target_id in graph::edge_targets(edge) {
+                let Some(target) = geom.ports.get(&target_id) else {
+                    continue;
+                };
+                endpoint_length += (source.x - target.x).abs() + (source.y - target.y).abs();
+            }
         }
-    }
-    node_rank + endpoint_length / router::TARGET_WIDTH.max(router::TARGET_HEIGHT)
+        node_rank + endpoint_length / router::TARGET_WIDTH.max(router::TARGET_HEIGHT)
+    } else {
+        joint_position_rank(graph, positions, spacing)
+    };
+    router::record_joint_proposal_rank(started.elapsed().as_micros() as u64);
+    rank
 }
 
 // Keep a small beam of complete routed states instead of requiring every
@@ -2844,6 +3174,7 @@ fn refine_joint_beam(
     let mut frontier = seeds;
     let mut checked = 0usize;
     let mut seen = HashSet::new();
+    let mut routed_proposals = HashSet::new();
     for depth in 0..depth_limit {
         // Reserve exact-route work for every remaining layer. Without this,
         // the root state's large neighborhood can consume the entire budget,
@@ -2859,20 +3190,24 @@ fn refine_joint_beam(
             let per_state_limit = (layer_budget / frontier.len().max(1))
                 .max(1)
                 .min(proposals.len());
-            let mut buckets: Vec<Vec<JointState>> = (0..12).map(|_| Vec::new()).collect();
+            let mut buckets: Vec<Vec<JointState>> = (0..13).map(|_| Vec::new()).collect();
             for (kind, proposal) in proposals {
                 buckets[kind].push(proposal);
             }
             for (kind, bucket) in buckets.iter_mut().enumerate() {
+                // Several move generators can describe the same complete
+                // Node/Port state (for example, align and stack can coincide
+                // on an already aligned Node). Score and route that state only
+                // once per move family.
+                let mut unique = HashSet::with_capacity(bucket.len());
+                bucket.retain(|proposal| unique.insert(joint_state_key(proposal)));
                 if kind == 5 || kind >= 7 {
-                    bucket.sort_by(|a, b| {
-                        joint_proposal_rank(graph, &a.0, &a.1, &a.2, spacing)
-                            .total_cmp(&joint_proposal_rank(graph, &b.0, &b.1, &b.2, spacing))
+                    sort_by_score_once(bucket, |proposal| {
+                        joint_proposal_rank(graph, &proposal.0, &proposal.1, &proposal.2, spacing)
                     });
                 } else {
-                    bucket.sort_by(|a, b| {
-                        joint_position_rank(graph, &a.0, spacing)
-                            .total_cmp(&joint_position_rank(graph, &b.0, spacing))
+                    sort_by_score_once(bucket, |proposal| {
+                        joint_position_rank(graph, &proposal.0, spacing)
                     });
                 }
             }
@@ -2880,7 +3215,7 @@ fn refine_joint_beam(
             // starve stacked/aligned Node moves or Port actions before exact
             // routing gets a chance to evaluate their real consequences.
             let mut selected = Vec::with_capacity(per_state_limit);
-            let mut indices = [0usize; 12];
+            let mut indices = [0usize; 13];
             let mut keys = HashSet::new();
             let family_start = (depth + parent_index) % buckets.len();
             // Keep at least one Port-order successor alive from every parent
@@ -2899,6 +3234,37 @@ fn refine_joint_beam(
                     }
                 }
             }
+            // Preserve a jointly moved Node pair from every parent when the
+            // budget allows it; this is the action family that can realize a
+            // better envelope even when neither individual move is attractive.
+            if per_state_limit > 1 && !buckets[12].is_empty() {
+                let pair_quota = per_state_limit.min(2);
+                let mut pair_families = HashSet::new();
+                let mut selected_pairs = 0usize;
+                while indices[12] < buckets[12].len()
+                    && selected_pairs < pair_quota
+                    && selected.len() < per_state_limit
+                {
+                    let proposal = buckets[12][indices[12]].clone();
+                    indices[12] += 1;
+                    let moved = graph
+                        .nodes
+                        .iter()
+                        .filter_map(|node| {
+                            let before = state.positions.get(&node.id)?;
+                            let after = proposal.0.get(&node.id)?;
+                            ((before.x - after.x).abs() > 1e-6 || (before.y - after.y).abs() > 1e-6)
+                                .then(|| node.id.clone())
+                        })
+                        .collect::<Vec<_>>();
+                    if pair_families.insert(moved.join("|"))
+                        && keys.insert(joint_state_key(&proposal))
+                    {
+                        selected.push((12, proposal));
+                        selected_pairs += 1;
+                    }
+                }
+            }
             while selected.len() < per_state_limit {
                 let before = selected.len();
                 for offset in 0..buckets.len() {
@@ -2906,7 +3272,7 @@ fn refine_joint_beam(
                         break;
                     }
                     let kind = (family_start + offset) % buckets.len();
-                    if kind == 5 {
+                    if kind == 5 || kind == 12 {
                         continue;
                     }
                     while indices[kind] < buckets[kind].len() {
@@ -2922,35 +3288,96 @@ fn refine_joint_beam(
                     break;
                 }
             }
-            for (kind, (positions, orders, sides)) in selected {
+            let mut tasks = Vec::new();
+            for (kind, state) in selected {
                 if checked >= budget {
                     break;
                 }
                 checked += 1;
-                // A stacked Node plus its Port permutation is a compound
-                // topology move. Evaluate it with conflict-directed routing;
-                // the ordinary four route schedules can otherwise reject
-                // the geometry before its compensating Port order gets a fair
-                // route search. Keep the cheaper path for other beam actions.
-                let routed = if kind == 8 || kind == 11 {
-                    route_position_adaptive(
-                        graph,
-                        positions,
-                        spacing,
-                        depth * budget + checked,
-                        Some(&orders),
-                        Some(&sides),
-                    )
-                } else {
-                    route_position(
-                        graph,
-                        positions,
-                        spacing,
-                        depth * budget + checked,
-                        Some(&orders),
-                        Some(&sides),
-                    )
-                };
+                let variant = depth * budget + checked;
+                let adaptive_route = kind == 8 || kind == 11 || kind == 12;
+                let proposal_key = joint_state_key(&state);
+                let route_key = format!(
+                    "{}:{}:{proposal_key}",
+                    if adaptive_route {
+                        "adaptive"
+                    } else {
+                        "competitive"
+                    },
+                    variant % 8
+                );
+                // The exact router is deterministic for a fixed Node/Port
+                // state, route policy and order variant. Deduplicate before
+                // routing, since checking `seen` after routing still paid the
+                // full A* cost for proposals reached through another parent.
+                if !routed_proposals.insert(route_key) {
+                    continue;
+                }
+                tasks.push((parent_index, kind, state, variant, adaptive_route));
+            }
+            let worker_count = thread::available_parallelism()
+                .map_or(1, |count| count.get())
+                .min(6)
+                .min(tasks.len().max(1));
+            let chunk_size = tasks.len().div_ceil(worker_count);
+            let routed_batches = thread::scope(|scope| {
+                let handles: Vec<_> = tasks
+                    .chunks(chunk_size)
+                    .map(|chunk| {
+                        scope.spawn(move || {
+                            router::reset_metrics();
+                            let results = chunk
+                                .iter()
+                                .map(
+                                    |(
+                                        parent,
+                                        kind,
+                                        (positions, orders, sides),
+                                        variant,
+                                        adaptive,
+                                    )| {
+                                        // A stacked Node plus its Port permutation is
+                                        // a compound topology move. Use conflict-
+                                        // directed routing only for those actions.
+                                        let candidate = if *adaptive {
+                                            route_position_adaptive(
+                                                graph,
+                                                positions.clone(),
+                                                spacing,
+                                                *variant,
+                                                Some(orders),
+                                                Some(sides),
+                                            )
+                                        } else {
+                                            route_position_competitive(
+                                                graph,
+                                                positions.clone(),
+                                                spacing,
+                                                *variant,
+                                                Some(orders),
+                                                Some(sides),
+                                            )
+                                        };
+                                        (*parent, *kind, candidate)
+                                    },
+                                )
+                                .collect::<Vec<_>>();
+                            (results, router::take_metrics())
+                        })
+                    })
+                    .collect();
+                let mut batches = Vec::with_capacity(handles.len());
+                for handle in handles {
+                    batches.push(handle.join().expect("parallel exact-route worker panicked"));
+                }
+                batches
+            });
+            let mut routed = Vec::new();
+            for (batch, metrics) in routed_batches {
+                router::merge_metrics(metrics);
+                routed.extend(batch);
+            }
+            for (parent_index, kind, routed) in routed {
                 if let Some(candidate) = routed {
                     let key = candidate_state_key(&candidate);
                     if !seen.insert(key) {
@@ -3041,14 +3468,27 @@ fn retain_joint_root(
 }
 
 pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse, String> {
+    router::reset_metrics();
     let started = Instant::now();
+    let mut stage_timings = Vec::new();
     let spacing = request.options.spacing;
     let population = request.options.population;
     let generations = request.options.generations;
     let finalists = request.options.finalists;
+    let stage_started = Instant::now();
     let graph = graph::resolve_graph(request.graph)?;
+    push_stage_timing(&mut stage_timings, "解析图与端口关系", stage_started, 1);
+    let stage_started = Instant::now();
     let mut base = seed_positions(&graph, spacing);
+    push_stage_timing(
+        &mut stage_timings,
+        "生成初始节点位置",
+        stage_started,
+        graph.nodes.len(),
+    );
+    let stage_started = Instant::now();
     let initial = route_position(&graph, base.clone(), spacing, 0, None, None);
+    push_stage_timing(&mut stage_timings, "初始布局精确布线", stage_started, 1);
     let mut joint_roots = Vec::<Candidate>::new();
     let mut best: Option<Candidate> = initial.clone();
     let mut gpu_elapsed = 0.0;
@@ -3062,9 +3502,17 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
         };
         let seed = request.options.seed.wrapping_add((generation as u32) * 997);
         let req = score_request(&graph, &base, spacing, seed, sigma, population);
+        let stage_started = Instant::now();
         let scored = gpu.score_candidates(req)?;
+        push_stage_timing(
+            &mut stage_timings,
+            &format!("第 {} 代 GPU 候选生成与评分", generation + 1),
+            stage_started,
+            population,
+        );
         gpu_elapsed += scored.elapsed_ms;
         evaluated += population;
+        let stage_started = Instant::now();
         let mut ranked: Vec<_> = scored
             .candidates
             .into_iter()
@@ -3072,7 +3520,16 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
             .collect();
         ranked.sort_by(|a, b| a.score.total_cmp(&b.score));
         ranked.truncate(finalists);
+        let finalists_count = ranked.len();
+        push_stage_timing(
+            &mut stage_timings,
+            &format!("第 {} 代候选排序与决赛筛选", generation + 1),
+            stage_started,
+            finalists_count,
+        );
         let mut generation_best: Option<Candidate> = None;
+        let stage_started = Instant::now();
+        let checked_before_routes = checked;
         for (offset, item) in ranked.into_iter().enumerate() {
             let positions: HashMap<String, Point> = graph
                 .nodes
@@ -3107,20 +3564,32 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
                 generation_best = Some(candidate);
             }
         }
+        push_stage_timing(
+            &mut stage_timings,
+            &format!("第 {} 代决赛候选精确布线", generation + 1),
+            stage_started,
+            checked - checked_before_routes,
+        );
         if let Some(candidate) = generation_best.take() {
+            let stage_started = Instant::now();
             let (refined, used) = refine_port_variables(&graph, candidate, spacing, generation, 24);
             checked += used;
             retain_joint_root(&mut joint_roots, refined.clone(), &graph, 12);
             generation_best = Some(refined);
+            push_stage_timing(
+                &mut stage_timings,
+                &format!("第 {} 代端口顺序与方向联合优化", generation + 1),
+                stage_started,
+                used,
+            );
         }
-        if let Some(candidate) = generation_best {
-            if best
+        if let Some(candidate) = generation_best
+            && best
                 .as_ref()
                 .is_none_or(|old| candidate_rank(&candidate) < candidate_rank(old))
-            {
-                base = candidate.positions.clone();
-                best = Some(candidate);
-            }
+        {
+            base = candidate.positions.clone();
+            best = Some(candidate);
         }
     }
     let mut best=best.ok_or_else(||format!("Algorithm B exhausted its configured search after {checked} exact route attempts and {} GPU candidates without producing a complete routed layout.",evaluated))?;
@@ -3128,6 +3597,8 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
     // around its occupied centre, then let exact routing and all hard checks
     // decide whether the move is accepted. No route or geometry is interpolated.
     let center = candidate_center(&best);
+    let stage_started = Instant::now();
+    let checked_before_scales = checked;
     for (sx, sy) in [
         (0.94, 1.0),
         (1.0, 0.94),
@@ -3152,29 +3623,54 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
             checked % 4,
             Some(&best.orders),
             Some(&best.sides),
-        ) {
-            if candidate_rank(&candidate) + 1e-6 < candidate_rank(&best) {
-                best = candidate;
-            }
+        ) && candidate_rank(&candidate) + 1e-6 < candidate_rank(&best)
+        {
+            best = candidate;
         }
     }
-    let (fitted, used) = fit_target_envelope(&graph, best, spacing);
-    checked += used;
-    best = fitted;
-    let (compacted, used) = compact_external_rows(&graph, best, spacing);
+    push_stage_timing(
+        &mut stage_timings,
+        "整体比例候选压缩与精确验收",
+        stage_started,
+        checked - checked_before_scales,
+    );
+    let stage_started = Instant::now();
+    let (compacted, used) = refine_external_layout(&graph, best, spacing);
     checked += used;
     best = compacted;
+    push_stage_timing(
+        &mut stage_timings,
+        "外部节点侧向拟合与行压缩",
+        stage_started,
+        used,
+    );
+    let stage_started = Instant::now();
     let (compacted, used) = compact_target_height(&graph, best, spacing);
     checked += used;
     best = compacted;
+    push_stage_timing(&mut stage_timings, "目标高度压缩", stage_started, used);
+    let stage_started = Instant::now();
     let (ported, used) = refine_port_variables(&graph, best.clone(), spacing, checked, 512);
     checked += used;
     if candidate_rank(&ported) + 1e-6 < candidate_rank(&best) {
         best = ported;
     }
+    push_stage_timing(
+        &mut stage_timings,
+        "全局端口顺序与方向优化",
+        stage_started,
+        used,
+    );
+    let stage_started = Instant::now();
     let (refined, used) = refine_joint_compactness(&graph, best, spacing);
     checked += used;
     best = refined;
+    push_stage_timing(
+        &mut stage_timings,
+        "节点位置与端口联合紧凑搜索",
+        stage_started,
+        used,
+    );
     // A wider, parent-preserving beam is needed for coupled improvements:
     // e.g. a geometrically neutral Node move can become valuable only after a
     // Port reorder or side change in the next layer. Keep the same exact-route
@@ -3182,17 +3678,29 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
     // locally attractive branch.
     let mut beam_seeds = joint_roots;
     beam_seeds.push(best);
+    let stage_started = Instant::now();
     let (searched, used) = refine_joint_beam(&graph, beam_seeds, spacing, 4, 21, 384);
     checked += used;
     best = searched;
-    let (pushed, used) = refine_push_chains(&graph, best, spacing, 48);
+    push_stage_timing(&mut stage_timings, "联合候选束搜索", stage_started, used);
+    let stage_started = Instant::now();
+    let (pushed, used) = refine_push_chains(&graph, best, spacing, 128);
     checked += used;
     best = pushed;
+    push_stage_timing(&mut stage_timings, "推挤链联合优化", stage_started, used);
     // A geometry defect is a score to improve, not a reason to erase the best
     // complete layout found. Report validation separately so callers can inspect
     // remaining issues and rerun with a larger search budget.
+    let stage_started = Instant::now();
     let initial_candidate = initial.unwrap_or_else(|| best.clone());
     let combined = with_optimized(initial_candidate.result, best.result);
+    let router_metrics = router::take_metrics();
+    push_stage_timing(
+        &mut stage_timings,
+        "结果组装与最终指标汇总",
+        stage_started,
+        1,
+    );
     Ok(LayoutResponse {
         contract_version: crate::contract::CONTRACT_VERSION,
         algorithm: "B".into(),
@@ -3203,5 +3711,21 @@ pub fn layout(request: LayoutRequest, gpu: &GpuEngine) -> Result<LayoutResponse,
         gpu_candidates: evaluated,
         exact_candidates: checked,
         hard_valid: best.hard_valid,
+        router_metrics,
+        stage_timings,
     })
+}
+
+fn push_stage_timing(
+    timings: &mut Vec<LayoutStageTiming>,
+    stage: &str,
+    started: Instant,
+    operations: usize,
+) {
+    timings.push(LayoutStageTiming {
+        order: timings.len() + 1,
+        stage: stage.to_owned(),
+        elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+        operations,
+    });
 }

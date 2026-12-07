@@ -5,12 +5,14 @@ import { FreePortGraphCanvas, freePortLayoutSnapshotKey, type FreePortLayoutResu
 import { DEFAULT_FREE_PORT_SPACING } from "../ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmA/freePortGraph.ts";
 import { algorithmBExamples } from "./algorithmBExamples";
 import { requestAlgorithmBLayout, type BackendLayout } from "./algorithmBJobClient";
+import { AlgorithmStageTimings } from "./AlgorithmStageTimings";
 import styles from "./page.module.css";
 
 type Run = { exampleId: string; backend: BackendLayout };
 
-function Metrics({ result, elapsed, gpuMeta }: { result: FreePortLayoutResult; elapsed?: number; gpuMeta?: BackendLayout }) {
+function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: { result: FreePortLayoutResult; elapsed?: number; elapsedLabel?: string; workMeta?: BackendLayout; showGpu?: boolean }) {
   const layout = result.optimized;
+  const routerMetrics = workMeta?.routerMetrics?.routeCandidateCalls ? workMeta.routerMetrics : undefined;
   const widthError = layout.graphBounds.width - 600, heightError = layout.graphBounds.height - 400;
   return <dl className={styles.algorithmBMetrics}>
     <div><dt>交叉</dt><dd>{layout.crossings}</dd></div>
@@ -19,7 +21,7 @@ function Metrics({ result, elapsed, gpuMeta }: { result: FreePortLayoutResult; e
     <div><dt>面积</dt><dd>{Math.round(layout.graphBounds.width * layout.graphBounds.height).toLocaleString()}</dd></div>
     <div><dt>总线长</dt><dd>{Math.round(layout.totalLength ?? 0).toLocaleString()}</dd></div>
     <div><dt>转折</dt><dd>{layout.quality?.bends ?? "—"}</dd></div>
-    <div><dt>总耗时</dt><dd>{elapsed === undefined ? "历史快照（未记录）" : `${(elapsed / 1000).toFixed(2)} 秒`}</dd></div>
+    {elapsedLabel || elapsed !== undefined ? <div><dt>总耗时</dt><dd>{elapsedLabel || `${((elapsed ?? 0) / 1000).toFixed(2)} 秒`}</dd></div> : null}
     {layout.geometryChecks ? <>
       <div><dt>节点间距</dt><dd>{layout.geometryChecks.pairwiseClear ? "通过" : "失败"}</dd></div>
       <div><dt>连线避开 Node</dt><dd>{layout.geometryChecks.routesClearOfNodes === false ? "失败" : "通过"}</dd></div>
@@ -33,7 +35,21 @@ function Metrics({ result, elapsed, gpuMeta }: { result: FreePortLayoutResult; e
       {layout.geometryChecks.routesClearOfNodes === false ? <div><dt>穿过 Node 的路线 ID</dt><dd>{layout.geometryFailureIds?.node?.join("、") || "—"}</dd></div> : null}
       {layout.geometryChecks.orthogonal ? null : <div><dt>非正交路线 ID</dt><dd>{layout.geometryFailureIds?.orthogonal.join("、") || "—"}</dd></div>}
     </> : null}
-    {gpuMeta ? <><div><dt>GPU</dt><dd>{gpuMeta.gpuDevice}</dd></div><div><dt>GPU 候选 / 精确复核</dt><dd>{gpuMeta.gpuCandidates} / {gpuMeta.exactCandidates}</dd></div><div><dt>GPU 计算耗时</dt><dd>{(gpuMeta.gpuElapsedMs / 1000).toFixed(2)} 秒</dd></div><div><dt>硬几何验收</dt><dd>{gpuMeta.hardValid ? "通过" : "未通过"}</dd></div></> : null}
+    {workMeta ? <>
+      {showGpu ? <>
+        <div><dt>GPU</dt><dd>{workMeta.gpuDevice}</dd></div>
+        <div><dt>GPU 候选 / 精确候选</dt><dd>{workMeta.gpuCandidates.toLocaleString()} / {workMeta.exactCandidates.toLocaleString()}</dd></div>
+        <div><dt>GPU 计算耗时</dt><dd>{(workMeta.gpuElapsedMs / 1000).toFixed(2)} 秒</dd></div>
+      </> : <div><dt>精确候选</dt><dd>{workMeta.exactCandidates.toLocaleString()}</dd></div>}
+      <div><dt>CPU 路由候选调用</dt><dd>{routerMetrics?.routeCandidateCalls.toLocaleString() ?? "此缓存未记录"}</dd></div>
+      <div><dt>联合提案评分次数 / 累计耗时</dt><dd>{routerMetrics ? `${routerMetrics.jointProposalRankEvaluations.toLocaleString()} / ${(routerMetrics.jointProposalRankElapsedUs / 1e6).toFixed(2)} 秒` : "—"}</dd></div>
+      <div><dt>目标端口 / 网格寻路</dt><dd>{routerMetrics ? `${routerMetrics.routeTargets.toLocaleString()} / ${routerMetrics.routeGridSearches.toLocaleString()}` : "—"}</dd></div>
+      <div><dt>A* 展开状态 / 回退寻路</dt><dd>{routerMetrics ? `${routerMetrics.astarExpandedStates.toLocaleString()} / ${routerMetrics.fallbackSearches.toLocaleString()}` : "—"}</dd></div>
+      <div><dt>障碍检查 / 线段对 / 精确关系检查</dt><dd>{routerMetrics ? `${routerMetrics.obstacleSegmentChecks.toLocaleString()} / ${routerMetrics.segmentPairChecks.toLocaleString()} / ${routerMetrics.segmentRelationChecks?.toLocaleString() ?? "—"}` : "—"}</dd></div>
+      <div><dt>路由候选耗时</dt><dd>{routerMetrics ? `${(routerMetrics.routeCandidateElapsedUs / 1e6).toFixed(2)} 秒` : "—"}</dd></div>
+      <div><dt>几何准备 / 寻路 / 路线校验</dt><dd>{routerMetrics ? `${(routerMetrics.geometryElapsedUs / 1e6).toFixed(2)} / ${(routerMetrics.routeSearchElapsedUs / 1e6).toFixed(2)} / ${(routerMetrics.validationElapsedUs / 1e6).toFixed(2)} 秒` : "—"}</dd></div>
+      <div><dt>硬几何验收</dt><dd>{workMeta.hardValid ? "通过" : "未通过"}</dd></div>
+    </> : null}
   </dl>;
 }
 
@@ -50,9 +66,11 @@ export function AlgorithmBComparison() {
   useEffect(() => { setRunResult(null); setError(null); setProgress(null); }, [selected]);
   const run = useCallback(async () => {
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
-    setRunResult(null); setRunning(true); setError(null); setProgress("Rust 后端正在使用 GPU 搜索候选，并进行精确正交路由验收…");
+    setRunResult(null); setRunning(true); setError(null); setProgress("Node.js 后端正在调度 GPU 搜索与精确正交路由验收…");
     try {
-      const payload = await requestAlgorithmBLayout({ contractVersion: 1, graph: example.graph, options: { spacing: DEFAULT_FREE_PORT_SPACING, seed: 90210, population: 512, generations: 6, finalists: 8 } }, controller.signal, message => setProgress(message));
+      const request = { contractVersion: 1, graph: example.graph, options: { spacing: DEFAULT_FREE_PORT_SPACING, seed: 90210, population: 512, generations: 6, finalists: 8 } };
+      const progressHandler = (message: string) => setProgress(message);
+      const payload = await requestAlgorithmBLayout(request, controller.signal, progressHandler);
       if (controller.signal.aborted) return;
       setRunResult({ exampleId: example.id, backend: payload }); setProgress(null);
     } catch (reason) {
@@ -68,8 +86,8 @@ export function AlgorithmBComparison() {
   const backendSnapshot = visibleRun ? { key: snapshotKey, result: visibleRun.backend.result } : null;
   return <article className={`${styles.graphCard} ${styles.algorithmBCard}`}>
     <header className={styles.algorithmBHeader}>
-      <div><span>FREEPORT LAYOUT / ALGORITHM B</span><h3>GPU 原生布局算法</h3>
-        <p>Algorithm B 是 FreePort 图的唯一布局算法。它在 WebGL2 GPU 上批量搜索节点位置，再用精确正交路由器联合检查端口分配、路线与 Group 几何；随后继续搜索紧凑布局。它只接受完整硬约束通过且交叉不增加的候选。没有硬件 GPU 时明确报错，不回退到另一套布局算法。</p>
+      <div><span>FREEPORT LAYOUT / ALGORITHM B</span><h3>GPU 候选搜索与精确路由</h3>
+        <p>Algorithm B 生成节点位置候选，再由 Rust 精确路由器检查完整布局。</p>
       </div>
       <div className={styles.algorithmBControls}>
         <label>019 环境<select value={selected} onChange={event => setSelected(event.target.value as typeof selected)} disabled={running}>{algorithmBExamples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -79,7 +97,19 @@ export function AlgorithmBComparison() {
     {running && progress ? <p className={styles.algorithmBNotice}>{progress}</p> : null}
     {error ? <p className={styles.algorithmBError} role="alert">{error}</p> : null}
     {visibleRun ? <div className={styles.algorithmBResults}>
-      <section className={styles.algorithmBCandidate}><header><strong>Algorithm B · Rust 后端布局</strong><span>{visibleRun.backend.gpuCandidates} GPU 候选</span></header><p className={styles.algorithmBNotice}>GPU：{visibleRun.backend.gpuDevice} · Rust 服务端执行 GPU 候选搜索与 CPU 精确路由，前端只读取布局快照。</p><Metrics result={visibleRun.backend.result} elapsed={visibleRun.backend.elapsedMs} gpuMeta={visibleRun.backend} /><FreePortGraphCanvas graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} Algorithm B layout`} /></section>
+      <section className={styles.algorithmBCandidate}>
+        <header><strong>Algorithm B · Node.js 后端布局</strong><span>{visibleRun.backend.gpuCandidates.toLocaleString()} GPU 候选</span></header>
+        <p className={styles.algorithmBNotice}>GPU：{visibleRun.backend.gpuDevice} · Node.js 服务端负责任务、队列与缓存；GPU 布局内核在后台 Worker 中执行，前端只读取布局快照。</p>
+        <Metrics result={visibleRun.backend.result} elapsed={visibleRun.backend.elapsedMs} workMeta={visibleRun.backend} showGpu />
+        <div className={styles.algorithmBDetailGrid}>
+          <div className={styles.algorithmBGraph}>
+            <FreePortGraphCanvas graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} Algorithm B layout`} />
+          </div>
+          <aside className={styles.algorithmBTimings} aria-label="布局计算步骤与耗时">
+            <AlgorithmStageTimings stages={visibleRun.backend.stageTimings} />
+          </aside>
+        </div>
+      </section>
     </div> : null}
   </article>;
 }

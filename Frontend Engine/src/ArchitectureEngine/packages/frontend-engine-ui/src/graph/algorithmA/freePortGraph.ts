@@ -1,5 +1,7 @@
 import type { PortPoint, PortRouteSection } from "./portOrdering.ts";
 import type { FreePortContainerGroup, FreePortEdge, FreePortGraph, FreePortGroup, FreePortLayout, FreePortNode, FreePortNodeEdge, FreePortPortEdge, FreePortPortRole, FreePortRoutedGraph, FreePortSide } from "./freePortTypes.ts";
+import { measureFreePortNodeSize } from "./freePortNodeSize.mjs";
+export { freePortNodeBadgeDiameter, measureFreePortNodeSize, measureFreePortTextWidth } from "./freePortNodeSize.mjs";
 
 // Preserve 021's pre-A spacing contract; Port row pitch remains independently fixed.
 export const DEFAULT_FREE_PORT_SPACING = 18;
@@ -122,43 +124,3 @@ export function resolveFreePortPortRole(graph: FreePortRoutedGraph, portId: stri
 }
 
 /** Estimate the rendered width of mixed-script labels at the canvas font size. */
-export function measureFreePortTextWidth(text: string, fontSize: number): number {
-  return Array.from(text).reduce((width, character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (/[\p{Mark}\u200d\uFE0E\uFE0F]/u.test(character)) return width;
-    const isWide = (codePoint >= 0x1100 && codePoint <= 0x11ff)
-      || (codePoint >= 0x2e80 && codePoint <= 0xa4cf)
-      || (codePoint >= 0xac00 && codePoint <= 0xd7af)
-      || (codePoint >= 0xf900 && codePoint <= 0xfaff)
-      || (codePoint >= 0xfe10 && codePoint <= 0xfe6f)
-      || (codePoint >= 0xff01 && codePoint <= 0xff60)
-      || (codePoint >= 0xffe0 && codePoint <= 0xffe6)
-      || (codePoint >= 0x1f300 && codePoint <= 0x1faff)
-      || (codePoint >= 0x20000 && codePoint <= 0x3ffff);
-    if (isWide) return width + fontSize;
-    if (/\s/u.test(character)) return width + fontSize * 0.36;
-    if (/[ilI.,:;'`!|]/u.test(character)) return width + fontSize * 0.36;
-    if (/[MW@#%&]/u.test(character)) return width + fontSize * 0.82;
-    return width + fontSize * 0.68;
-  }, 0);
-}
-
-export function freePortNodeBadgeDiameter(outputPortCount: number): number {
-  const labelWidth = measureFreePortTextWidth(String(outputPortCount), FREE_PORT_NODE_BADGE_FONT_SIZE);
-  return Math.max(FREE_PORT_NODE_BADGE_MIN_DIAMETER, Math.ceil(labelWidth + 8));
-}
-
-/** Measures a component card from its title and visible output Port labels. */
-export function measureFreePortNodeSize(title: string, outputPortLabels: string[], inputPortCount = 0, spacing = DEFAULT_FREE_PORT_SPACING): { width: number; height: number } {
-  const portTextWidths = outputPortLabels.map(label => measureFreePortTextWidth(label, FREE_PORT_OUTPUT_LABEL_FONT_SIZE));
-  const titleWidth = measureFreePortTextWidth(title, FREE_PORT_NODE_LABEL_FONT_SIZE);
-  const titleAndBadgeWidth = titleWidth + FREE_PORT_NODE_BADGE_LAYOUT_GAP + freePortNodeBadgeDiameter(outputPortLabels.length);
-  return {
-    // The hexagon sits inside a Node with a 10px margin on each side; reserve
-    // another 18px around its measured text so the outline encloses the label.
-    width: Math.ceil(Math.max(104, titleAndBadgeWidth + 20, ...portTextWidths.map(width => width + 38), inputPortCount * spacing + 20)),
-    // Keep the title and Port rows close to the frame. Side-stacked inputs add
-    // height in geometryFor only when their selected side needs vertical slots.
-    height: Math.ceil(outputPortLabels.length ? FREE_PORT_NODE_BASE_HEIGHT + (outputPortLabels.length - 1) * FREE_PORT_VERTICAL_PITCH : 34),
-  };
-}

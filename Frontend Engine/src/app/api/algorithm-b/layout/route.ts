@@ -18,10 +18,10 @@ export async function POST(request: Request) {
     const responseText = await response.text();
     let payload: unknown;
     try { payload = JSON.parse(responseText); }
-    catch { payload = { error: responseText || "Rust backend returned an empty response." }; }
+    catch { payload = { error: responseText || "Node.js backend returned an empty response." }; }
     return NextResponse.json(payload, { status: response.status });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: `Algorithm B Rust backend is unavailable: ${message}` }, { status: 503 });
+    return NextResponse.json({ error: `Algorithm B Node.js backend is unavailable: ${message}` }, { status: 503 });
   }
 }

@@ -1,3 +1,22 @@
+export type AlgorithmBRouterMetrics = {
+  routeCandidateCalls: number;
+  jointProposalRankEvaluations: number;
+  jointProposalRankElapsedUs: number;
+  routeTargets: number;
+  routeGridSearches: number;
+  directRouteShortcuts?: number;
+  fallbackSearches: number;
+  astarExpandedStates: number;
+  obstacleSegmentChecks: number;
+  obstacleIndexedEdges?: number;
+  segmentPairChecks: number;
+  segmentRelationChecks?: number;
+  routeCandidateElapsedUs: number;
+  geometryElapsedUs: number;
+  routeSearchElapsedUs: number;
+  validationElapsedUs: number;
+};
+
 export type BackendLayout = {
   contractVersion: number;
   algorithm: string;
@@ -8,6 +27,13 @@ export type BackendLayout = {
   gpuCandidates: number;
   exactCandidates: number;
   hardValid: boolean;
+  routerMetrics?: AlgorithmBRouterMetrics;
+  stageTimings?: Array<{
+    order: number;
+    stage: string;
+    elapsedMs: number;
+    operations: number;
+  }>;
 };
 
 type JobSnapshot = {
@@ -42,7 +68,7 @@ export async function requestAlgorithmBLayout(
     cache: "no-store",
   });
   const first = await submitted.json() as JobSnapshot & { error?: string };
-  if (!submitted.ok) throw new Error(first.error || `Rust backend returned HTTP ${submitted.status}`);
+  if (!submitted.ok) throw new Error(first.error || `Node.js backend returned HTTP ${submitted.status}`);
 
   let snapshot: JobSnapshot = first;
   const cacheHitAtSubmit = first.cacheHit;
@@ -57,4 +83,23 @@ export async function requestAlgorithmBLayout(
   if (!snapshot.result) throw new Error("Algorithm B completed without a saved layout result.");
   onProgress(cacheHitAtSubmit ? "已读取本地哈希缓存结果。" : "布局已完成并保存到后端本地缓存。", snapshot.hash, cacheHitAtSubmit);
   return snapshot.result;
+}
+
+export async function clearAlgorithmBLayoutCache(request: LayoutRequest, signal: AbortSignal) {
+  const response = await fetch("/api/algorithm-b/layout/cache/clear", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+    cache: "no-store",
+  });
+  const payload = await response.json() as Record<string, unknown>;
+  if (!response.ok) {
+    const message = typeof payload.error === "string" ? payload.error : `Cache clear returned HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  if (typeof payload.hash !== "string" || typeof payload.cleared !== "boolean") {
+    throw new Error("Algorithm B cache clear returned an invalid response.");
+  }
+  return { hash: payload.hash, cleared: payload.cleared };
 }

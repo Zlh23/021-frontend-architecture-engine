@@ -8,10 +8,10 @@ export async function GET(_request: Request, context: { params: Promise<{ hash: 
     const responseText = await response.text();
     let payload: unknown;
     try { payload = JSON.parse(responseText); }
-    catch { payload = { error: responseText || "Rust backend returned an empty response." }; }
+    catch { payload = { error: responseText || "Node.js backend returned an empty response." }; }
     return NextResponse.json(payload, { status: response.status, headers: { "cache-control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: `Algorithm B Rust backend is unavailable: ${message}` }, { status: 503 });
+    return NextResponse.json({ error: `Algorithm B Node.js backend is unavailable: ${message}` }, { status: 503 });
   }
 }

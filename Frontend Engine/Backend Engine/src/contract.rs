@@ -3,6 +3,27 @@ use std::collections::HashSet;
 
 pub const CONTRACT_VERSION: u32 = 1;
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouterMetrics {
+    pub route_candidate_calls: usize,
+    pub joint_proposal_rank_evaluations: usize,
+    pub joint_proposal_rank_elapsed_us: u64,
+    pub route_targets: usize,
+    pub route_grid_searches: usize,
+    pub direct_route_shortcuts: usize,
+    pub fallback_searches: usize,
+    pub astar_expanded_states: usize,
+    pub obstacle_segment_checks: usize,
+    pub obstacle_indexed_edges: usize,
+    pub segment_pair_checks: usize,
+    pub segment_relation_checks: usize,
+    pub route_candidate_elapsed_us: u64,
+    pub geometry_elapsed_us: u64,
+    pub route_search_elapsed_us: u64,
+    pub validation_elapsed_us: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutRequest {
@@ -126,6 +147,19 @@ pub struct LayoutResponse {
     pub gpu_candidates: usize,
     pub exact_candidates: usize,
     pub hard_valid: bool,
+    #[serde(default)]
+    pub router_metrics: RouterMetrics,
+    #[serde(default)]
+    pub stage_timings: Vec<LayoutStageTiming>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutStageTiming {
+    pub order: usize,
+    pub stage: String,
+    pub elapsed_ms: f64,
+    pub operations: usize,
 }
 
 impl LayoutRequest {
@@ -204,13 +238,13 @@ impl LayoutRequest {
                     node.id
                 ));
             }
-            if let Some(group_id) = node.container_group_id.as_deref() {
-                if !container_ids.contains(group_id) {
-                    return Err(format!(
-                        "Node '{}' references unknown Container Group '{}'.",
-                        node.id, group_id
-                    ));
-                }
+            if let Some(group_id) = node.container_group_id.as_deref()
+                && !container_ids.contains(group_id)
+            {
+                return Err(format!(
+                    "Node '{}' references unknown Container Group '{}'.",
+                    node.id, group_id
+                ));
             }
             for group in &node.groups {
                 if !matches!(group.order.as_str(), "fixed" | "variable") {

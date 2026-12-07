@@ -1,12 +1,60 @@
 use crate::{
-    contract::PortEdge,
+    contract::{PortEdge, RouterMetrics},
     geometry::{self, Geometry, Point, Rect, Side},
     graph::{self, ResolvedGraph},
 };
 use std::{
+    cell::RefCell,
     cmp::Ordering,
     collections::{BinaryHeap, HashMap, HashSet},
+    time::Instant,
 };
+
+thread_local! {
+    // One synchronous layout request is evaluated at a time on its worker
+    // thread. Thread-local accounting isolates concurrent HTTP requests.
+    static ROUTER_METRICS: RefCell<RouterMetrics> = RefCell::new(RouterMetrics::default());
+}
+
+pub fn reset_metrics() {
+    ROUTER_METRICS.with(|metrics| *metrics.borrow_mut() = RouterMetrics::default());
+}
+
+pub fn take_metrics() -> RouterMetrics {
+    ROUTER_METRICS.with(|metrics| std::mem::take(&mut *metrics.borrow_mut()))
+}
+
+pub fn merge_metrics(source: RouterMetrics) {
+    update_metrics(|metrics| {
+        metrics.route_candidate_calls += source.route_candidate_calls;
+        metrics.joint_proposal_rank_evaluations += source.joint_proposal_rank_evaluations;
+        metrics.joint_proposal_rank_elapsed_us += source.joint_proposal_rank_elapsed_us;
+        metrics.route_targets += source.route_targets;
+        metrics.route_grid_searches += source.route_grid_searches;
+        metrics.direct_route_shortcuts += source.direct_route_shortcuts;
+        metrics.fallback_searches += source.fallback_searches;
+        metrics.astar_expanded_states += source.astar_expanded_states;
+        metrics.obstacle_segment_checks += source.obstacle_segment_checks;
+        metrics.obstacle_indexed_edges += source.obstacle_indexed_edges;
+        metrics.segment_pair_checks += source.segment_pair_checks;
+        metrics.segment_relation_checks += source.segment_relation_checks;
+        metrics.route_candidate_elapsed_us += source.route_candidate_elapsed_us;
+        metrics.geometry_elapsed_us += source.geometry_elapsed_us;
+        metrics.route_search_elapsed_us += source.route_search_elapsed_us;
+        metrics.validation_elapsed_us += source.validation_elapsed_us;
+    });
+}
+
+fn update_metrics(update: impl FnOnce(&mut RouterMetrics)) {
+    ROUTER_METRICS.with(|metrics| update(&mut metrics.borrow_mut()));
+}
+
+pub fn record_joint_proposal_rank(elapsed_us: u64) {
+    update_metrics(|metrics| {
+        metrics.joint_proposal_rank_evaluations += 1;
+        metrics.joint_proposal_rank_elapsed_us += elapsed_us;
+    });
+}
 
 #[derive(Clone, Debug)]
 struct Route {
@@ -30,16 +78,56 @@ pub struct Candidate {
 pub const TARGET_WIDTH: f64 = 720.0;
 pub const TARGET_HEIGHT: f64 = 360.0;
 const TARGET_DIAGONAL: f64 = 804.984472;
+/// Scalar score weights: footprint is the primary soft objective, wire length
+/// is next, and bends are a smaller preference after both.
+pub const AREA_SCORE_WEIGHT: f64 = 8.0;
+pub const LINE_LENGTH_SCORE_WEIGHT: f64 = 1.0;
+pub const BEND_SCORE_WEIGHT: f64 = 0.25;
+pub const TARGET_OVERFLOW_SCORE_WEIGHT: f64 = 8.0;
+pub const DIRECTION_SCORE_WEIGHT: f64 = 0.1;
+/// Base route-search equivalent; the unified layout score applies the bend
+/// weight above, making one bend worth 5.5 px relative to line length.
+pub const BEND_LENGTH_EQUIVALENT_PX: f64 = 22.0;
+const DIRECTION_PREFERENCE_LENGTH_EQUIVALENT_PX: f64 = 5.5;
 
-pub fn layout_target_score(width: f64, height: f64, length: f64) -> f64 {
-    let normalized_area = (width * height) / (TARGET_WIDTH * TARGET_HEIGHT);
+#[derive(Clone, Copy, Debug)]
+pub struct LayoutScore {
+    pub total: f64,
+    pub area: f64,
+    pub length: f64,
+    pub bends: f64,
+    pub target_overflow: f64,
+    pub direction: f64,
+}
+
+pub fn unified_layout_score(
+    width: f64,
+    height: f64,
+    length: f64,
+    bends: usize,
+    direction_violations: usize,
+) -> LayoutScore {
+    let area = (width * height) / (TARGET_WIDTH * TARGET_HEIGHT) * AREA_SCORE_WEIGHT;
     let overflow = ((width - TARGET_WIDTH).max(0.0) / TARGET_WIDTH
         + (height - TARGET_HEIGHT).max(0.0) / TARGET_HEIGHT)
-        * 0.5;
-    // 720×360 is a preference, never a feasibility cliff. Area and route
-    // length remain comparable objectives; a little overflow adds a smooth
-    // cost instead of making every height/width trade-off impossible.
-    normalized_area + length / TARGET_DIAGONAL + overflow * 0.15
+        * TARGET_OVERFLOW_SCORE_WEIGHT;
+    let length_score = length / TARGET_DIAGONAL * LINE_LENGTH_SCORE_WEIGHT;
+    let bend_score = bends as f64 * BEND_LENGTH_EQUIVALENT_PX / TARGET_DIAGONAL * BEND_SCORE_WEIGHT;
+    let direction_score = direction_violations as f64 * DIRECTION_PREFERENCE_LENGTH_EQUIVALENT_PX
+        / TARGET_DIAGONAL
+        * DIRECTION_SCORE_WEIGHT;
+    LayoutScore {
+        total: area + length_score + bend_score + overflow + direction_score,
+        area,
+        length: length_score,
+        bends: bend_score,
+        target_overflow: overflow,
+        direction: direction_score,
+    }
+}
+
+pub fn layout_target_score(width: f64, height: f64, length: f64) -> f64 {
+    unified_layout_score(width, height, length, 0, 0).total
 }
 
 fn route_path_for_target(route: &Route, target_id: &str) -> Vec<Point> {
@@ -177,19 +265,17 @@ fn group_peer_position_preference_penalty(
                 (None, Some(group_id)) => {
                     if let (Some(bounds), Some(position)) =
                         (groups.get(group_id), positions.get(&source.id))
+                        && position.x + source.width / 2.0 > bounds.x + 1e-6
                     {
-                        if position.x + source.width / 2.0 > bounds.x + 1e-6 {
-                            penalty += 1;
-                        }
+                        penalty += 1;
                     }
                 }
                 (Some(group_id), None) => {
                     if let (Some(bounds), Some(position)) =
                         (groups.get(group_id), positions.get(&target.id))
+                        && position.x - target.width / 2.0 < bounds.x + bounds.width - 1e-6
                     {
-                        if position.x - target.width / 2.0 < bounds.x + bounds.width - 1e-6 {
-                            penalty += 1;
-                        }
+                        penalty += 1;
                     }
                 }
                 _ => {}
@@ -222,6 +308,21 @@ impl Ord for Heap {
     }
 }
 
+#[derive(Default)]
+struct RouteScratch {
+    costs: Vec<f64>,
+    prev: Vec<usize>,
+    horizontal_blocked: Vec<u8>,
+    vertical_blocked: Vec<u8>,
+    heap: BinaryHeap<Heap>,
+}
+
+thread_local! {
+    // route_grid runs synchronously on a worker thread. Reusing its A* buffers
+    // avoids allocating and zeroing several vectors for every route attempt.
+    static ROUTE_SCRATCH: RefCell<RouteScratch> = RefCell::new(RouteScratch::default());
+}
+
 fn dist(a: Point, b: Point) -> f64 {
     (a.x - b.x).abs() + (a.y - b.y).abs()
 }
@@ -231,25 +332,6 @@ fn expand(r: Rect, p: f64) -> Rect {
         y: r.y - p,
         width: r.width + 2.0 * p,
         height: r.height + 2.0 * p,
-    }
-}
-fn contains_segment(r: Rect, a: Point, b: Point) -> bool {
-    if (a.y - b.y).abs() < 1e-6 {
-        let lo = a.x.min(b.x);
-        let hi = a.x.max(b.x);
-        hi > r.x + 1e-6
-            && lo < r.x + r.width - 1e-6
-            && a.y > r.y + 1e-6
-            && a.y < r.y + r.height - 1e-6
-    } else if (a.x - b.x).abs() < 1e-6 {
-        let lo = a.y.min(b.y);
-        let hi = a.y.max(b.y);
-        hi > r.y + 1e-6
-            && lo < r.y + r.height - 1e-6
-            && a.x > r.x + 1e-6
-            && a.x < r.x + r.width - 1e-6
-    } else {
-        true
     }
 }
 fn escape(p: Point, r: Rect, s: Side, gap: f64) -> Point {
@@ -303,6 +385,107 @@ fn unique_sorted(mut v: Vec<f64>) -> Vec<f64> {
     v.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     v
 }
+
+fn contains_segment(r: Rect, a: Point, b: Point) -> bool {
+    if (a.y - b.y).abs() < 1e-6 {
+        let lo = a.x.min(b.x);
+        let hi = a.x.max(b.x);
+        hi > r.x + 1e-6
+            && lo < r.x + r.width - 1e-6
+            && a.y > r.y + 1e-6
+            && a.y < r.y + r.height - 1e-6
+    } else if (a.x - b.x).abs() < 1e-6 {
+        let lo = a.y.min(b.y);
+        let hi = a.y.max(b.y);
+        hi > r.y + 1e-6
+            && lo < r.y + r.height - 1e-6
+            && a.x > r.x + 1e-6
+            && a.x < r.x + r.width - 1e-6
+    } else {
+        true
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct IndexedInterval {
+    start: f64,
+    end: f64,
+    prefix_max_end: f64,
+}
+
+struct LineIntervalIndex {
+    offsets: Vec<usize>,
+    intervals: Vec<IndexedInterval>,
+}
+
+impl LineIntervalIndex {
+    fn build(coordinates: &[f64], obstacles: &[Rect], horizontal: bool) -> Self {
+        let line_count = coordinates.len();
+        let mut counts = vec![0usize; line_count];
+        let range_for = |obstacle: &Rect| {
+            let (low, high) = if horizontal {
+                (obstacle.y, obstacle.y + obstacle.height)
+            } else {
+                (obstacle.x, obstacle.x + obstacle.width)
+            };
+            let start = coordinates.partition_point(|coordinate| *coordinate <= low + 1e-6);
+            let end = coordinates.partition_point(|coordinate| *coordinate < high - 1e-6);
+            start..end
+        };
+
+        for obstacle in obstacles {
+            for line in range_for(obstacle) {
+                counts[line] += 1;
+            }
+        }
+
+        let mut offsets = vec![0usize; line_count + 1];
+        for line in 0..line_count {
+            offsets[line + 1] = offsets[line] + counts[line];
+        }
+        let mut intervals = vec![IndexedInterval::default(); offsets[line_count]];
+        let mut cursors = offsets[..line_count].to_vec();
+        for obstacle in obstacles {
+            let (start, end) = if horizontal {
+                (obstacle.x, obstacle.x + obstacle.width)
+            } else {
+                (obstacle.y, obstacle.y + obstacle.height)
+            };
+            for line in range_for(obstacle) {
+                let index = cursors[line];
+                intervals[index] = IndexedInterval {
+                    start,
+                    end,
+                    prefix_max_end: end,
+                };
+                cursors[line] += 1;
+            }
+        }
+
+        for line in 0..line_count {
+            let bucket = &mut intervals[offsets[line]..offsets[line + 1]];
+            bucket.sort_by(|a, b| {
+                a.start
+                    .total_cmp(&b.start)
+                    .then_with(|| a.end.total_cmp(&b.end))
+            });
+            let mut max_end = f64::NEG_INFINITY;
+            for interval in bucket {
+                max_end = max_end.max(interval.end);
+                interval.prefix_max_end = max_end;
+            }
+        }
+
+        Self { offsets, intervals }
+    }
+
+    fn intersects(&self, line: usize, start: f64, end: f64) -> bool {
+        let bucket = &self.intervals[self.offsets[line]..self.offsets[line + 1]];
+        let candidate_end = bucket.partition_point(|interval| interval.start < end - 1e-6);
+        candidate_end > 0 && bucket[candidate_end - 1].prefix_max_end > start + 1e-6
+    }
+}
+
 fn soft_route_occupation(a: Point, b: Point, bounds: Rect) -> f64 {
     if (a.y - b.y).abs() < 1e-6 && a.y >= bounds.y && a.y <= bounds.y + bounds.height {
         (a.x.max(b.x).min(bounds.x + bounds.width) - a.x.min(b.x).max(bounds.x)).max(0.0)
@@ -322,6 +505,71 @@ fn route_grid(
     blocked: Option<&dyn Fn(Point, Point) -> bool>,
     group_preference: Option<(Rect, Side)>,
 ) -> Option<Vec<Point>> {
+    let search_started = Instant::now();
+    let mut obstacle_segment_checks = 0usize;
+    if soft_routes.is_empty() && group_preference.is_none() {
+        let mut clear = |a: Point, b: Point| {
+            !obstacles.iter().any(|obstacle| {
+                obstacle_segment_checks += 1;
+                contains_segment(*obstacle, a, b)
+            }) && blocked.is_none_or(|predicate| !predicate(a, b))
+        };
+        let direct = if (start.x - end.x).abs() < 1e-6 || (start.y - end.y).abs() < 1e-6 {
+            clear(start, end).then(|| vec![start, end])
+        } else {
+            let horizontal_first = Point {
+                x: end.x,
+                y: start.y,
+            };
+            let vertical_first = Point {
+                x: start.x,
+                y: end.y,
+            };
+            let preferred = if variant.is_multiple_of(2) {
+                [(start, horizontal_first), (horizontal_first, end)]
+            } else {
+                [(start, vertical_first), (vertical_first, end)]
+            };
+            let alternate = if variant.is_multiple_of(2) {
+                [(start, vertical_first), (vertical_first, end)]
+            } else {
+                [(start, horizontal_first), (horizontal_first, end)]
+            };
+            let mut points = |segments: [(Point, Point); 2], corner: Point| {
+                segments
+                    .into_iter()
+                    .all(|(a, b)| clear(a, b))
+                    .then(|| vec![start, corner, end])
+            };
+            points(
+                preferred,
+                if variant.is_multiple_of(2) {
+                    horizontal_first
+                } else {
+                    vertical_first
+                },
+            )
+            .or_else(|| {
+                points(
+                    alternate,
+                    if variant.is_multiple_of(2) {
+                        vertical_first
+                    } else {
+                        horizontal_first
+                    },
+                )
+            })
+        };
+        drop(clear);
+        if direct.is_some() {
+            update_metrics(|metrics| {
+                metrics.direct_route_shortcuts += 1;
+                metrics.obstacle_segment_checks += obstacle_segment_checks;
+            });
+            return direct;
+        }
+    }
+    update_metrics(|metrics| metrics.route_grid_searches += 1);
     let mut xs = vec![start.x, end.x];
     let mut ys = vec![start.y, end.y];
     for r in obstacles {
@@ -359,6 +607,7 @@ fn route_grid(
     let ys = unique_sorted(ys);
     let nx = xs.len();
     let ny = ys.len();
+    let horizontal_width = nx.saturating_sub(1);
     let si = (
         xs.iter().position(|x| (*x - start.x).abs() < 1e-6)?,
         ys.iter().position(|y| (*y - start.y).abs() < 1e-6)?,
@@ -370,109 +619,162 @@ fn route_grid(
     let encode = |x: usize, y: usize, d: usize| (y * nx + x) * 3 + d;
     let count = nx * ny * 3;
     let origin = encode(si.0, si.1, 0);
-    let mut costs = vec![f64::INFINITY; count];
-    let mut prev = vec![usize::MAX; count];
-    costs[origin] = 0.0;
-    let mut heap = BinaryHeap::new();
-    heap.push(Heap {
-        state: origin,
-        cost: 0.0,
-        priority: dist(start, end),
-    });
-    let mut final_state = None;
-    let variants = [
-        [(-1, 0, 1), (1, 0, 1), (0, -1, 2), (0, 1, 2)],
-        [(0, -1, 2), (0, 1, 2), (-1, 0, 1), (1, 0, 1)],
-        [(1, 0, 1), (-1, 0, 1), (0, 1, 2), (0, -1, 2)],
-        [(0, 1, 2), (0, -1, 2), (1, 0, 1), (-1, 0, 1)],
-    ];
-    while let Some(item) = heap.pop() {
-        if item.cost > costs[item.state] + 1e-6 {
-            continue;
-        }
-        let cell = item.state / 3;
-        let dir = item.state % 3;
-        let x = cell % nx;
-        let y = cell / nx;
-        let p = Point { x: xs[x], y: ys[y] };
-        if x == gi.0 && y == gi.1 {
-            final_state = Some(item.state);
-            break;
-        }
-        for (dx, dy, next_dir) in variants[variant % 4] {
-            let xx = x as isize + dx;
-            let yy = y as isize + dy;
-            if xx < 0 || yy < 0 || xx >= nx as isize || yy >= ny as isize {
-                continue;
-            }
-            let xx = xx as usize;
-            let yy = yy as usize;
-            let q = Point {
-                x: xs[xx],
-                y: ys[yy],
-            };
-            if obstacles.iter().any(|r| contains_segment(*r, p, q))
-                || blocked.is_some_and(|predicate| predicate(p, q))
-            {
-                continue;
-            }
-            let length = dist(p, q);
-            let turn = if dir != 0 && dir != next_dir {
-                spacing * [0.16, 0.45, 0.9, 1.8][variant % 4]
-            } else {
-                0.0
-            };
-            let group_penalty = group_preference
-                .filter(|(bounds, preferred)| {
-                    boundary_crossing_side_segment(p, q, *bounds)
-                        .is_some_and(|crossing| crossing != *preferred)
-                })
-                .map_or(0.0, |_| spacing * 24.0);
-            let occupied = soft_routes
-                .iter()
-                .map(|route| soft_route_occupation(p, q, *route))
-                .sum::<f64>()
-                * 2.0;
-            let next = encode(xx, yy, next_dir);
-            let cost = item.cost + length + turn + group_penalty + occupied;
-            if cost + 1e-6 >= costs[next] {
-                continue;
-            }
-            costs[next] = cost;
-            prev[next] = item.state;
-            heap.push(Heap {
-                state: next,
-                cost,
-                priority: cost + dist(q, end),
-            });
-        }
-    }
-    let mut state = final_state?;
-    let mut path = Vec::new();
-    loop {
-        let cell = state / 3;
-        path.push(Point {
-            x: xs[cell % nx],
-            y: ys[cell / nx],
+    ROUTE_SCRATCH.with(|scratch| {
+        let mut scratch = scratch.borrow_mut();
+        scratch.costs.resize(count, f64::INFINITY);
+        scratch.costs.fill(f64::INFINITY);
+        scratch.prev.resize(count, usize::MAX);
+        scratch.prev.fill(usize::MAX);
+        scratch.costs[origin] = 0.0;
+        scratch.heap.clear();
+        scratch.heap.push(Heap {
+            state: origin,
+            cost: 0.0,
+            priority: dist(start, end),
         });
-        if state == origin {
-            break;
+        let mut final_state = None;
+        let mut expanded_states = 0usize;
+        let obstacle_segment_checks = obstacle_segment_checks;
+        let mut obstacle_indexed_edges = 0usize;
+        // Index obstacle spans by grid row/column. A* then checks only the small
+        // interval bucket for the edge it visits instead of scanning all obstacle
+        // rectangles or filling a dense blocked-edge matrix.
+        let horizontal_obstacles = LineIntervalIndex::build(&ys, obstacles, true);
+        let vertical_obstacles = LineIntervalIndex::build(&xs, obstacles, false);
+        let horizontal_count = ny.saturating_mul(horizontal_width);
+        scratch.horizontal_blocked.resize(horizontal_count, 0);
+        scratch.horizontal_blocked.fill(0);
+        let vertical_count = nx.saturating_mul(ny.saturating_sub(1));
+        scratch.vertical_blocked.resize(vertical_count, 0);
+        scratch.vertical_blocked.fill(0);
+        let variants = [
+            [(-1, 0, 1), (1, 0, 1), (0, -1, 2), (0, 1, 2)],
+            [(0, -1, 2), (0, 1, 2), (-1, 0, 1), (1, 0, 1)],
+            [(1, 0, 1), (-1, 0, 1), (0, 1, 2), (0, -1, 2)],
+            [(0, 1, 2), (0, -1, 2), (1, 0, 1), (-1, 0, 1)],
+        ];
+        while let Some(item) = scratch.heap.pop() {
+            if item.cost > scratch.costs[item.state] + 1e-6 {
+                continue;
+            }
+            expanded_states += 1;
+            let cell = item.state / 3;
+            let dir = item.state % 3;
+            let x = cell % nx;
+            let y = cell / nx;
+            let p = Point { x: xs[x], y: ys[y] };
+            if x == gi.0 && y == gi.1 {
+                final_state = Some(item.state);
+                break;
+            }
+            for (dx, dy, next_dir) in variants[variant % 4] {
+                let xx = x as isize + dx;
+                let yy = y as isize + dy;
+                if xx < 0 || yy < 0 || xx >= nx as isize || yy >= ny as isize {
+                    continue;
+                }
+                let xx = xx as usize;
+                let yy = yy as usize;
+                let q = Point {
+                    x: xs[xx],
+                    y: ys[yy],
+                };
+                let blocked_edge = if dx != 0 {
+                    let left = x.min(xx);
+                    &mut scratch.horizontal_blocked[y * horizontal_width + left]
+                } else {
+                    let top = y.min(yy);
+                    &mut scratch.vertical_blocked[top * nx + x]
+                };
+                if *blocked_edge == 0 {
+                    let obstacle_indexed_edge_hit = if dx != 0 {
+                        horizontal_obstacles.intersects(y, p.x.min(q.x), p.x.max(q.x))
+                    } else {
+                        vertical_obstacles.intersects(x, p.y.min(q.y), p.y.max(q.y))
+                    };
+                    obstacle_indexed_edges += 1;
+                    *blocked_edge = if obstacle_indexed_edge_hit
+                        || blocked.is_some_and(|predicate| predicate(p, q))
+                    {
+                        1
+                    } else {
+                        2
+                    };
+                }
+                if *blocked_edge == 1 {
+                    continue;
+                }
+                let length = dist(p, q);
+                // Keep four A* route policies to surface structurally different
+                // paths; these are proposal generators, not final ranking
+                // weights. Every returned whole-layout candidate is compared
+                // using BEND_LENGTH_EQUIVALENT_PX in unified_layout_score.
+                let turn = if dir != 0 && dir != next_dir {
+                    spacing * [0.16, 0.45, 0.9, 1.8][variant % 4]
+                } else {
+                    0.0
+                };
+                let group_penalty = group_preference
+                    .filter(|(bounds, preferred)| {
+                        boundary_crossing_side_segment(p, q, *bounds)
+                            .is_some_and(|crossing| crossing != *preferred)
+                    })
+                    .map_or(0.0, |_| spacing * 24.0);
+                let occupied = soft_routes
+                    .iter()
+                    .map(|route| soft_route_occupation(p, q, *route))
+                    .sum::<f64>()
+                    * 2.0;
+                let next = encode(xx, yy, next_dir);
+                let cost = item.cost + length + turn + group_penalty + occupied;
+                if cost + 1e-6 >= scratch.costs[next] {
+                    continue;
+                }
+                scratch.costs[next] = cost;
+                scratch.prev[next] = item.state;
+                scratch.heap.push(Heap {
+                    state: next,
+                    cost,
+                    priority: cost + dist(q, end),
+                });
+            }
         }
-        state = prev[state];
-        if state == usize::MAX {
-            return None;
-        }
-    }
-    path.reverse();
-    Some(simplify(path))
+        let path = final_state.and_then(|mut state| {
+            let mut path = Vec::new();
+            loop {
+                let cell = state / 3;
+                path.push(Point {
+                    x: xs[cell % nx],
+                    y: ys[cell / nx],
+                });
+                if state == origin {
+                    break;
+                }
+                state = scratch.prev[state];
+                if state == usize::MAX {
+                    return None;
+                }
+            }
+            path.reverse();
+            Some(simplify(path))
+        });
+        drop(scratch);
+        update_metrics(|metrics| {
+            metrics.astar_expanded_states += expanded_states;
+            metrics.obstacle_segment_checks += obstacle_segment_checks;
+            metrics.obstacle_indexed_edges += obstacle_indexed_edges;
+            metrics.route_search_elapsed_us += search_started.elapsed().as_micros() as u64;
+        });
+        path
+    })
 }
 fn simplify(points: Vec<Point>) -> Vec<Point> {
     let mut out: Vec<Point> = Vec::new();
     for p in points {
-        if let Some(last) = out.last() {
-            if dist(*last, p) < 1e-6 {
-                continue;
-            }
+        if let Some(last) = out.last()
+            && dist(*last, p) < 1e-6
+        {
+            continue;
         }
         if out.len() >= 2 {
             let a = out[out.len() - 2];
@@ -520,6 +822,8 @@ fn route_one(
     graph: &ResolvedGraph,
     geom: &Geometry,
     groups: &HashMap<String, Rect>,
+    node_obstacles: &[Rect],
+    expanded_groups: &[(String, Rect)],
     edge: &PortEdge,
     target_id: &str,
     reserved: &[Rect],
@@ -557,17 +861,17 @@ fn route_one(
         (Some(id), None) => groups.get(id).copied().map(|bounds| (bounds, Side::East)),
         _ => None,
     };
-    let node_obstacles: Vec<Rect> = geom.bounds.values().map(|r| expand(*r, spacing)).collect();
-    let mut base_obstacles = node_obstacles.clone();
+    let mut base_obstacles = node_obstacles.to_vec();
     // Non-linked groups are strict obstacles; linked group outlines are represented by the frame clearance predicate.
-    for (id, r) in groups {
+    for (id, r) in expanded_groups {
         if !linked_ids.contains(id.as_str()) {
-            base_obstacles.push(expand(*r, spacing));
+            base_obstacles.push(*r);
         }
     }
     let blocked = |a, b| linked_group_boundary_blocked(a, b, &linked, spacing);
     let mut obstacles = base_obstacles.clone();
     obstacles.extend(reserved.iter().copied());
+    let mut attempts = 1usize;
     let mut path = route_grid(
         start,
         end,
@@ -579,11 +883,12 @@ fn route_one(
         group_preference,
     );
     if path.is_none() && !reserved.is_empty() {
+        attempts += 1;
         path = route_grid(
             start,
             end,
             &base_obstacles,
-            &reserved,
+            reserved,
             spacing,
             variant,
             Some(&blocked),
@@ -591,6 +896,7 @@ fn route_one(
         );
     }
     if path.is_none() && !linked.is_empty() {
+        attempts += 1;
         path = route_grid(
             start,
             end,
@@ -606,20 +912,23 @@ fn route_one(
     // linked-frame pruning predicate may make the first visibility graph
     // disconnected. Both are retried without weakening final route checks.
     if path.is_none() && !reserved.is_empty() && !linked.is_empty() {
+        attempts += 1;
         path = route_grid(
             start,
             end,
             &base_obstacles,
-            &reserved,
+            reserved,
             spacing,
             variant,
             None,
             group_preference,
         );
     }
-    let Some(path) = path else {
-        return None;
-    };
+    update_metrics(|metrics| {
+        metrics.route_targets += 1;
+        metrics.fallback_searches += attempts.saturating_sub(1);
+    });
+    let path = path?;
     let mut all = vec![source, start];
     if path.len() > 2 {
         all.extend_from_slice(&path[1..path.len() - 1]);
@@ -651,10 +960,10 @@ fn routes_group_boundary_clean(
             linked_ids.insert(*id);
         }
         for target in graph::edge_targets(edge) {
-            if let Some(index) = graph.node_by_port.get(&target) {
-                if let Some(Some(id)) = group_for_node.get(graph.nodes[*index].id.as_str()) {
-                    linked_ids.insert(*id);
-                }
+            if let Some(index) = graph.node_by_port.get(&target)
+                && let Some(Some(id)) = group_for_node.get(graph.nodes[*index].id.as_str())
+            {
+                linked_ids.insert(*id);
             }
         }
         let linked: Vec<Rect> = linked_ids
@@ -753,21 +1062,6 @@ fn segment_relation(a: Point, b: Point, c: Point, d: Point) -> (Option<Point>, b
         }
     }
 }
-fn lane_clear(a: Point, b: Point, c: Point, d: Point, spacing: f64) -> bool {
-    let a_min_x = a.x.min(b.x);
-    let a_max_x = a.x.max(b.x);
-    let a_min_y = a.y.min(b.y);
-    let a_max_y = a.y.max(b.y);
-    let b_min_x = c.x.min(d.x);
-    let b_max_x = c.x.max(d.x);
-    let b_min_y = c.y.min(d.y);
-    let b_max_y = c.y.max(d.y);
-    let gap_x = (a_min_x - b_max_x).max(b_min_x - a_max_x).max(0.0);
-    let gap_y = (a_min_y - b_max_y).max(b_min_y - a_max_y).max(0.0);
-    let a_length = dist(a, b);
-    let b_length = dist(c, d);
-    a_length < 0.01 || b_length < 0.01 || (gap_x * gap_x + gap_y * gap_y).sqrt() + 0.001 >= spacing
-}
 fn route_paths(route: &Route) -> Vec<Vec<Point>> {
     if route.sections.is_empty() {
         vec![route.points.clone()]
@@ -782,6 +1076,25 @@ fn route_paths(route: &Route) -> Vec<Vec<Point>> {
             .collect()
     }
 }
+
+fn segment_axis_gaps(a: Point, b: Point, c: Point, d: Point) -> (f64, f64) {
+    let gap_x = (a.x.min(b.x) - c.x.max(d.x))
+        .max(c.x.min(d.x) - a.x.max(b.x))
+        .max(0.0);
+    let gap_y = (a.y.min(b.y) - c.y.max(d.y))
+        .max(c.y.min(d.y) - a.y.max(b.y))
+        .max(0.0);
+    (gap_x, gap_y)
+}
+
+fn lane_clear(a: Point, b: Point, c: Point, d: Point, spacing: f64) -> bool {
+    if dist(a, b) < 0.01 || dist(c, d) < 0.01 {
+        return true;
+    }
+    let (gap_x, gap_y) = segment_axis_gaps(a, b, c, d);
+    (gap_x * gap_x + gap_y * gap_y).sqrt() + 0.001 >= spacing
+}
+
 fn assess_routes(routes: &[Route], spacing: f64) -> (usize, f64, usize, usize, usize, usize) {
     let mut length = 0.0;
     let mut bends = 0;
@@ -804,11 +1117,26 @@ fn assess_routes(routes: &[Route], spacing: f64) -> (usize, f64, usize, usize, u
     let mut parallel_overlap_pairs = 0;
     let mut multi_crossing_pairs = 0;
     let mut violating_routes = HashSet::new();
+    let mut segment_pair_checks = 0usize;
+    let mut segment_relation_checks = 0usize;
     for i in 0..routes.len() {
         for j in i + 1..routes.len() {
             let mut pair = PairGeometry::default();
             for a in paths[i].iter().flat_map(|p| p.windows(2)) {
                 for b in paths[j].iter().flat_map(|p| p.windows(2)) {
+                    segment_pair_checks += 1;
+                    let (gap_x, gap_y) = segment_axis_gaps(a[0], a[1], b[0], b[1]);
+                    let lane_is_clear = lane_clear(a[0], a[1], b[0], b[1], spacing);
+                    // Separated bounding boxes cannot cross or overlap. When
+                    // their gap is below the required lane spacing, record the
+                    // same violation the full relation check would produce.
+                    if gap_x > 0.0 || gap_y > 0.0 {
+                        if !lane_is_clear {
+                            pair.lane_violation = true;
+                        }
+                        continue;
+                    }
+                    segment_relation_checks += 1;
                     let (point, overlap) = segment_relation(a[0], a[1], b[0], b[1]);
                     if overlap {
                         pair.parallel_overlap = true;
@@ -816,7 +1144,7 @@ fn assess_routes(routes: &[Route], spacing: f64) -> (usize, f64, usize, usize, u
                     if let Some(point) = point {
                         pair.points.insert(point_key(point));
                     }
-                    if !overlap && point.is_none() && !lane_clear(a[0], a[1], b[0], b[1], spacing) {
+                    if !overlap && point.is_none() && !lane_is_clear {
                         pair.lane_violation = true;
                     }
                 }
@@ -838,6 +1166,10 @@ fn assess_routes(routes: &[Route], spacing: f64) -> (usize, f64, usize, usize, u
             }
         }
     }
+    update_metrics(|metrics| {
+        metrics.segment_pair_checks += segment_pair_checks;
+        metrics.segment_relation_checks += segment_relation_checks;
+    });
     (
         crossings,
         length,
@@ -856,7 +1188,9 @@ pub fn route_candidate(
     order_overrides: Option<&HashMap<String, Vec<String>>>,
     side_overrides: Option<&HashMap<String, Side>>,
 ) -> Option<Candidate> {
-    route_candidate_impl(
+    let started = Instant::now();
+    update_metrics(|metrics| metrics.route_candidate_calls += 1);
+    let candidate = route_candidate_impl(
         graph,
         positions,
         spacing,
@@ -864,7 +1198,11 @@ pub fn route_candidate(
         order_overrides,
         side_overrides,
         None,
-    )
+    );
+    update_metrics(|metrics| {
+        metrics.route_candidate_elapsed_us += started.elapsed().as_micros() as u64
+    });
+    candidate
 }
 
 /// Route a candidate with selected logical relationships first. This is used
@@ -880,7 +1218,9 @@ pub fn route_candidate_prioritized(
     side_overrides: Option<&HashMap<String, Side>>,
     priority: &[String],
 ) -> Option<Candidate> {
-    route_candidate_impl(
+    let started = Instant::now();
+    update_metrics(|metrics| metrics.route_candidate_calls += 1);
+    let candidate = route_candidate_impl(
         graph,
         positions,
         spacing,
@@ -888,7 +1228,11 @@ pub fn route_candidate_prioritized(
         order_overrides,
         side_overrides,
         Some(priority),
-    )
+    );
+    update_metrics(|metrics| {
+        metrics.route_candidate_elapsed_us += started.elapsed().as_micros() as u64
+    });
+    candidate
 }
 
 fn route_candidate_impl(
@@ -900,12 +1244,21 @@ fn route_candidate_impl(
     side_overrides: Option<&HashMap<String, Side>>,
     priority: Option<&[String]>,
 ) -> Option<Candidate> {
+    let geometry_started = Instant::now();
     let mut orders = geometry::initial_port_orders(graph);
     if let Some(overrides) = order_overrides {
         orders.extend(overrides.clone());
     }
     let sides = side_overrides.cloned().unwrap_or_default();
-    let geom = geometry::geometry_for(graph, &positions, &orders, &sides).ok()?;
+    let geom = match geometry::geometry_for(graph, &positions, &orders, &sides) {
+        Ok(geom) => geom,
+        Err(_) => {
+            update_metrics(|metrics| {
+                metrics.geometry_elapsed_us += geometry_started.elapsed().as_micros() as u64
+            });
+            return None;
+        }
+    };
     let groups = geometry::group_bounds(graph, &geom.bounds, spacing);
     let mut overlapping_nodes = HashSet::new();
     for i in 0..graph.nodes.len() {
@@ -939,8 +1292,20 @@ fn route_candidate_impl(
             }
         }
     }
+    update_metrics(|metrics| {
+        metrics.geometry_elapsed_us += geometry_started.elapsed().as_micros() as u64
+    });
     let mut routes = Vec::new();
     let mut reserved = Vec::new();
+    let node_obstacles: Vec<Rect> = geom
+        .bounds
+        .values()
+        .map(|bounds| expand(*bounds, spacing))
+        .collect();
+    let expanded_groups: Vec<(String, Rect)> = groups
+        .iter()
+        .map(|(id, bounds)| (id.clone(), expand(*bounds, spacing)))
+        .collect();
     let mut edges = graph.edges.clone();
     let weight = |e: &PortEdge| {
         let s = graph.node_by_port[&e.source_port_id];
@@ -996,11 +1361,18 @@ fn route_candidate_impl(
         let targets = graph::edge_targets(edge);
         let mut paths = Vec::new();
         for target in &targets {
-            let Some(mut path) = route_one(
-                graph, &geom, &groups, edge, target, &reserved, spacing, variant,
-            ) else {
-                return None;
-            };
+            let mut path = route_one(
+                graph,
+                &geom,
+                &groups,
+                &node_obstacles,
+                &expanded_groups,
+                edge,
+                target,
+                &reserved,
+                spacing,
+                variant,
+            )?;
             if path.len() < 2 {
                 return None;
             }
@@ -1050,6 +1422,7 @@ fn route_candidate_impl(
             },
         });
     }
+    let validation_started = Instant::now();
     let (crossings, length, bends, parallel_overlap_pairs, multi_crossing_pairs, lane_violations) =
         assess_routes(&routes, spacing);
     let direction_preference_penalty = group_direction_preference_penalty(graph, &groups, &routes)
@@ -1129,6 +1502,9 @@ fn route_candidate_impl(
         && orthogonal
         && label_clean
         && group_boundary_clean;
+    update_metrics(|metrics| {
+        metrics.validation_elapsed_us += validation_started.elapsed().as_micros() as u64
+    });
     let candidate_result = serialize(
         graph,
         &geom,
@@ -1245,6 +1621,10 @@ fn serialize(
     let shape = ((TARGET_WIDTH - width).max(0.0) / TARGET_WIDTH
         + (TARGET_HEIGHT - height).max(0.0) / TARGET_HEIGHT)
         * 0.5;
+    let score = unified_layout_score(width, height, length, bends, direction_preference_penalty);
+    let route_cost = length
+        + bends as f64 * BEND_LENGTH_EQUIVALENT_PX * BEND_SCORE_WEIGHT
+        + direction_preference_penalty as f64 * DIRECTION_PREFERENCE_LENGTH_EQUIVALENT_PX;
     let to_bounds = |m: &HashMap<String, Rect>| -> serde_json::Value {
         serde_json::to_value(m.iter().map(|(id,r)|(id.clone(),serde_json::json!({"x":round(r.x),"y":round(r.y),"width":round(r.width),"height":round(r.height)}))).collect::<HashMap<_,_>>()).unwrap()
     };
@@ -1265,6 +1645,73 @@ fn serialize(
         .map(|(id, s)| (id.clone(), serde_json::to_value(s).unwrap()))
         .collect::<HashMap<_, _>>();
     let within_target = width <= TARGET_WIDTH + 1e-6 && height <= TARGET_HEIGHT + 1e-6;
-    let layout = serde_json::json!({"positions":positions,"portOrders":orders,"bounds":to_bounds(&bounds),"containerGroupBounds":to_bounds(groups),"graphBounds":{"x":round(left),"y":round(top),"width":round(width),"height":round(height)},"ports":port_values,"portSides":side_values,"routes":route_values,"crossings":crossings,"improvingNodeSwaps":0,"improvingPortReorders":0,"quality":{"crossings":crossings,"laneViolations":lane_violations,"parallelOverlapPairs":parallel_overlap_pairs,"multiCrossingPairs":multi_crossing_pairs,"bends":bends,"nodeOverlaps":node_overlaps,"totalLength":round(length),"routeCost":round(length),"shapeCost":round(shape),"aspectRatioError":round(ratio),"sideConflictPenalty":0,"directionPreferencePenalty":direction_preference_penalty,"spacingPreference":0,"compactGapPenalty":0},"geometryChecks":{"ok":hard_valid,"withinTargetBounds":within_target,"pairwiseClear":pairwise_clear,"laneClean":lane_clean,"noParallelRouteOverlap":no_parallel_overlap,"atMostOneIntersectionPerPair":at_most_one_intersection,"portLabelsClean":label_clean,"portLabelCollisions":label_collisions,"orthogonal":orthogonal,"groupBoundaryClean":group_boundary_clean,"groupBoundaryViolations":if group_boundary_clean{vec![]}else{vec!["group-boundary-clearance"]},"routesClearOfNodes":true,"nodesOutsideGroups":nodes_outside_groups},"geometryFailureIds":{"lane":if lane_clean{vec![]}else{vec!["route-lanes"]},"orthogonal":if orthogonal{vec![]}else{vec!["non-orthogonal"]},"node":node_ids,"group":group_node_ids,"targetBounds":[]},"totalLength":round(length)});
+    let layout = serde_json::json!({
+        "positions": positions,
+        "portOrders": orders,
+        "bounds": to_bounds(&bounds),
+        "containerGroupBounds": to_bounds(groups),
+        "graphBounds": {"x": round(left), "y": round(top), "width": round(width), "height": round(height)},
+        "ports": port_values,
+        "portSides": side_values,
+        "routes": route_values,
+        "crossings": crossings,
+        "improvingNodeSwaps": 0,
+        "improvingPortReorders": 0,
+        "quality": {
+            "crossings": crossings,
+            "laneViolations": lane_violations,
+            "parallelOverlapPairs": parallel_overlap_pairs,
+            "multiCrossingPairs": multi_crossing_pairs,
+            "bends": bends,
+            "nodeOverlaps": node_overlaps,
+            "totalLength": round(length),
+            "routeCost": round(route_cost),
+            "overallScore": round(score.total),
+            "scoreComponents": {
+                "area": round(score.area),
+                "lineLength": round(score.length),
+                "bends": round(score.bends),
+                "targetOverflow": round(score.target_overflow),
+                "directionPreference": round(score.direction),
+            },
+            "bendLengthEquivalentPx": BEND_LENGTH_EQUIVALENT_PX * BEND_SCORE_WEIGHT,
+            "scoreWeights": {
+                "area": AREA_SCORE_WEIGHT,
+                "lineLength": LINE_LENGTH_SCORE_WEIGHT,
+                "bends": BEND_SCORE_WEIGHT,
+                "targetOverflow": TARGET_OVERFLOW_SCORE_WEIGHT,
+                "directionPreference": DIRECTION_SCORE_WEIGHT
+            },
+            "shapeCost": round(shape),
+            "aspectRatioError": round(ratio),
+            "sideConflictPenalty": 0,
+            "directionPreferencePenalty": direction_preference_penalty,
+            "spacingPreference": 0,
+            "compactGapPenalty": 0
+        },
+        "geometryChecks": {
+            "ok": hard_valid,
+            "withinTargetBounds": within_target,
+            "pairwiseClear": pairwise_clear,
+            "laneClean": lane_clean,
+            "noParallelRouteOverlap": no_parallel_overlap,
+            "atMostOneIntersectionPerPair": at_most_one_intersection,
+            "portLabelsClean": label_clean,
+            "portLabelCollisions": label_collisions,
+            "orthogonal": orthogonal,
+            "groupBoundaryClean": group_boundary_clean,
+            "groupBoundaryViolations": if group_boundary_clean { vec![] } else { vec!["group-boundary-clearance"] },
+            "routesClearOfNodes": true,
+            "nodesOutsideGroups": nodes_outside_groups
+        },
+        "geometryFailureIds": {
+            "lane": if lane_clean { vec![] } else { vec!["route-lanes"] },
+            "orthogonal": if orthogonal { vec![] } else { vec!["non-orthogonal"] },
+            "node": node_ids,
+            "group": group_node_ids,
+            "targetBounds": []
+        },
+        "totalLength": round(length)
+    });
     serde_json::json!({"initial":layout,"optimized":layout})
 }
