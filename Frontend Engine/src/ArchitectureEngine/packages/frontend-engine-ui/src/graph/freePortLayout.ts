@@ -10,7 +10,7 @@ import {
   type FreePortGraph,
 } from "./algorithmA/freePortLayout.ts";
 
-export const FREE_PORT_LAYOUT_ALGORITHM = "021-algorithm-b-gpu-v5" as const;
+export const FREE_PORT_LAYOUT_ALGORITHM = "021-algorithm-b-gpu-v6" as const;
 export type FreePortLayoutSnapshot = {
   key: string;
   result: import("./algorithmA/freePortTypes.ts").FreePortLayoutResult;

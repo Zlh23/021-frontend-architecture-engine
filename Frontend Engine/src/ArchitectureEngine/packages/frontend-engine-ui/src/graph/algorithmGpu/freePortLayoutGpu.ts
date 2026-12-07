@@ -6,9 +6,11 @@ import { routeGpuCandidate, type CandidateGeometry, type GpuRouteDiagnostics } f
 import type { PortPoint } from "../algorithmA/portOrdering.ts";
 import type { FreePortGraph, FreePortLayout, FreePortLayoutResult, FreePortRoutedGraph } from "../algorithmA/freePortTypes.ts";
 
-export type GpuLayoutProgress = { stage?:string; generation:number; generations:number; evaluated:number; checked:number; proxyScore:number; exactCrossings:number|null };
-export type AlgorithmGpuResult = { result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean };
-type Options = { spacing?:number; seed?:number; population?:number; generations?:number; finalists?:number; onProgress?:(p:GpuLayoutProgress)=>void };
+export type GpuLayoutProgress = { stage?:string; generation:number; generations:number; evaluated:number; checked:number; proxyScore:number; exactCrossings:number|null; elapsedMs?:number; bestScore?:number };
+export type AlgorithmGpuResult = { result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean; optimizationStopped:boolean };
+export type CandidateScorerInput = { nodeData:Float32Array; groupMembers:Float32Array; edgePairs:Uint32Array; nodeCount:number; seed:number; sigma:number; spacing:number; population:number; center:PortPoint };
+export type CandidateScorerOutput = { scores:Float32Array; valid:Uint8Array; renderer:string; elapsedMs:number };
+export type Options = { spacing?:number; seed?:number; population?:number; generations?:number; finalists?:number; maxCompactionEvaluations?:number; maxPortOrderEvaluations?:number; maxRuntimeMs?:number; onProgress?:(p:GpuLayoutProgress)=>void; onIncumbent?:(p:{result:FreePortLayoutResult;score:number;stage:string;elapsedMs:number;gpuCandidates:number;exactCandidates:number;generation:number;generations:number})=>void; candidateScorer?:(input:CandidateScorerInput)=>CandidateScorerOutput };
 type Candidate = CandidateGeometry;
 
 const GLSL_VERTEX = `#version 300 es
@@ -36,38 +38,12 @@ function gpuHash(value:number):number{let x=value>>>0;x^=x>>>16;x=Math.imul(x,0x
 function gpuRandom(seed:number,candidate:number,node:number,channel:number):number{const value=(seed+Math.imul(candidate,747796405)+Math.imul(node,2891336453)+Math.imul(channel,277803737))>>>0;return gpuHash(value)/4294967295;}
 function candidatePositions(base:Float32Array,nodeCount:number,candidate:number,seed:number,sigma:number,ids:string[],center:PortPoint):Record<string,PortPoint>{if(candidate===0)return Object.fromEntries(ids.map((id,i)=>[id,{x:base[i*2],y:base[i*2+1]}]));const scaleX=.45+gpuRandom(seed,candidate,64,3)*1.10,scaleY=.45+gpuRandom(seed,candidate,64,4)*1.10;return Object.fromEntries(ids.map((id,i)=>[id,{x:center.x+(base[i*2]-center.x)*scaleX+(gpuRandom(seed,candidate,i,1)*2-1)*sigma,y:center.y+(base[i*2+1]-center.y)*scaleY+(gpuRandom(seed,candidate,i,2)*2-1)*sigma}]));}
 function compileShader(gl:WebGL2RenderingContext,type:number,source:string):WebGLShader{const shader=gl.createShader(type);if(!shader)throw new Error("WebGL 无法创建 shader。");gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader)||"WebGL shader 编译失败。");return shader;}
-function createGpuScorer(nodeCount:number,groupMembers:Float32Array,edgePairs:Uint32Array,population:number,spacing:number){
- const initializationStarted=performance.now();
- if(typeof OffscreenCanvas==="undefined")throw new Error("当前 Worker 不支持 OffscreenCanvas，无法执行 GPU 搜索。");
- const canvas=new OffscreenCanvas(population,1),gl=canvas.getContext("webgl2",{alpha:false,antialias:false,preserveDrawingBuffer:false,powerPreference:"high-performance"}) as WebGL2RenderingContext|null;
- if(!gl)throw new Error("浏览器没有可用的 WebGL2 GPU 上下文。");
- const ext=gl.getExtension("WEBGL_debug_renderer_info"),renderer=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):String(gl.getParameter(gl.RENDERER));
- if(/swiftshader|llvmpipe|softpipe|software raster/i.test(renderer))throw new Error("WebGL 当前使用软件渲染器（"+renderer+"），已停止以免冒充 GPU 计算。");
- const checkGl=(stage:string)=>{const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU "+stage+" WebGL 错误码 "+err+"。");};
- const program=gl.createProgram();if(!program)throw new Error("WebGL 无法创建计算程序。");
- gl.attachShader(program,compileShader(gl,gl.VERTEX_SHADER,GLSL_VERTEX));gl.attachShader(program,compileShader(gl,gl.FRAGMENT_SHADER,GLSL_FRAGMENT));gl.linkProgram(program);
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"WebGL program link failed.");gl.useProgram(program);
- const vao=gl.createVertexArray();if(!vao)throw new Error("WebGL 无法创建顶点数组。");gl.bindVertexArray(vao);
- const texture=(unit:number,data:Float32Array,width:number,format:number)=>{const tex=gl.createTexture();if(!tex)throw new Error("WebGL 无法创建输入纹理。");gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,format,width,1,0,gl.RGBA,format===gl.RGBA32F?gl.FLOAT:gl.UNSIGNED_BYTE,data);return tex;};
- const packedEdges=new Float32Array(Math.max(1,edgePairs.length/2)*4);for(let i=0;i<edgePairs.length/2;i++){packedEdges[i*4]=edgePairs[i*2];packedEdges[i*4+1]=edgePairs[i*2+1];}
- const packedGroups=new Float32Array(nodeCount*4);for(let i=0;i<nodeCount;i++)packedGroups[i*4]=groupMembers[i];
- const nodeTexture=texture(0,new Float32Array(nodeCount*4),nodeCount,gl.RGBA32F),edgeTexture=texture(1,packedEdges,Math.max(1,edgePairs.length/2),gl.RGBA32F),groupTexture=texture(2,packedGroups,nodeCount,gl.RGBA32F);
- const out=gl.createTexture();if(!out)throw new Error("WebGL 无法创建评分纹理。");gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,out);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,population,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
- const fb=gl.createFramebuffer();if(!fb)throw new Error("WebGL 无法创建评分帧缓冲。");gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
- if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error("GPU 候选评分的评分帧缓冲不完整。");gl.viewport(0,0,population,1);
- const uniform=(name:string)=>gl.getUniformLocation(program,name),u={nodes:uniform("nodesTex"),edges:uniform("edgesTex"),groups:uniform("groupMembersTex"),nodeCount:uniform("nodeCount"),edgeCount:uniform("edgeCount"),seed:uniform("seed"),sigma:uniform("sigma"),spacing:uniform("spacing"),center:uniform("layoutCenter")};
- gl.uniform1i(u.nodes,0);gl.uniform1i(u.edges,1);gl.uniform1i(u.groups,2);gl.uniform1i(u.nodeCount,nodeCount);gl.uniform1i(u.edgeCount,edgePairs.length/2);gl.uniform1f(u.spacing,spacing);checkGl("GPU 初始化");
- const pixels=new Uint8Array(population*4);
- return{
-   renderer,initializationMs:performance.now()-initializationStarted,
-   score(nodeData:Float32Array,seed:number,sigma:number,center:PortPoint){
-     const started=performance.now();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,nodeTexture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,nodeCount,1,gl.RGBA,gl.FLOAT,nodeData);
-     gl.uniform1i(u.seed,seed|0);gl.uniform1f(u.sigma,sigma);gl.uniform2f(u.center,center.x,center.y);checkGl("候选数据更新");gl.drawArrays(gl.TRIANGLES,0,3);checkGl("着色器运行");gl.readPixels(0,0,population,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);checkGl("候选读取");
-     const scores=new Float32Array(population),valid=new Uint8Array(population);for(let i=0;i<population;i++){scores[i]=((pixels[i*4]<<16)|(pixels[i*4+1]<<8)|pixels[i*4+2])/10000;valid[i]=pixels[i*4+3]>0?1:0;}
-     return{scores,valid,elapsedMs:performance.now()-started};
-   },
-   dispose(){gl.deleteTexture(nodeTexture);gl.deleteTexture(edgeTexture);gl.deleteTexture(groupTexture);gl.deleteTexture(out);gl.deleteFramebuffer(fb);gl.deleteProgram(program);gl.deleteVertexArray(vao);gl.getExtension("WEBGL_lose_context")?.loseContext();}
- };
+function scoreCandidatesOnGpu(nodeData:Float32Array,groupMembers:Float32Array,edgePairs:Uint32Array,nodeCount:number,seed:number,sigma:number,spacing:number,population:number,center:PortPoint):{scores:Float32Array;valid:Uint8Array;renderer:string;elapsedMs:number}{
+ if(typeof OffscreenCanvas==="undefined")throw new Error("当前 Worker 不支持 OffscreenCanvas，无法执行 GPU 搜索。");const canvas=new OffscreenCanvas(population,1);const gl=canvas.getContext("webgl2",{alpha:false,antialias:false,preserveDrawingBuffer:false,powerPreference:"high-performance"}) as WebGL2RenderingContext|null;if(!gl)throw new Error("浏览器没有可用的 WebGL2 GPU 上下文。");const ext=gl.getExtension("WEBGL_debug_renderer_info");const renderer=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):String(gl.getParameter(gl.RENDERER));if(/swiftshader|llvmpipe|softpipe|software raster/i.test(renderer))throw new Error("WebGL 当前使用软件渲染器（"+renderer+"），已停止以免冒充 GPU 计算。");
+ const started=performance.now();const checkGl=(stage:string)=>{const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU "+stage+" WebGL 错误码 "+err+"。");};const program=gl.createProgram();if(!program)throw new Error("WebGL 无法创建计算程序。");gl.attachShader(program,compileShader(gl,gl.VERTEX_SHADER,GLSL_VERTEX));gl.attachShader(program,compileShader(gl,gl.FRAGMENT_SHADER,GLSL_FRAGMENT));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"WebGL program link failed.");gl.useProgram(program);const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ const texture=(unit:number,data:Float32Array,width:number)=>{const tex=gl.createTexture();if(!tex)throw new Error("WebGL 无法创建输入纹理。");gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,1,0,gl.RGBA,gl.FLOAT,data);return tex;};
+ const packedEdges=new Float32Array(Math.max(1,edgePairs.length/2)*4);for(let i=0;i<edgePairs.length/2;i++){packedEdges[i*4]=edgePairs[i*2];packedEdges[i*4+1]=edgePairs[i*2+1];}const packedGroups=new Float32Array(nodeCount*4);for(let i=0;i<nodeCount;i++)packedGroups[i*4]=groupMembers[i];const nodes=texture(0,nodeData,nodeCount),edges=texture(1,packedEdges,Math.max(1,edgePairs.length/2)),groups=texture(2,packedGroups,nodeCount);checkGl("输入纹理");gl.uniform1i(gl.getUniformLocation(program,"nodesTex"),0);gl.uniform1i(gl.getUniformLocation(program,"edgesTex"),1);gl.uniform1i(gl.getUniformLocation(program,"groupMembersTex"),2);gl.uniform1i(gl.getUniformLocation(program,"nodeCount"),nodeCount);gl.uniform1i(gl.getUniformLocation(program,"edgeCount"),edgePairs.length/2);gl.uniform1i(gl.getUniformLocation(program,"seed"),seed|0);gl.uniform1f(gl.getUniformLocation(program,"sigma"),sigma);gl.uniform1f(gl.getUniformLocation(program,"spacing"),spacing);gl.uniform2f(gl.getUniformLocation(program,"layoutCenter"),center.x,center.y);
+ const out=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,out);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,population,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error("GPU 候选评分的评分帧缓冲不完整。");gl.viewport(0,0,population,1);checkGl("帧缓冲绑定");gl.drawArrays(gl.TRIANGLES,0,3);checkGl("着色器运行");const pixels=new Uint8Array(population*4);gl.readPixels(0,0,population,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const glError=gl.getError();if(glError!==gl.NO_ERROR)throw new Error("GPU readback 返回 WebGL 错误码 "+glError+"。");const scores=new Float32Array(population),valid=new Uint8Array(population);for(let i=0;i<population;i++){scores[i]=((pixels[i*4]<<16)|(pixels[i*4+1]<<8)|pixels[i*4+2])/10000;valid[i]=pixels[i*4+3]>0?1:0;}gl.deleteTexture(nodes);gl.deleteTexture(edges);gl.deleteTexture(groups);gl.deleteTexture(out);gl.deleteFramebuffer(fb);gl.deleteProgram(program);gl.deleteVertexArray(vao);return{scores,valid,renderer,elapsedMs:performance.now()-started};
 }
 
 function seedPositions(graph:FreePortRoutedGraph,spacing:number):Record<string,PortPoint>{
@@ -116,12 +92,9 @@ function portOrderNeighbors(graph:FreePortRoutedGraph,orders:Record<string,strin
  return result;
 }
 /** Exact local search lets movable Interface order compete with routes at the same Node positions. */
-function improvePortOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=24,maxPasses=2):{candidate:Candidate;evaluated:number}{
+function improvePortOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=Number.POSITIVE_INFINITY):{candidate:Candidate;evaluated:number}{
  let current=seed,evaluated=0;const visited=new Set([orderKey(seed.portOrders)]);
- // A full permutation neighborhood can grow quadratically per node and the old
- // loop revisited it after every improvement without any global work limit.
- // Two bounded passes retain useful joint order changes while making runtime finite.
- for(let pass=0;pass<maxPasses&&evaluated<maxEvaluations;pass++){let next=current;for(const orders of portOrderNeighbors(graph,current.portOrders)){if(evaluated>=maxEvaluations)break;const key=orderKey(orders);if(visited.has(key))continue;visited.add(key);const candidate=routeGpuCandidate(graph,current.positions,spacing,orders);evaluated++;if(candidate&&rank(candidate,spacing)<rank(next,spacing))next=candidate;}
+ for(;;){let next=current;for(const orders of portOrderNeighbors(graph,current.portOrders)){if(evaluated>=maxEvaluations)break;const key=orderKey(orders);if(visited.has(key))continue;visited.add(key);const candidate=routeGpuCandidate(graph,current.positions,spacing,orders);evaluated++;if(candidate&&rank(candidate,spacing)<rank(next,spacing))next=candidate;}
    if(next===current)break;current=next;
  }
  return{candidate:current,evaluated};
@@ -168,8 +141,15 @@ function exteriorAnchors(graph:FreePortRoutedGraph,candidate:Candidate,nodeId:st
 async function compactPositions(
  graph:FreePortRoutedGraph,seed:Candidate,spacing:number,
  onProgress:(evaluated:number,step:number|string,candidate:Candidate)=>void|Promise<void>,
+ maxEvaluations=Number.POSITIVE_INFINITY,maxPortOrderEvaluations=Number.POSITIVE_INFINITY,shouldStop:()=>boolean=()=>false,
 ):Promise<{candidate:Candidate;evaluated:number}>{
- let current=seed,evaluated=0;const maxEvaluations=192,route=(positions:Record<string,PortPoint>,orders=current.portOrders)=>{if(evaluated>=maxEvaluations)return null;evaluated++;return routeGpuCandidate(graph,positions,spacing,orders);};
+ let current=seed,evaluated=0;
+ const canContinue=()=>evaluated<maxEvaluations&&!shouldStop();
+ const route=(positions:Record<string,PortPoint>,orders:Record<string,string[]>)=>{
+   if(!canContinue())return null;
+   evaluated++;
+   return routeGpuCandidate(graph,positions,spacing,orders);
+ };
  // First contract the whole Node arrangement together. A one-Node-at-a-time
  // inward walk gets trapped when every legal improvement requires a coordinated
  // move (for example, two neighboring Nodes closing the same gap). Try both
@@ -182,63 +162,63 @@ async function compactPositions(
    // horizontal span for vertical span while exact routing enforces clearance.
    {x:.94,y:1.06},{x:.88,y:1.12},{x:.82,y:1.18},{x:.76,y:1.24},{x:.7,y:1.3},
  ];
- for(let round=0;round<3&&evaluated<maxEvaluations;round++){let best=current;const center=occupiedCenter(current,spacing);
+ for(;;){if(!canContinue())break;let best=current;const center=occupiedCenter(current,spacing);
    for(const scale of contractions){
-     if(evaluated>=maxEvaluations)break;
+     if(!canContinue())break;
      const positions=Object.fromEntries(graph.nodes.map(node=>{const p=current.positions[node.id];return[node.id,{x:center.x+(p.x-center.x)*scale.x,y:center.y+(p.y-center.y)*scale.y}];}));
-     const routed=route(positions);
+     const routed=route(positions,current.portOrders);
      if(routed&&routed.hard.ok&&routed.routesClearOfNodes&&routed.crossings<=current.crossings){
        if(rank(routed,spacing)<rank(best,spacing))best=routed;
        // Port order can change the exact route cost after a contraction. Spend
        // the larger neighborhood search only on candidates already competitive.
-       if(evaluated<maxEvaluations&&rank(routed,spacing)<=rank(best,spacing)+spacing*8){const ordered=improvePortOrders(graph,routed,spacing,Math.min(8,maxEvaluations-evaluated),1);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
+       if(rank(routed,spacing)<=rank(best,spacing)+spacing*8&&canContinue()){const ordered=improvePortOrders(graph,routed,spacing,maxPortOrderEvaluations);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
      }
      await onProgress(evaluated,spacing,best);
    }
-   if(best===current)break;current=best;
+   if(best===current||!canContinue())break;current=best;
  }
  // Escape local minima where an exterior service must first move around a
  // Group boundary. Evaluate direct placements outside each side, then use the
  // exact router and the same score to decide whether the jump is worthwhile.
- for(let round=0;round<2&&evaluated<maxEvaluations;round++){let best=current;
-   for(const node of graph.nodes)for(const anchor of exteriorAnchors(graph,current,node.id,spacing)){
-     if(evaluated>=maxEvaluations)break;
-     const routed=route({...current.positions,[node.id]:anchor});
+ for(;;){if(!canContinue())break;let best=current;
+   for(const node of graph.nodes){if(!canContinue())break;for(const anchor of exteriorAnchors(graph,current,node.id,spacing)){
+     if(!canContinue())break;
+     const routed=route({...current.positions,[node.id]:anchor},current.portOrders);
      if(routed&&routed.hard.ok&&routed.routesClearOfNodes&&routed.crossings<=current.crossings){
        if(rank(routed,spacing)<rank(best,spacing))best=routed;
-       if(evaluated<maxEvaluations&&rank(routed,spacing)<=rank(best,spacing)+spacing*16){const ordered=improvePortOrders(graph,routed,spacing,Math.min(8,maxEvaluations-evaluated),1);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
+       if(rank(routed,spacing)<=rank(best,spacing)+spacing*16&&canContinue()){const ordered=improvePortOrders(graph,routed,spacing,maxPortOrderEvaluations);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
      }
      await onProgress(evaluated,"宏观位移",best);
-   }
-   if(best===current)break;current=best;
+   }}
+   if(best===current||!canContinue())break;current=best;
  }
  const steps=[spacing*4,spacing*2,spacing,spacing/2,spacing/4,spacing/8,spacing/16,spacing/32,spacing/64];
  for(const step of steps){
-   if(evaluated>=maxEvaluations)break;
-   for(let round=0;round<2&&evaluated<maxEvaluations;round++){let best=current;
-     const consider=async(positions:Record<string,PortPoint>)=>{const routed=route(positions);
+   if(!canContinue())break;
+   for(;;){if(!canContinue())break;let best=current;
+     const consider=async(positions:Record<string,PortPoint>)=>{const routed=route(positions,current.portOrders);
        if(routed&&routed.hard.ok&&routed.routesClearOfNodes&&routed.crossings<=current.crossings){
          if(rank(routed,spacing)<rank(best,spacing))best=routed;
          // Port-order search is much more expensive than a single route. Run it
          // for competitive positional moves, not every legal but clearly worse
          // coordinate proposal.
-         if(evaluated<maxEvaluations&&rank(routed,spacing)<=rank(best,spacing)+spacing*16){const ordered=improvePortOrders(graph,routed,spacing,Math.min(8,maxEvaluations-evaluated),1);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
+         if(rank(routed,spacing)<=rank(best,spacing)+spacing*16&&canContinue()){const ordered=improvePortOrders(graph,routed,spacing,maxPortOrderEvaluations);evaluated+=ordered.evaluated;if(ordered.candidate.crossings<=current.crossings&&rank(ordered.candidate,spacing)<rank(best,spacing))best=ordered.candidate;}
        }
-       await onProgress(evaluated,step,best);
+       if(routed)await onProgress(evaluated,step,best);
      };
-     for(const node of graph.nodes)for(const move of inwardMoves(graph,current,node.id,spacing)){
-       if(evaluated>=maxEvaluations)break;
+     for(const node of graph.nodes){if(!canContinue())break;for(const move of inwardMoves(graph,current,node.id,spacing)){
+       if(!canContinue())break;
        const point=current.positions[node.id];await consider({...current.positions,[node.id]:{x:point.x+move.x*step,y:point.y+move.y*step}});
-     }
+     }}
      // Some layouts have no improving one-Node move: two Nodes must close the
      // same gap together. Test coupled inward and edge-shortening moves so the
      // search does not mistake that coordinate-descent local minimum for a stop.
-     for(let i=0;i<graph.nodes.length&&evaluated<maxEvaluations;i++)for(let j=i+1;j<graph.nodes.length&&evaluated<maxEvaluations;j++){
+     for(let i=0;i<graph.nodes.length&&canContinue();i++)for(let j=i+1;j<graph.nodes.length&&canContinue();j++){
        const a=graph.nodes[i],b=graph.nodes[j],pa=current.positions[a.id],pb=current.positions[b.id],ma=inwardMoves(graph,current,a.id,spacing)[0],mb=inwardMoves(graph,current,b.id,spacing)[0];
        if(ma&&mb)await consider({...current.positions,[a.id]:{x:pa.x+ma.x*step,y:pa.y+ma.y*step},[b.id]:{x:pb.x+mb.x*step,y:pb.y+mb.y*step}});
        const dx=Math.sign(pb.x-pa.x),dy=Math.sign(pb.y-pa.y);if(dx||dy)await consider({...current.positions,[a.id]:{x:pa.x+dx*step,y:pa.y+dy*step},[b.id]:{x:pb.x-dx*step,y:pb.y-dy*step}});
      }
-     if(best===current)break;current=best;
+     if(best===current||!canContinue())break;current=best;
    }
  }
  return{candidate:current,evaluated};
@@ -253,41 +233,55 @@ function serialize(_graph:FreePortRoutedGraph,orders:Record<string,string[]>,c:C
 
 /** GPU-first search: WebGL2 evaluates entire candidate populations on the detected hardware GPU; CPU exact routing is limited to the best few per generation. */
 export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Options={}):Promise<AlgorithmGpuResult>{
- const started=performance.now(),spacing=options.spacing??DEFAULT_FREE_PORT_SPACING,population=Math.max(64,Math.min(2048,options.population??512)),generations=Math.max(1,Math.min(12,options.generations??6)),finalists=Math.max(1,Math.min(12,options.finalists??8));
+ const started=performance.now(),spacing=options.spacing??DEFAULT_FREE_PORT_SPACING,population=Math.max(64,Math.min(2048,options.population??512)),generations=Math.max(1,Math.min(12,options.generations??6)),finalists=Math.max(1,Math.min(24,options.finalists??8)),maxRuntimeMs=Math.max(1000,options.maxRuntimeMs??600000);
  const graph=resolveFreePortGraph(inputGraph);if(!graph.edges.length)throw new Error("GPU 布局至少需要一条连线。");if(graph.nodes.length>64||graph.edges.length>256)throw new Error("GPU B 原型容量为 64 Nodes / 256 Edges。");
  const owner=new Map<string,number>();graph.nodes.forEach((n,i)=>n.groups.forEach(g=>g.portIds.forEach(p=>owner.set(p,i))));const pairs:number[]=[];for(const edge of graph.edges)for(const target of freePortEdgeTargets(edge)){const a=owner.get(edge.sourcePortId),b=owner.get(target);if(a!==undefined&&b!==undefined&&a!==b)pairs.push(a,b);}
  const edgePairs=new Uint32Array(pairs),base0=seedPositions(graph,spacing),nodeIds=graph.nodes.map(n=>n.id),basePos=new Float32Array(graph.nodes.flatMap(n=>[base0[n.id].x,base0[n.id].y]));
  const nodeData=new Float32Array(graph.nodes.flatMap((node,i)=>[basePos[i*2],basePos[i*2+1],node.width,layoutNodeHeight(node)]));
  const groupMembers=new Float32Array(graph.nodes.map(node=>node.containerGroupId?1:0));
- const gpu=createGpuScorer(graph.nodes.length,groupMembers,edgePairs,population,spacing);
- let base=basePos,baseOrders=initialPortOrders(graph),best:Candidate|null=null,checked=0,evaluated=0,gpuFeasibleCandidates=0,exactRoutedCandidates=0,gpuElapsedMs=gpu.initializationMs,gpuDevice=gpu.renderer;const routeDiagnostics:GpuRouteDiagnostics={rejections:{},examples:{}};
- try{
+ let base=basePos,baseOrders=initialPortOrders(graph),best:Candidate|null=null,initial:Candidate|null=null,checked=0,evaluated=0,gpuFeasibleCandidates=0,exactRoutedCandidates=0,gpuElapsedMs=0,gpuDevice="",optimizationStopped=false,lastPublishedScore=Number.POSITIVE_INFINITY,currentGeneration=0;const routeDiagnostics:GpuRouteDiagnostics={rejections:{},examples:{}};
+ const valid=(candidate:Candidate|null):candidate is Candidate=>Boolean(candidate&&candidate.hard.ok&&candidate.routesClearOfNodes&&candidate.nodesOutsideGroups);
+ const publish=(candidate:Candidate,stage:string)=>{
+   if(!valid(candidate))return;
+   if(!initial)initial=candidate;
+   const score=rank(candidate,spacing);
+   if(score>=lastPublishedScore)return;
+   best=candidate;lastPublishedScore=score;
+   options.onIncumbent?.({result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},score,stage,elapsedMs:performance.now()-started,gpuCandidates:evaluated,exactCandidates:checked,generation:currentGeneration,generations});
+ };
+ // Route the deterministic seed before population search. When it is valid, the
+ // Backend can persist and display a complete graph while later generations run.
+ checked++;
+ const seedCandidate=routeGpuCandidate(graph,base0,spacing,baseOrders,routeDiagnostics);
+ if(valid(seedCandidate)){best=seedCandidate;initial=seedCandidate;publish(seedCandidate,"初始可行布局");}
+ const deadlineReached=()=>performance.now()-started>=maxRuntimeMs;
  for(let generation=0;generation<generations;generation++){
+   if(deadlineReached()){optimizationStopped=true;break;}
+   currentGeneration=generation+1;
    const sigma=generation===0?240:Math.max(10,240*Math.pow(0.64,generation)),seed=((options.seed??90210)+generation*997)>>>0;
    const center={x:graph.nodes.reduce((sum,_node,i)=>sum+base[i*2],0)/graph.nodes.length,y:graph.nodes.reduce((sum,_node,i)=>sum+base[i*2+1],0)/graph.nodes.length};
-   const generationNodeData=new Float32Array(graph.nodes.flatMap((node,i)=>[base[i*2],base[i*2+1],node.width,nodeData[i*4+3]]));
-   const batch=gpu.score(generationNodeData,seed,sigma,center);gpuElapsedMs+=batch.elapsedMs;evaluated+=population;
+   const scorerInput:CandidateScorerInput={nodeData:new Float32Array(graph.nodes.flatMap((node,i)=>[base[i*2],base[i*2+1],node.width,nodeData[i*4+3]])),groupMembers,edgePairs,nodeCount:graph.nodes.length,seed,sigma,spacing,population,center};
+   const batch=options.candidateScorer?options.candidateScorer(scorerInput):scoreCandidatesOnGpu(scorerInput.nodeData,scorerInput.groupMembers,scorerInput.edgePairs,scorerInput.nodeCount,scorerInput.seed,scorerInput.sigma,scorerInput.spacing,scorerInput.population,scorerInput.center);gpuElapsedMs+=batch.elapsedMs;gpuDevice=batch.renderer;evaluated+=population;
    // Hard position constraints are enforced inside the GPU scorer. Only
    // feasible candidates consume the expensive exact-route budget.
    const feasibleIndices=Array.from({length:population},(_,i)=>i).filter(i=>batch.valid[i]===1).sort((a,b)=>batch.scores[a]-batch.scores[b]);gpuFeasibleCandidates+=feasibleIndices.length;const top=feasibleIndices.slice(0,finalists);if(batch.valid[0]===1&&!top.includes(0)){if(top.length>=finalists)top[top.length-1]=0;else top.push(0);}top.sort((a,b)=>batch.scores[a]-batch.scores[b]);const positionCandidates:Candidate[]=[];let generationBest:Candidate|null=null;
-   for(const ci of top){const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;const candidate=routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;positionCandidates.push(candidate);if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
+   for(const ci of top){if(deadlineReached()){optimizationStopped=true;break;}const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;const candidate=routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;positionCandidates.push(candidate);if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
    // The GPU proxy sees Node centers, not individual Interface anchors. Exact-route
    // the best positional finalists, then search their variable Port-order moves so
    // a useful order is not discarded by a proxy that cannot score it.
    positionCandidates.sort((a,b)=>rank(a,spacing)-rank(b,spacing));
-   // Port order is a costly exact-routing dimension. Search it around only the
-   // best positional candidate for this generation, with an explicit cap.
-   for(const positional of positionCandidates.slice(0,Math.min(1,positionCandidates.length))){const ordered=improvePortOrders(graph,positional,spacing,24,2);checked+=ordered.evaluated;const candidate=ordered.candidate;if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
-   if(generationBest&&(!best||rank(generationBest,spacing)<rank(best,spacing)))best=generationBest;
-   options.onProgress?.({stage:"GPU 位置搜索",generation:generation+1,generations,evaluated,checked,proxyScore:top.length?batch.scores[top[0]]:Number.POSITIVE_INFINITY,exactCrossings:best?.crossings??null});if(best?.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups){base=new Float32Array(graph.nodes.flatMap(node=>[best!.positions[node.id].x,best!.positions[node.id].y]));baseOrders=best.portOrders;}
+   for(const positional of positionCandidates.slice(0,Math.min(2,positionCandidates.length))){if(deadlineReached()){optimizationStopped=true;break;}const ordered=improvePortOrders(graph,positional,spacing,options.maxPortOrderEvaluations);checked+=ordered.evaluated;const candidate=ordered.candidate;if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
+   if(valid(generationBest)&&(!best||rank(generationBest,spacing)<rank(best,spacing))){best=generationBest;publish(generationBest,"GPU 位置搜索");}
+   options.onProgress?.({stage:"GPU 位置搜索",generation:generation+1,generations,evaluated,checked,proxyScore:top.length?batch.scores[top[0]]:Number.POSITIVE_INFINITY,exactCrossings:best?.crossings??null,elapsedMs:performance.now()-started,bestScore:best?rank(best,spacing):undefined});if(best?.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups){base=new Float32Array(graph.nodes.flatMap(node=>[best!.positions[node.id].x,best!.positions[node.id].y]));baseOrders=best.portOrders;}
+   if(optimizationStopped)break;
  }
  if(!best||!best.hard.ok||!best.routesClearOfNodes||!best.nodesOutsideGroups){const rejects=Object.entries(routeDiagnostics.rejections).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([reason,count])=>`${reason} ${count}${routeDiagnostics.examples[reason]?.length?`（${routeDiagnostics.examples[reason].join("、")}）`:""}`).join("；")||"精确路由未返回候选";throw new Error(`GPU 搜索预算内没有生成通过全部硬约束的候选；这不是图无解的证明。GPU 位置可行候选 ${gpuFeasibleCandidates}，送入精确路由 ${checked}，获得完整路由 ${exactRoutedCandidates}。主要拒绝原因：${rejects}。`);}
- const beforeCompaction=checked;let lastCompactionProgress=0;const compacted=await compactPositions(graph,best,spacing,(localEvaluated,step,candidate)=>{
+ const beforeCompaction=checked;let lastCompactionProgress=0;const compacted=optimizationStopped?{candidate:best,evaluated:0}:await compactPositions(graph,best,spacing,(localEvaluated,step,candidate)=>{
    if(localEvaluated-lastCompactionProgress<16)return;lastCompactionProgress=localEvaluated;
-   options.onProgress?.({stage:typeof step==="number"?`局部压缩 · 步长 ${Number(step.toFixed(2))}`:`局部压缩 · ${step}`,generation:generations,generations,evaluated,checked:beforeCompaction+localEvaluated,proxyScore:rank(candidate,spacing),exactCrossings:candidate.crossings});
+   if(valid(candidate)&&rank(candidate,spacing)<lastPublishedScore)publish(candidate,typeof step==="number"?`局部压缩 · 步长 ${Number(step.toFixed(2))}`:`局部压缩 · ${step}`);
+   options.onProgress?.({stage:typeof step==="number"?`局部压缩 · 步长 ${Number(step.toFixed(2))}`:`局部压缩 · ${step}`,generation:generations,generations,evaluated,checked:beforeCompaction+localEvaluated,proxyScore:rank(candidate,spacing),exactCrossings:candidate.crossings,elapsedMs:performance.now()-started,bestScore:best?rank(best,spacing):undefined});
    return new Promise<void>(resolve=>setTimeout(resolve,0));
- });checked+=compacted.evaluated;best=compacted.candidate;
- const orders=initialPortOrders(graph),initialPositions=seedPositions(graph,spacing),initial=routeGpuCandidate(graph,initialPositions,spacing,orders)??best;
- return{result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},elapsedMs:performance.now()-started,gpuElapsedMs,gpuDevice,gpuCandidates:evaluated,exactCandidates:checked,generations,hardValid:best.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups};
- }finally{gpu.dispose();}
+ },options.maxCompactionEvaluations,options.maxPortOrderEvaluations,deadlineReached);if(deadlineReached())optimizationStopped=true;checked+=compacted.evaluated;if(valid(compacted.candidate)&&rank(compacted.candidate,spacing)<lastPublishedScore)publish(compacted.candidate,"局部压缩");if(valid(compacted.candidate))best=compacted.candidate;
+ if(!best||!initial){const rejects=Object.entries(routeDiagnostics.rejections).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([reason,count])=>`${reason} ${count}${routeDiagnostics.examples[reason]?.length?`（${routeDiagnostics.examples[reason].join("、")}）`:""}`).join("；")||"精确路由未返回候选";throw new Error(`在 ${Math.round(performance.now()-started)} ms 内没有生成通过全部硬约束的布局；这不是图无解的证明。主要拒绝原因：${rejects}。`);}
+ return{result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},elapsedMs:performance.now()-started,gpuElapsedMs,gpuDevice,gpuCandidates:evaluated,exactCandidates:checked,generations,hardValid:best.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups,optimizationStopped};
 }
