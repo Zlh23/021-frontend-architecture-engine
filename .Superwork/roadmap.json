@@ -13,8 +13,8 @@
   "launchPlans": {
     "current": {
       "tag": "alpha-1.0",
-      "summary": "确定组件与集成方式",
-      "overview": "在 021 公共 FreePortGraphCanvas 中增加 Node-to-Node 关系边，保留真实 Port-to-Port 边；随后让 019 项目图用直接 Node Edge 表达派生 Environment 关系，移除虚构的“关系”Port。",
+      "summary": "图节点点击命中",
+      "overview": "完善 FreePortGraphCanvas 的 Node 选择命中区域，使其与实际节点外框保持一致，同时保留 Port 独立选择、缩放平移与键盘交互。",
       "milestoneIds": [
         "frontend-engine-direction"
       ],
@@ -79,10 +79,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "ScrollFadeViewport 已对 viewport 全后代建立 ResizeObserver 并通过 subtree MutationObserver 覆盖嵌套内容/文本/属性变化；SelectMenu 保留受控/非受控值、键盘、portal 和旧宽度入口，新增 renderer hooks 与定位参数。",
-            "SelectMenu 示例的 renderer 位于 Client Component，Server Component 仅传 serializable options；SelectMenuOptionState 已从包根导出。USAGE.md 对齐了 content 宽度上限例外、renderer 状态字段和实际 CSS 变量/布局 props。",
-            "主 Agent 独立浏览器验收（2026-11-08）：npm test 串行运行 ScrollFadeViewport 与 SelectMenu 两项 Chromium 用例，2 通过、0 失败、0 跳过。测试使用独立 FE_TEST_DIST_DIR 隔离 Next 开发缓存，覆盖深层动态内容的上下渐隐、滚动位置与 overflow 变化，以及 SelectMenu 的菜单定位、边界约束、Escape 关闭、焦点恢复和外部点击关闭。",
-            "主 Agent 独立验收（2026-11-08）：npm run lint、npm run typecheck 通过；FE_TEST_DIST_DIR=.next-build-check NODE_ENV=production npm run build 通过，TypeScript 检查完成并生成 4/4 静态页面。USAGE.md 和包根导出经 Agent 与主 Agent 核对。代码提交：a3097e8（Establish reusable frontend engine components）。"
+            "完成 ScrollFadeViewport 全后代 Resize/Mutation 观察与 SelectMenu 受控、键盘、Portal、定制渲染及定位；文档与 API 同步。浏览器用例 2/2、lint、typecheck、生产 build 通过；提交 a3097e8。"
           ]
         },
         {
@@ -149,9 +146,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "主 Agent 修复实现并对照 Feature「Environment 图中的 Domain 与 Interface 分组」独立复核：Environment 模式下以 FAE 几何参数 `environmentInterfaceGap` 默认 8 图单位，将同一 Domain 的 Interface 重新对齐成连续竖向组；Domain 宽高按实测子节点、ELK padding 与输入最小尺寸重新计算，不再仅用 `Math.max` 保留重排前的过大高度。接口排序候选在紧凑化后重新完整路由，保留既有端口、避障和交叉优先逻辑。参数纳入 GraphLayoutRequest 类型与稳定缓存键；布局算法缓存版本升级为 v3。四接口 Environment 示例用于展示此视觉契约。",
-            "已修复目录诊断：将 Frontend Engine/tests 改为 Frontend Engine/Test，并同步 package.json 测试脚本。MCP read_project_map(includeDiagnostics=true) 返回 errors=0、warnings=0。",
-            "验证结果：npm test 3/3 通过（含四个同域接口的对齐、8 图单位紧凑间距和 Domain 紧贴内容边界的浏览器回归）；npm run lint、npm run typecheck 和隔离 FE_TEST_DIST_DIR 的 Next.js production build 均通过；git diff --check 通过。生产 build 与测试运行分开执行，避免 Next.js 并发改写 tsconfig include。尚未推送、打 Tag 或发布。"
+            "同 Domain 接口连续竖排，按实际内容重算 Domain bounds，候选重排后重路由；测试 3/3，lint/typecheck/生产 build 与 MCP 诊断 errors=0、warnings=0 通过。"
           ]
         },
         {
@@ -347,11 +342,7 @@
           ],
           "testTargets": [],
           "acceptanceEvidence": [
-            "021 公共图模块新增通用分层端口图模型：节点固定尺寸、Ports 作为组件边界槽位、Port groups 显式声明固定或可变顺序；双向 barycenter sweeps 在层内重排组件与可变组内 Ports，并逐轮保留交叉数最优候选。",
-            "首页实验替换为同一三层七组件、11 条 Port-to-Port 关系的前后对照，包含多入、多出、扇出和两个固定 Port 组；节点位置由层顺序与固定尺寸生成，路线从真实边界锚点出发并以正交折线绘制。",
-            "同一拓扑从输入排序的 17 个相邻层 Port 次序交叉降至 8 个；独立折线几何计数从 21 个路线交点降至 12 个。页面注明此实验从已分层有向图开始，并未声称实现论文完整流程。",
-            "新增自动化测试覆盖多层交叉计数与双向 sweep、可变组重排、固定组顺序保持、组件尺寸、关系 ID 完整性、精确端口锚点、正交路线和实际路线交点；定向测试 3/3 通过。",
-            "主 Agent 在用户现有 Chrome 的 021 页面 127.0.0.1:3340 验收，确认三层拓扑、前后数字与完整端口边界连接可见；npm test 31/31 通过，npm run lint 与 npm run typecheck 通过，git diff --check 通过。"
+            "完成组件边界 Port 实验：同拓扑交叉由 17→8（排序）、21→12（几何）；固定/可变 Port 组、边界锚点与正交路线测试通过，浏览器和测试通过。"
           ]
         },
         {
@@ -438,10 +429,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "2026-11-18: FreePortGraphCanvasProps and package-root exports now expose graph, ariaLabel, onNodeClick, onPortClick, onLayout, and FreePortPortClickContext. Size/spacing inputs, labels/nodeColors props, title/control props, renderer callbacks, class/style hooks, group/edge/view callbacks, and the public spacing constant were removed. FreePortNode.color is the sole visual customization field; node and Port labels are graph data. CSS presentation is fixed and the component measures its own viewport.",
-            "USAGE.md, ArchitectureEngine Interface free-port-graph-canvas, and frontend-engine-ui-package Feature were updated and read back through Superwork Core. Core patch diagnostics: errors=0, warnings=0. 021 examples now use only the contracted canvas props and carry labels/colors in graph data.",
-            "Verification: npm run typecheck passed; node --experimental-strip-types --test Test/free-port-role.test.mjs passed 1/1; git diff --check passed. The focused Playwright component test was attempted and failed before assertions; Node reported stream-fd EPERM notices and the test runner reported Test/components.test.mjs failure. No build or full test suite ran. No commit, upload, tag, or release.",
-            "2026-11-18 continuation: added Test/free-port-canvas-api.test.mjs and registered it in Test/run-tests.mjs. The single-file AST contract test asserts the exact FreePortGraphCanvasProps fields (graph, ariaLabel, onNodeClick, onPortClick, onLayout), package-root component/type exports, FreePortNode.color, fixed canvas CSS without overridable free-port variables, and only contracted props in GraphExamples. `node --experimental-strip-types Test/free-port-canvas-api.test.mjs` passed 1/1. Re-run `npm run typecheck` and `git diff --check` passed. No build or full suite ran."
+            "FreePortGraphCanvas 公共 Props 收敛为 graph、ariaLabel、onNodeClick、onPortClick、onLayout，颜色只由 Node.color 提供；USAGE、Superwork 接口/Feature 同步。typecheck、API 定向测试、diff check 通过；一次 Playwright 运行在断言前因 EPERM 失败。"
           ]
         },
         {
@@ -481,9 +469,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "2026-11-18: FreePortGraphCanvasProps now exposes only graph, ariaLabel, onSelect, and onLayout. onSelect emits { kind: \"node\" | \"port\", id }; node id is FreePortNode.id and port id is the stable ID declared by its group.portIds. onLayout is retained for the confirmed 019 consumer use. FreePortGraphSelection is exported from the graph barrel and package root; FreePortPortClickContext and the old split callbacks are no longer public.",
-            "USAGE.md, GraphExamples, ArchitectureEngine Interface free-port-graph-canvas, and frontend-engine-ui-package Feature describe the same fixed-visual contract. FreePortNode.color remains the only visual customization input; graph structure, labels, colors, and port data stay in FreePortGraph. Superwork Core diagnostics returned errors=0 and warnings=0.",
-            "Bounded verification: from Frontend Engine/, `node --experimental-strip-types Test/free-port-canvas-api.test.mjs` passed 1/1 (exit 0; Node emitted stream-fd EPERM notices). `git diff --check` passed. No build, full suite, commit, upload, tag, release, or dev-server operation was performed."
+            "公共选择回调收敛为 onSelect({kind,id}) 与 onLayout；包导出、USAGE、示例及 Superwork 契约同步。AST 定向测试、typecheck、diff check 通过；未运行全量测试或 build。"
           ]
         },
         {
@@ -566,11 +552,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "实现：`freePortLayout` 将 fanout 保留为单一逻辑 route，三目标布局尝试两级共享路由树；`junctions[]` 按所有 section 几何线段端点的出度推导（同坐标、至少两个不同后继），因此真实两级树显示两个点，同一位置三路分开只显示一个点。SVG 绘制整个 junctions[]，且只将首段 trunk 接回 source 箭头，续接 trunk 与分支使用真实路由坐标。",
-            "定向验证：Frontend Engine/ 下 `node Test/free-port-fanout.test.mjs` / `node --test Test/free-port-fanout.test.mjs` 通过，4/4（两分叉→两 junction、同点三路→一 junction、非法 fan-in/目标与 crossing scorer）；`npm run typecheck` 与 `git diff --check` 由任务 Agent 报告通过。主 Agent 复跑定向测试 4/4 pass。",
-            "主 Agent DEV 目视验收（http://127.0.0.1:3340/，复用既有 Next DEV，未重启）：Event distribution 的 `broadcast-event` 在两个真实分叉位置各有一个可见 junction 圆点（DOM `[data-free-port-junction]` 两枚，坐标约 (255.45,219.48) 与 (255.72,153.86)），属两级分叉；页面显示 0 crossings；圆点未与端口/节点标签矩形重叠；仍为单一逻辑 fanout、单一真实 source、多个真实 target。此前任务 Agent 因 CUA 不可用未能目视，此项由主 Agent 独立补齐。",
-            "约束遵守：未运行全量测试或 production build；未 commit/push/tag/发布；未扩大验证范围；未改无关布局目标。",
-            "主 Agent 收敛：对照 5 条 acceptanceCriteria——(1)(2)(3) 多 junction 数据/渲染与两级/同点分叉行为由实现+定向测试+3340 目视共同覆盖；(4) 定向回归与 Event distribution 目视已齐；(5) 禁令已遵守。故将本 task 标为 completed。"
+            "Fanout 保持单一逻辑关系，真实多级分叉逐点绘制 junction。定向测试 4/4；浏览器确认 Event distribution 两级分叉有两个 junction、0 crossings、路线完整。"
           ]
         },
         {
@@ -655,23 +637,9 @@
             }
           ],
           "acceptanceEvidence": [
-            "主 Agent 委派前基线：DEV canvas≈600×387；同 GraphExamples full 图离线 layout：600×387=0、1120×660=2、1280×820=0。用户报 4 当时未对齐。禁批量任意尺寸扫描。",
-            "项目 Agent thread `01a1f04d-bfee-7a32-a092-692b82b6f01a` 已确认接收 taskId；抽出 `projectWorkbenchDemo.ts` 供页面/回归共用；600×387 强制 crossings===0；未改路由算法/未放宽几何。归因：实测尺寸下排除 A；B 成立（历史固定 1120×660→2，非 4）；D 在当前页排除；用户报 4 未复现，C 未完全排除。",
-            "定向测试：主 Agent 独立复跑 `node --experimental-strip-types Test/free-port-fanout.test.mjs` → 9/9 pass（含 GraphExamples workbench@600×387 零交叉）。",
-            "主 Agent DEV 独立验收 http://127.0.0.1:3340/：Project workbench viewport=600×387；badge/`data-crossing-count`=0；含 Unconnected API；SVG path 段相交粗计=0；目视线路无交叉。Agent 侧 CUA 不可用，目视由主 Agent 补齐。",
-            "Plan 保持 in_progress：用户所见 4 crossings 的精确复现条件仍未闭合（已知非零样例为 1120×660=2）。禁 commit/push/tag/发布已遵守。",
-            "用户更新本轮基准：Project Workbench 唯一验收尺寸改为固定 720×360（2:1）。旧 600×387/1120×660/1280×820 不得再作完成判据。主 Agent 已更新本 task details/AC，并将通过 send_project_agent_message 通知项目 Agent。",
-            "项目 Agent thread 01a1f04d… 已确认接收唯一基准 720×360；同图复算 crossings=3（独立计数 3）。主 Agent 只读复算一致。Agent 正按已知可行解修复，禁旧尺寸混判。",
-            "本轮用户指定唯一基准为 720×360；旧 600×387、1120×660、1280×820 证据仅保留为历史，不作本轮判据。",
-            "根因 A 已定位并修复：同一完整 Project Workbench 图（7 nodes、11 edges，含 `project-data:unconnected-api` / `Unconnected API`）在 720×360、旧 seed 列数权重 0.72 下被启发式排成 4 列，局部搜索停在 layout.crossings=3（独立计数=3）；调整 seed 列数启发权重为 0.5 后形成 3 列布局，layout.crossings=0 且独立正交计数=0。长度不参与选解，crossings→bends 比较保持不变，未放宽 18px 几何避让/端口方向约束。",
-            "页面只对 Project Workbench wrapper 增加 `workbenchPortPanel` 样式，canvas viewport 固定为 720×360（2:1）；其他 GraphExamples 样例未加此尺寸。Event distribution 使用独立 container-group seed 分支，未修改其完成目标。",
-            "线程 `01a1f04d-bfee-7a32-a092-692b82b6f01a` 本轮改动：`src/app/projectWorkbenchDemo.ts` 作为页面/回归共用图数据源；`GraphExamples.tsx` 与 `page.module.css` 仅将 Project Workbench canvas 固定 720×360；`freePortLayout.ts` 修正列数启发权重；`Test/free-port-fanout.test.mjs` 严格回归该图在 720×360 的 scorer/几何=0、节点间距、端口方向与正交避让。",
-            "本轮定向验证：`node --experimental-strip-types --test-name-pattern='GraphExamples Project workbench' Test/free-port-fanout.test.mjs` 通过 1/1；`npm run typecheck` 通过；`git diff --check` 通过。未运行全量测试、build、commit、push、tag 或发布。Agent 侧 CUA 仍不可用；当前 DEV 的实际 720×360、badge 与线路目视由主 Agent独立验收。",
-            "2026-11-19 本轮 720×360 基准实施：同一 GraphExamples Project Workbench 图数据源（7 nodes、11 edges、含 Unconnected API）在 layout options `{width:720,height:360}` 原算法列数权重 0.72 下为 3 crossings，独立计数亦 3；根因 A 为初始列数向上取整成 4 列后局部搜索陷入局部最优。将 seed 列数权重调整为 0.5 后相同图/尺寸 scorer=0、独立计数=0；评分仍 crossings→bends，无长度偏好。",
-            "页面只为 Project Workbench 增加独立 class；`.workbenchPortPanel` 外壳为 722×362（canvas 根边框各 1px），故组件 ResizeObserver 测量的内部 viewport 为精确 720×360。其他样例不应用此固定尺寸；Event distribution 的 container-group seed 分支未受该列数启发式影响。",
-            "本轮精确回归 `node --experimental-strip-types --test-name-pattern='GraphExamples Project workbench' Test/free-port-fanout.test.mjs` 通过 1/1，强制 720×360 下零交叉/scorer一致，并检查 18px Node clearance、合法 Port 进出方向及正交路由避障。`npm run typecheck`、`git diff --check` 通过。Core MCP `run_project_tests` 因缺少结构化测试目录返回 INTERNAL_ERROR，按已注册单文件命令完成定向测试。Agent 侧 CUA 浏览器宿主仍不可用；DEV 实际尺寸/badge/目视线路由由主 Agent独立验收后再关闭 Plan。",
-            "主 Agent 独立验收（未改源码）：定向 `GraphExamples Project workbench` 测试 1/1 pass；同图 layout@720×360 crossings=0/独立计数=0。DEV http://127.0.0.1:3340/ Project workbench viewport client=720×360（section 外框含边框约722×362）；badge/`data-crossing-count`=0；含 Unconnected API；SVG 段相交粗计=0；线路目视无交叉。确认未用 600×387/1120×660/1280×820 作本轮判据。",
-            "2026-11-20 用户澄清 720×360 是最小的 2:1 起始基准，不是固定布局边界；完整图按节点、端口与分组空间需要扩展并保持 2:1。021 的 FreePortGraphCanvas 已据此采用内容驱动画布尺寸；019 浏览器中的 Project 图与 Backend Environment 图均显示 0 crossings，目视确认来源在左、流向逐层向右、接收端在右。"
+            "最终验收基准：GraphExamples Project Workbench 完整图（7 nodes、11 edges，含 Unconnected API），canvas viewport 精确 720×360。布局 crossings=0、独立正交计数=0；前端 badge/data-crossing-count=0，SVG 路段交叉计数=0，目视无交叉。旧尺寸只作历史记录，不作为本轮基准。",
+            "根因是初始列数启发式权重 0.72 使相同图在 720×360 陷入 3-crossing 四列布局；调整为 0.5 后形成三列零交叉布局。crossings→bends 排序与 18px 几何间距规则保持不变。页面仅为 Project Workbench 指定画布尺寸，其他示例未受影响。",
+            "定向回归 GraphExamples Project Workbench 通过 1/1；检查零交叉、节点间距、Port 方向与正交路由。TypeScript 检查及 git diff --check 通过；主 Agent 已在 720×360 DEV 页面独立核验。"
           ]
         },
         {
@@ -768,6 +736,198 @@
             "2026-11-20：021 `npm run typecheck` 与 `git diff --check` 通过。Node 背景和边框在路线前绘制，Node 边框断口随后清除原边框笔画，连线再绘制，Node 标题和 Port 内容最后绘制；Node 边框没有在路线之后重画。",
             "2026-11-20：019 Frontend Environment 浏览器中检查 Frontend 图的 ProjectExplorer、ProjectTestView 与 WorkspaceLayout Node 边界。SVG 含 Node border knockout；对应 Domain 边框被切开，路径与箭头连续可见。Environment Group 与 Node 原有路由不变，图显示 0 crossings。",
             "2026-11-20：019 `npm run typecheck` 通过；019 与 021 MCP 文档诊断 errors=0、warnings=0。"
+          ]
+        },
+        {
+          "id": "use-algorithm-a-and-persist-layouts",
+          "title": "用算法 A 替换 021 原生图布局",
+          "details": "FreePortGraphCanvas 的布局实现替换为算法 A：以 023 A Dataset Generation 中当前算法 A 为行为基准，将其完整布局与评分步骤接入 021 的公共图契约，同时保留 021 的 FreePortGraph 输入/输出、Node Edge、Port Edge、双向边、fanout/junction、Group/Node 障碍及边框断口呈现行为。019 通过 vendored 021 组件消费算法 A；算法运行和快照生命周期由消费方后端负责。 输出 Port 标签在画布中横跨并居中于 Domain，因此左右两侧的输出 Port 仍须共享唯一纵向槽位，且标签碰撞纳入硬几何检查。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "021 FreePortGraphCanvas 使用算法 A 的完整布局实现，不继续运行旧原生布局算法；算法 A 的评分、节点/端口方向与顺序搜索、路由、紧凑阶段没有被省略。",
+            "算法 A 接受 021 的 FreePortGraph 输入，完整保留 Node Edge、Port Edge、双向边、fanout/junction、容器 Group、节点边界避让及既有几何输出契约。",
+            "布局结果能由后端 Node 环境调用并可序列化/直接呈现；浏览器 Worker 仍可供 021 示例使用。",
+            "019 集成后对 Project 与 Environment 图使用同一个算法 A；不在组件内部引入宿主持久化路径或宿主业务模型。",
+            "更新 Usage/Feature 说明，准确记录算法 A、运行入口、契约适配与宿主预计算/持久化职责。",
+            "同一 Domain 内所有可见输出 Port 的六边形标签（不论 Port 朝左或朝右）必须分配互不重叠的纵向槽位；评分/硬几何验收必须检测标签外框碰撞，不能只检查 Port 锚点和线路。ProjectData 的三个输出 Port 均可见且彼此不遮挡。",
+            "FreePortGraphCanvas 中所有可见文字统一增大 2px：Node 标题、Port 标签、Group 标签、状态文字与画布控件都按此增量；同步调整 Port 六边形尺寸、Node 标题/内容高度、Group 标题区和文字碰撞测量。文字必须完整可读、不溢出、不重叠，布局几何检查使用与渲染一致的标签尺寸。",
+            "将 023 A Dataset Generation 当前算法 A 的完整联合搜索、最终 refineCompactPositions 压缩阶段及最新评分决策同步到公共组件；保留消费端契约：无容器 Group 的项目图、最多一个 Group、Node-to-Node/Port-to-Port/双向/Fanout、输出 Port 跨侧唯一纵向槽位及标签防碰撞。升级布局算法缓存版本，避免继续读取旧快照，并在 021 示例前端核对新布局。",
+            "Every Node with at least one output Port displays a circular badge immediately to the right of its title; the title and badge are centered together as one compact label. Input Ports are excluded. Nodes with zero output Ports display no badge. Badge geometry is included in measured Node width, and layout snapshots are invalidated when this geometry changes.",
+            "布局搜索必须从初始不可路由的布局继续联合搜索 Node 位置、Port 顺序与方向，不能把无路线种子直接丢弃；021 Playground 的 Event distribution 示例须返回完整、可渲染的布局。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "代码检查：FreePort 主实现已恢复为 021 原有 `freePortLayout.ts`，Algorithm A 复制目录和快照生成脚本已移除；组件提供由消费方持久化的快照输入/输出，键不包含视口尺寸。`git diff --check` 通过。未运行前端测试或浏览器验收，任务保持进行中。",
+            "新增硬几何校验：同一 Node 的所有输出 Port 标签（包含左右朝向）按实际居中标签外框检查；输出纵向槽位跨左右两侧共享，不允许标签重叠。019 ProjectData 三个输出 y 槽位分别为 371、393、415；Backend 结果 crossings=0、portLabelsClean=true、portLabelCollisions=[]。该实现已同步到 019 vendored 021 源码，021 typecheck 与 019 Backend/Frontend typecheck 均通过。",
+            "Visible browser review of the 021 relationship-graph examples confirms nodes with output Ports display a circular count badge immediately beside the title, centered as a compact title group; zero-output nodes show no badge. `npm run typecheck` passed."
+          ]
+        },
+        {
+          "id": "freeport-node-hit-area-alignment",
+          "title": "让 FreePort Node 命中区域与节点外框对齐",
+          "details": "FreePortGraphCanvas 的节点外框当前绘制为非交互兄弟元素，交互 Node 组只包裹标题和 Port 图形，节点留白处没有对齐到整个可见节点的命中目标。将完整 Node bounds 作为透明命中区域并与既有 Node/Port 选择分层。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "可交互 Node 的整个可见 bounds 都能准确选择对应 Node，透明命中区域与 layout.bounds 同尺寸同坐标。",
+            "Port 点击仍选择自身且不冒泡成 Node；键盘 Enter/Space 选择仍正常。",
+            "放大、缩小、平移和 Fit 后，实际 Node 点击与可见外框一致。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            },
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "environment",
+              "id": "frontend-engine-env"
+            }
+          ],
+          "acceptanceEvidence": []
+        },
+        {
+          "id": "prototype-algorithm-b-layout-search",
+          "title": "从需求重新设计 GPU 原生布局算法",
+          "details": "021 的 FreePortCanvas 一次调用完成搜索并返回唯一完整最终布局；不持久化中间 incumbent，也不在返回后继续后台优化。只缩短一次完整计算耗时：GPU 上下文、着色器、静态纹理在一次调用内初始化一次并跨各代复用；每代 GPU 批量候选后最多精确路由 8 个候选；变量 Port 顺序每代只围绕最佳位置候选搜索，最多 24 次候选、2 轮；最终紧凑化最多 192 次精确候选评估。所有硬约束与 600×400 联合评分不变。019 Backend 的缺缓存自动排队和成功后持久化仍由宿主负责；021 只提供单次布局函数及可序列化结果。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "021 FreePortCanvas 一次调用返回单个完整最终布局；不发布中间 incumbent，不由该调用启动后续后台优化。",
+            "候选搜索由 GPU 实际承担批量布局候选生成/评估；不以 GPU 渲染或 CPU 逐个候选精确布局冒充 GPU 搜索。",
+            "每个搜索阶段有明确有限的评估上限；没有会随状态空间无限增长的 Port 全排列、hill-climb 或紧凑化循环。阶段报告候选数、精确路由调用数及耗时。",
+            "保留全部 Node、Group、Port、Edge 和 fanout/junction；路线完整且正交，端点和边界通道正确；Node/Group 避让、Port 标签、线间距、Group 边界与其他硬约束全部通过。",
+            "对同一固定输入和环境比较修改前后完整计算耗时、分阶段耗时、路由次数、交叉、面积、600×400 误差、总线长、转折和最终约束。耗时降低不能依靠放宽约束、少画关系或返回未完成布局。",
+            "Node 位置、合法 Port 顺序/方向与路线变化使用一致的联合目标；600×400 是宽高软目标，交叉/硬约束优先于美化指标。",
+            "布局函数能在 Node Worker 环境调用并返回可序列化的最终结果；021 示例浏览器检查最终结果。019 的缺缓存自动排队和持久化由宿主负责，021 不新增宿主服务或快照逻辑。",
+            "变量 Port 顺序的合法重排可参与搜索；固定顺序不变，A102 等指定场景仍可到达已确认的较优 Port 顺序。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "AlgorithmGpu exact-finalist search now evaluates one-Port relocations inside each explicitly variable Port group at identical Node positions, using rebuilt Port geometry and exact route scoring; selected portOrders flow into subsequent GPU generations and serialized layouts. npm run typecheck passed; tests and browser acceptance have not been run.",
+            "代码实现：GPU WebGL 上下文、Program、输入/输出纹理和 framebuffer 由一次布局调用创建并复用到各代结束；完整退出路径释放 GPU 资源。精确位置候选从每代最多 24 个收至 8 个；Port 重排有 24 次/2 轮上限；位置紧凑搜索有 192 次精确评估上限，收缩/宏观位移/局部调整各有轮数上限。缓存算法标识升为 `021-algorithm-b-gpu-v2`，避免复用旧搜索结果。尚未记录同机前后耗时与质量对照，故任务保持进行中。"
+          ]
+        },
+        {
+          "id": "algorithm-c-gpu-native-search",
+          "title": "新增 GPU 原生布局算法 C",
+          "details": "保留 Algorithm C v2 与 Algorithm B 不变。新增仅包含独立合法 Port 出入方向变量的 C 消融实验；同图、同种子、同预算，并排核对布局、硬约束、质量和耗时。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "C 独立执行；B 路径和结果不变。",
+            "方向变量实验版只增加合法 Port 方向状态；节点、Port 顺序、搜索预算、评分与精确验收预算均与 v2 相同。",
+            "C 独立生成布局；CPU 只精确验收少量候选；不调用 B 作回退。",
+            "全部关系、Node/Group/Port/Edge/fanout 与硬约束保留，结果完整且有界返回。",
+            "显示 B/C 相同输入的最终图、质量、硬约束及 GPU/总耗时。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "C 独立 Worker/缓存键/对照页已实现，B 默认路径未改；RTX 3070 WebGL2 GPU 搜索，精确路由只验收有限决赛候选。typecheck 与 diff check 通过，未运行测试。相同 Backend 输入：B 零交叉，面积558062、线长2663、20弯、324.79秒；C 零交叉/硬约束通过，788×574、面积452680、线长2475、23弯、19.22秒（GPU计算270.5ms，CPU精确路由18874.1ms）。C 用时约为 B 的1/16.9，面积与线长更优，转折多3个；对照页保留在现有 Chrome。"
+          ]
+        },
+        {
+          "id": "verify-algorithm-b-frontend-only",
+          "title": "隔离 Algorithm D 并验证纯前端 Algorithm B",
+          "details": "将 Algorithm D 的专属源码、页面、API、Rust 后端与说明归档到 021 项目外的独立文件夹，并从活动工程及公共导出中移除。新增纯前端 B 验证入口，直接运行 B 的浏览器 Worker、WebGL 候选评分与精确路由，不请求布局 API；使用 019 Backend Environment 图在现有浏览器核对完整路线、硬约束、耗时与 GPU。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "D 专属文件与恢复说明在项目外归档；活动工程不再导入或导出 D。",
+            "B 验证页不请求 Rust/019 后端，能展示真实完整图与几何验收、耗时及 GPU 信息；失败明确显示。",
+            "复用现有 Chrome 标签页验收，Frontend typecheck 通过；不发布、不构建生产包。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "Algorithm D 的算法目录、比较页、路由/API 和 Rust Backend Engine 源码已移动到项目外 `/home/zlh/projects/021-algorithm-d-archive`；恢复说明与 MCP 读取的 RustLayoutBackend 文档快照随档保存。1.9 GB 可复现 Rust target 构建缓存已清除，归档现为 420 KB。活动工程无 D 的实现导入/导出。",
+            "Superwork MCP 已移除 RustLayoutBackend Feature/Interface、Domain 和 Backend Engine Environment；项目启动说明改为前端 B 验证页入口。",
+            "现有 Chrome 标签页打开 `/algorithm-b-frontend` 并完成 019 Backend Environment 实测：WebGL2 评分器为 NVIDIA GeForce RTX 3070 Laptop GPU；3,072 GPU 候选、359 次精确路由检查；零交叉且全部硬约束通过；1217×459，占地，线长 2663，20 转折；总耗时 325.00 秒，其中 GPU 评分 0.232 秒。",
+            "页面直接调用 Algorithm B 浏览器 Worker；验证页依赖与算法 B 实现中无后端布局请求；`npm run typecheck` 与 `git diff --check` 通过。"
+          ]
+        },
+        {
+          "id": "move-algorithm-b-to-rust-backend",
+          "title": "将 Algorithm B 完整布局流程迁移到 Rust 后端",
+          "details": "保持 Algorithm B 的图契约与硬约束，由 021 Rust HTTP 服务执行 GPU 候选搜索、精确正交路由、Port 顺序/方向优化、Node 位置调整、紧凑化和最终验收；前端只提交版本化输入并渲染服务端布局快照。最终布局以 720×360 为软目标上限，宽高各自可以小于目标但不得超过；紧凑评分只包含距该目标的差距与完整路线总长度，节点位置、Port 状态和路线持续联合搜索。冲突消解的推挤方向必须是通用候选：沿水平、垂直及必要的反向方向探索合法位移，并通过完整几何/路由评分筛选，不能把推开预设为只向上下或左右。对完整规范化请求计算内容哈希；服务端按哈希持久缓存结果，后台生成并原子保存到本地文件，重复输入直接命中缓存，页面请求不得重复同步执行耗时布局。Algorithm D 维持项目外归档，不复用 D 的网格路由。以同一 019 Backend 图对照浏览器 B 基线并记录硬约束、线长、占地与耗时；持续尝试可验证的紧凑改进，不冒称全局最优。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "Rust HTTP 接口接收版本化 FreePortGraph 与搜索参数，服务端执行 Algorithm B 并返回现有画布可渲染的完整布局、质量指标、耗时与设备信息。",
+            "GPU 候选评分在 Rust/wgpu 中实现；精确路由、Port 顺序与方向搜索、Node 位置联合紧凑化以及硬约束验收都在后端完成，无浏览器布局 Worker 执行或静默回退。",
+            "紧凑化候选以完整图状态为单位评估：每次 Node 移动或 Port 顺序/方向调整后重新进行精确正交布线；只接受不增加交叉且满足节点/Group 间距、标签避让、正交和边界规则的改进。搜索不得在首次找到零交叉结果时停止。",
+            "最终图布局的软目标上限为 720×360：graphBounds.width ≤ 720 且 graphBounds.height ≤ 360；任一维小于目标均允许。布局评分只考虑相对 720×360 的目标差距与所有线路的总长度，不把面积、比例偏差、转折数另列为优化目标。",
+            "同一 019 Backend 输入与浏览器 B 基线对照交叉、硬约束、总线长、占地及总耗时；说明数值差异，不宣称搜索结果是全局最优。",
+            "前端只调用同源 Rust API 并显示服务端快照；实际浏览器核对固定 720×360 CSS 视口、全部接口、颜色、箭头与路线可见。TypeScript 与 Rust 编译检查通过；不发布。",
+            "节点挤开是通用方向搜索：对任一需要让位的节点枚举合法二维位移方向（水平、垂直及其正反向），允许多节点连锁让位；方向由目标布局评分与完整硬几何验收决定，不依赖某张示例图或固定上下偏好。",
+            "Rust 后端对规范化的完整 LayoutRequest（图、容器、关系、选项与契约/算法缓存版本）计算稳定内容哈希；相同哈希复用本地持久化 LayoutResponse，不重复求解。首次缺失时将任务交给后端后台队列，持久保存请求/状态并在完成后以原子替换写入结果文件；HTTP 返回任务哈希/状态，客户端轮询状态与结果，后端重启后可恢复排队请求。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [],
+          "testTargets": [],
+          "acceptanceEvidence": [
+            "Rust/wgpu Algorithm B 服务与前端提交/渲染链路已运行；Rust cargo check、前端 npm run typecheck 和 git diff --check 通过。",
+            "现有 Chrome 中对 019 Backend Environment 图完成实机 UI 验收：RTX 3070 Laptop GPU，3,072 GPU 候选，零交叉、全部硬约束通过；Node/Port 成对移动、同组换位和 Port 方向联合精确搜索后，布局占地 1015×416、总线长 1,249、17 转折，总计 21.55 秒（GPU 评分约 0.011 秒），图中全部节点、接口、颜色与路线可见。",
+            "初始 Rust 搜索结果为 1222×551、总线长约 3,385、20 转折、约 7.43 秒；先加入单 Node/Port 联合紧凑搜索后变为 1150×443、1,618、17 转折、12.53 秒；再加入成对 Node 平移/同区域换位后变为 1015×416、1,249、17 转折、21.55 秒。逐步缩短路线并缩小占地，同时精确复验全部硬约束。",
+            "历史浏览器 B 基线为零交叉、全部硬约束通过、1217×459、总线长 2,663、20 转折、约 324.79 秒。当前 Rust 结果在线长、占地和转折上优于该基线，计算约 21.55 秒；这只验证了当前确定性搜索邻域，不证明连续空间的全局最优。",
+            "修复 021 验收页示例中未定义的 peer Environment CSS 分布色，避免路线渲染为黑色；现有 Chrome 实图确认路线颜色与箭头正确可见。",
+            "现有 Chrome 页面实测图表根视口为 720×360 CSS 像素，服务端 graphBounds 为 1015×416；初始 Fit 显示约 71% 缩放。超出视口的图形未改变布局尺寸，可在固定窗口内缩放和平移查看。",
+            "将推挤链改为对每个阻挡节点枚举左/右/上/下四个方向，并以广度优先展开有限候选；每个候选仍由完整几何与路由流程验收。Rust 后端现按契约版本、算法缓存版本及规范化完整请求计算 SHA-256，单哈希后台作业去重，队列/结果 JSON 原子写入 Backend Engine/data/layout-cache/jobs，并在重启时恢复 queued/running 记录；前端 POST 后短轮询 GET 状态。cargo check、Frontend TypeScript typecheck、git diff --check 通过。现有 Chrome 同一页面验证了 POST 快速返回 202、Next 轮询路由返回作业状态 200，磁盘存在完整哈希作业 JSON；首次 019 Backend 完整布局当前仍在后台运行，因此尚无本轮最终布局指标或重复命中实测。",
+            "首个完整 019 Backend 请求已在 Rust 后台完成并原子落盘：SHA-256 5dac2677287d3a22ae0998da31d47a6b1011094601511e77e258dbbd108ed762，硬约束通过、0 交叉、1015×287、总线长 1402、22 转折；GPU 3072 个候选、精确检查 3693，耗时 395.395 秒。随后将同一保存请求再次 POST，服务立即返回 `status=completed, cacheHit=true` 和原耗时，没有重算；页面轮询请求期间前端 POST 202、状态 GET 200。"
           ]
         }
       ]

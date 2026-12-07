@@ -1,0 +1,17 @@
+import { NextResponse } from "next/server";
+
+export async function GET(_request: Request, context: { params: Promise<{ hash: string }> }) {
+  const { hash } = await context.params;
+  const backend = process.env.ALGORITHM_B_BACKEND_URL || "http://127.0.0.1:3022";
+  try {
+    const response = await fetch(`${backend}/v1/algorithm-b/layout/${encodeURIComponent(hash)}`, { cache: "no-store" });
+    const responseText = await response.text();
+    let payload: unknown;
+    try { payload = JSON.parse(responseText); }
+    catch { payload = { error: responseText || "Rust backend returned an empty response." }; }
+    return NextResponse.json(payload, { status: response.status, headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: `Algorithm B Rust backend is unavailable: ${message}` }, { status: 503 });
+  }
+}

@@ -43,11 +43,11 @@
       "sections": [
         {
           "title": "公共模块边界",
-          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui/src/graph` 提供类型化图模型、布局结果、响应式 `GraphCanvas`、共享分支标记及异步布局 client。`FreePortGraphCanvas` 的 `FreePortGraph` 支持两类 Edge：`FreePortPortEdge` 以 `sourcePortId` 和 `targetPortId`/`targetPortIds` 表示真实端口关系；`FreePortNodeEdge` 以 `sourceNodeId` 和 `targetNodeId`/`targetNodeIds` 表示整节点关系。Node Edge 在组件内部转换为不可见的节点边界锚点，仍使用同一 Worker、正交路由、交叉计算、避障和分支处理，不产生可见 Port，也不因锚点增加节点高度。宿主只在关系语义确属某个接口时使用 Port Edge；表达节点级关系时使用 Node Edge，不要虚构接口标签。宿主适配业务结构并提供节点文案、颜色和样式；公共包不读取宿主数据或文档 schema。包根入口导出图类型、画布、稳定缓存键及布局和视图工具。"
+          "contentMarkdown": "FreePortCanvas 的当前默认公开执行入口是 `layoutFreePortGraphGpu`（算法 B）；该默认调用、源码、搜索预算、缓存键与输出路径保持不变。另提供独立实验入口 `layoutFreePortGraphGpuC` / `calculateFreePortLayoutCInWorker`：C 使用 GPU 并行搜索整图 Node 坐标与可变 Port 状态，只对有限决赛候选执行精确路由和硬约束验收。C 优先使用 WebGPU；没有可用 Adapter 时使用 C 自己的 WebGL2 GPU 实现，检测到软件渲染器则报错，绝不回退到 B。C 有独立 Worker、缓存版本和搜索预算；当前默认每次搜索 1,024 个并行候选、32 代，并精确验收最多 32 个候选。GPU 代理评分估算正交 L 形路径及节点避障；通过精确验收后返回完整、可序列化布局。B 仍是画布默认路径；消费方需显式选择 C。布局画布按图输入推导固定比例目标，父视口只影响显示缩放。"
         },
         {
           "title": "Worker 与缓存",
-          "contentMarkdown": "`GraphCanvas` 在客户端 effect 中创建独立模块 Worker client；Worker 内动态导入 ELK，并执行候选评分、Environment 避障和路由优化。`ResizeObserver` 测量实际图视口；尺寸稳定 220ms 后提交带测量宽高与更新后 aspect ratio 的请求。完整稳定缓存键包含算法版本、模式、全部候选节点/边与路由/ELK配置、视口宽高、测量节点尺寸和调用方布局选项。输入变化后只接受当前键的结果，组件卸载时终止 Worker 并清理观察器与请求监听。"
+          "contentMarkdown": "FreePortGraphCanvas 默认使用独立模块 Worker 调用 `layoutFreePortGraphGpu`（B）。算法 C 有独立 Worker `calculateFreePortLayoutCInWorker` 和版本化缓存键；不读取或写入 B 缓存，也不改变画布默认路径。Node 消费者可在 Backend Worker 调用对应完整布局入口。一次调用返回唯一完整、可序列化的结果，不发布中间 incumbent，也不在调用返回后后台优化。GPU 上下文、着色器及静态纹理在一次调用中初始化一次并复用。稳定快照键包含规范化图、算法版本、固定尺寸/间距和搜索预算；匹配的 `layoutSnapshot` 直接呈现并跳过浏览器 Worker；`layoutSnapshotLoading` 可让宿主显示后端状态并禁止本地重复计算。组件不访问文件系统或触发宿主 Backend。宿主负责启动时及图输入变化后检查快照：没有同输入快照时自动排入一次 Backend 布局，完成后保存最终结果；匹配快照直接复用。"
         },
         {
           "title": "Environment 图中的 Domain 与 Interface 分组",
@@ -55,7 +55,7 @@
         },
         {
           "title": "画布导航",
-          "contentMarkdown": "画布自动适配视图，保持当前图的相对缩放和平移响应容器或布局变化；新图重置为适配状态。内置按钮可适配、缩小、放大，拖动空白画布平移、滚轮锚点缩放；聚焦画布后可用 +/-、0/Home 和方向键操作。SVG renderNode/renderEdge 内容保留指针命中、React 冒泡与键盘事件；交互节点可标记 `data-graph-interactive` 或配置 `interactiveElementSelector`，其指针起点不会触发画布平移或捕获。宿主可隐藏/样式化控件、监听 `onViewChange`，或通过 `GraphCanvasHandle.fitView/setZoom/panBy` 控制。"
+          "contentMarkdown": "FreePortGraphCanvas 自动适配视图，保持当前图的相对缩放和平移响应容器或布局变化；新图重置为适配状态。内置按钮可适配、缩小、放大，拖动空白画布平移、滚轮锚点缩放；聚焦画布后可用 +/-、0/Home 和方向键操作。SVG renderNode/renderEdge 内容保留指针命中、React 冒泡与键盘事件；交互节点可标记 `data-graph-interactive` 或配置 `interactiveElementSelector`，其指针起点不会触发画布平移或捕获。FreePortGraphCanvas 中每个可交互 Node 的透明命中矩形必须与 `layout.bounds[node.id]` 同坐标、同宽高，并作为 Node 组内容绘制；不可只把标题/Port 子图形作为 Node 的实际命中范围。Node 命中矩形位于 Port 子组之前，使 Port 点击仍命中其自身并停止冒泡。Fit、缩放、平移及画布尺寸变化共享同一 SVG 变换，因此命中区域与 Node 外框始终一起移动和缩放。宿主可隐藏/样式化控件、监听 `onViewChange`，或通过 `GraphCanvasHandle.fitView/setZoom/panBy` 控制。"
         },
         {
           "title": "宿主示例",

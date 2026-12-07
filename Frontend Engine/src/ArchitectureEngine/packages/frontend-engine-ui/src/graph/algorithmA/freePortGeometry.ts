@@ -130,7 +130,7 @@ export function externalNodesAvoidGroups(graph: FreePortRoutedGraph, nodeBounds:
 
 
 
-export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}, portPositionOverrides: Record<string, PortPoint> = {}) {
+export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, positions: Record<string, PortPoint>, portOrders: Record<string, string[]>, sideChoices: Record<string, FreePortSide> = {}, portPositionOverrides: Record<string, PortPoint> = {}, gridUnitPx?: number) {
   const sides: Record<string, FreePortSide> = {};
   for (const node of graph.nodes) for (const group of node.groups) {
     const peers = graph.edges.flatMap(edge => freePortEdgeTargets(edge).map(targetPortId => ({ edge, targetPortId })))
@@ -162,8 +162,20 @@ export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, pos
     // of which side their route leaves. They therefore need globally unique
     // rows; only unlabeled input arrows can reuse rows from the opposite side.
     const verticalPortCount = Math.max(outputCount, ...inputSideCounts);
-    const requiredHeight = Math.max(node.height, FREE_PORT_NODE_BASE_HEIGHT + Math.max(0, verticalPortCount - 1) * FREE_PORT_VERTICAL_PITCH);
-    bounds[node.id] = { x: positions[node.id].x - node.width / 2, y: positions[node.id].y - requiredHeight / 2, width: node.width, height: requiredHeight };
+    const portPitch = gridUnitPx ?? FREE_PORT_VERTICAL_PITCH;
+    const desiredHeight = Math.max(node.height, FREE_PORT_NODE_BASE_HEIGHT + Math.max(0, verticalPortCount - 1) * portPitch);
+    if (gridUnitPx) {
+      const width = Math.ceil(node.width / gridUnitPx) * gridUnitPx;
+      const minimumCells = outputCount ? outputCount + 2 : Math.max(2, verticalPortCount + 1);
+      const height = Math.max(Math.ceil(desiredHeight / gridUnitPx), minimumCells) * gridUnitPx;
+      const left = Math.floor((positions[node.id].x - width / 2) / gridUnitPx) * gridUnitPx;
+      const right = Math.ceil((positions[node.id].x + width / 2) / gridUnitPx) * gridUnitPx;
+      const top = Math.floor((positions[node.id].y - height / 2) / gridUnitPx) * gridUnitPx;
+      const bottom = Math.ceil((positions[node.id].y + height / 2) / gridUnitPx) * gridUnitPx;
+      bounds[node.id] = { x: left, y: top, width: right - left, height: bottom - top };
+    } else {
+      bounds[node.id] = { x: positions[node.id].x - node.width / 2, y: positions[node.id].y - desiredHeight / 2, width: node.width, height: desiredHeight };
+    }
   }
   const ports: Record<string, PortPoint> = {};
   for (const node of graph.nodes) {
@@ -188,10 +200,12 @@ export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, pos
       verticalPortCount = Math.max(verticalPortCount, inputPorts.length);
       inputPorts.forEach(({ portId }, slot) => verticalSlotByPort.set(portId, slot));
     }
-    const verticalPitch = FREE_PORT_VERTICAL_PITCH;
+    const verticalPitch = gridUnitPx ?? FREE_PORT_VERTICAL_PITCH;
     const verticalSpan = Math.max(0, verticalPortCount - 1) * verticalPitch;
     const box = bounds[node.id];
-    const verticalStart = box.y + FREE_PORT_NODE_PORT_START + (Math.max(0, box.height - FREE_PORT_NODE_BASE_HEIGHT) - verticalSpan) / 2;
+    const verticalStart = gridUnitPx
+      ? box.y + (outputPorts.length ? 2 * gridUnitPx + Math.floor((box.height / gridUnitPx - outputPorts.length - 2) / 2) * gridUnitPx : Math.ceil((box.height / gridUnitPx - verticalPortCount) / 2) * gridUnitPx)
+      : box.y + FREE_PORT_NODE_PORT_START + (Math.max(0, box.height - FREE_PORT_NODE_BASE_HEIGHT) - verticalSpan) / 2;
     const included = new Set<string>();
     for (const { portId, group } of orderedVisible) {
       if (isFreePortNodeEdgeAnchorGroup(group)) continue;
@@ -214,10 +228,11 @@ export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, pos
       visiblePorts.forEach((portId, order) => {
         const t = (order + 1) / (visiblePorts.length + 1);
         const verticalY = verticalStart + (verticalSlotByPort.get(portId) ?? order) * verticalPitch;
+        const horizontalCell = gridUnitPx ? Math.max(1, Math.min(Math.round(box.width / gridUnitPx) - 1, Math.round((order + 1) * box.width / gridUnitPx / (visiblePorts.length + 1)))) : 0;
         ports[portId] = side === "east" ? { x: box.x + box.width, y: verticalY }
           : side === "west" ? { x: box.x, y: verticalY }
-            : side === "south" ? { x: box.x + t * box.width, y: box.y + box.height }
-              : { x: box.x + t * box.width, y: box.y };
+            : side === "south" ? { x: box.x + (gridUnitPx ? horizontalCell * gridUnitPx : t * box.width), y: box.y + box.height }
+              : { x: box.x + (gridUnitPx ? horizontalCell * gridUnitPx : t * box.width), y: box.y };
       });
       const peerCoordinate = (portId: string) => {
         const edge = graph.edges.find(candidate => candidate.sourcePortId === portId || freePortEdgeTargets(candidate).includes(portId));
@@ -228,10 +243,12 @@ export function geometryFor(graph: FreePortRoutedGraph, index: IndexedGraph, pos
       };
       anchorPorts.sort((a, b) => peerCoordinate(a) - peerCoordinate(b) || a.localeCompare(b)).forEach((portId, order) => {
         const t = (order + 1) / (anchorPorts.length + 1);
-        ports[portId] = side === "east" ? { x: box.x + box.width, y: box.y + t * box.height }
-          : side === "west" ? { x: box.x, y: box.y + t * box.height }
-            : side === "south" ? { x: box.x + t * box.width, y: box.y + box.height }
-              : { x: box.x + t * box.width, y: box.y };
+        const horizontalCell = gridUnitPx ? Math.max(1, Math.min(Math.round(box.width / gridUnitPx) - 1, Math.round((order + 1) * box.width / gridUnitPx / (anchorPorts.length + 1)))) : 0;
+        const verticalCell = gridUnitPx ? Math.max(1, Math.min(Math.round(box.height / gridUnitPx) - 1, Math.round((order + 1) * box.height / gridUnitPx / (anchorPorts.length + 1)))) : 0;
+        ports[portId] = side === "east" ? { x: box.x + box.width, y: box.y + (gridUnitPx ? verticalCell * gridUnitPx : t * box.height) }
+          : side === "west" ? { x: box.x, y: box.y + (gridUnitPx ? verticalCell * gridUnitPx : t * box.height) }
+            : side === "south" ? { x: box.x + (gridUnitPx ? horizontalCell * gridUnitPx : t * box.width), y: box.y + box.height }
+              : { x: box.x + (gridUnitPx ? horizontalCell * gridUnitPx : t * box.width), y: box.y };
       });
     }
   }

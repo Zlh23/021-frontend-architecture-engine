@@ -20,6 +20,8 @@
 
 # production
 /build
+/Backend Engine/data/layout-cache/
+/Backend Engine/target/
 
 # misc
 .DS_Store

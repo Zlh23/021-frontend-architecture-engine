@@ -2,12 +2,15 @@ import fixture from "../../Test/fixtures/project-graph-019.json";
 import { measureFreePortNodeSize, type FreePortGraph, type FreePortPortEdge } from "@021/frontend-engine-ui";
 
 type EnvironmentId = "frontend" | "backend";
+type ExampleId = EnvironmentId | "backend-core" | "frontend-core";
 type ProjectGraph = Omit<typeof fixture, "callbackRelations"> & { callbackRelations: Array<{ id: string; domainIds: [string, string]; callbacks: string[] }> };
-type AlgorithmBExample = { id: EnvironmentId; label: string; graph: FreePortGraph };
+type AlgorithmBExample = { id: ExampleId; label: string; graph: FreePortGraph };
 
 const fallbackColor = "#8290a0";
 const externalColor = "#a95ab8";
-const palette = Array.from({ length: 12 }, (_, index) => `var(--color-distribution-${index + 1})`);
+// These fixture graphs render outside the workspace theme that defines
+// --color-distribution-*; keep peer Environment strokes valid in this page.
+const palette = ["#79a8f5", "#55c6b2", "#e79a55", "#df718b", "#a888eb", "#61bad7", "#d1bd5e", "#82c96d", "#dc83c4", "#7e9ce8", "#d28c64", "#67b8a0"];
 const idPart = (value: string) => encodeURIComponent(value);
 const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 const sortByName = <T extends { name: string }>(items: T[]) => [...items].sort((left, right) => nameCollator.compare(left.name, right.name));
@@ -109,7 +112,45 @@ function environmentGraph(graph: ProjectGraph, environmentId: EnvironmentId): Fr
   return { nodes, edges, containerGroups: [{ id: environmentId, label: environment.name }] };
 }
 
+function withoutOptionalPeers(graph: FreePortGraph, labels: string[]): FreePortGraph {
+  const removedNodes = new Set(graph.nodes.filter(node => labels.includes(node.label || "")).map(node => node.id));
+  const removedPorts = new Set(graph.nodes.filter(node => removedNodes.has(node.id)).flatMap(node => node.groups.flatMap(group => group.portIds)));
+  const orphanedInputs = new Set<string>();
+  const edges: FreePortPortEdge[] = [];
+  for (const edge of graph.edges) {
+    if (!("sourcePortId" in edge)) continue;
+    const targets = edge.targetPortIds || (edge.targetPortId ? [edge.targetPortId] : []);
+    if (removedPorts.has(edge.sourcePortId)) {
+      for (const target of targets) if (!removedPorts.has(target)) orphanedInputs.add(target);
+      continue;
+    }
+    const remainingTargets = targets.filter(target => !removedPorts.has(target));
+    for (const target of targets) if (!remainingTargets.includes(target)) orphanedInputs.add(target);
+    if (!remainingTargets.length) continue;
+    const { targetPortId: _targetPortId, targetPortIds: _targetPortIds, ...base } = edge;
+    edges.push(remainingTargets.length > 1 ? { ...base, targetPortIds: remainingTargets } : { ...base, targetPortId: remainingTargets[0] });
+  }
+  // Removing an optional peer also removes the call-side input anchors that
+  // existed only to connect to that peer. Keeping those anchors made the core
+  // example show input arrows with no relationship line.
+  const nodes = graph.nodes.filter(node => !removedNodes.has(node.id)).map(node => {
+    const groups = node.groups.map(group => ({
+      ...group,
+      portIds: group.portIds.filter(port => !orphanedInputs.has(port)),
+    })).filter(group => group.portIds.length > 0);
+    const outputLabels = groups.filter(group => group.direction === "output")
+      .flatMap(group => group.portIds.map(port => group.portLabels?.[port] || port));
+    const inputCount = groups.filter(group => group.direction === "input")
+      .reduce((count, group) => count + group.portIds.length, 0);
+    const size = measureFreePortNodeSize(node.label || node.id, outputLabels, inputCount);
+    return { ...node, groups, width: size.width, height: size.height };
+  });
+  return { ...graph, nodes, edges };
+}
+
 export const algorithmBExamples: AlgorithmBExample[] = [
   { id: "backend", label: "Backend · 019 Superwork", graph: environmentGraph(fixture, "backend") },
+  { id: "backend-core", label: "Backend 核心关系 · 019 Superwork", graph: withoutOptionalPeers(environmentGraph(fixture, "backend"), ["GitHub 历史版本服务", "可选 Embedding 服务"]) },
   { id: "frontend", label: "Frontend · 019 Superwork", graph: environmentGraph(fixture, "frontend") },
+  { id: "frontend-core", label: "Frontend 核心关系 · 019 Superwork", graph: withoutOptionalPeers(environmentGraph(fixture, "frontend"), ["021 FAE"]) },
 ];

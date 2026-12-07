@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { PortPoint, PortRouteSection } from "./portOrdering.ts";
 import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_BADGE_GAP, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
 import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
@@ -17,6 +17,12 @@ export type FreePortGraphCanvasProps = {
   /** Host-provided backend queue/running/failure status shown while no snapshot is available. */
   layoutSnapshotStatusMessage?: string;
   layoutSnapshotFailed?: boolean;
+  /** Optional algorithm identity for externally computed/persisted snapshots. */
+  layoutAlgorithmId?: string;
+  /** Algorithm label used by the loading state for an external snapshot. */
+  layoutAlgorithmLabel?: string;
+  /** Optional visible background grid, in layout pixels. */
+  backgroundGridSize?: number;
   ariaLabel?: string;
   onSelect?: (selection: FreePortGraphSelection) => void;
   onLayout?: (result: FreePortLayoutResult, snapshot: FreePortLayoutSnapshot) => void;
@@ -49,8 +55,22 @@ function boundaryKnockouts(bounds: FreePortBounds, routes: FreePortLayout["route
   return [...intersections.values()];
 }
 
-function roundedHexagon(bounds: FreePortBounds, y: number, label: string, side: FreePortSide) {
-  const height = FREE_PORT_OUTPUT_LABEL_HEIGHT, width = Math.min(bounds.width - 20, Math.max(40, measureFreePortTextWidth(label, FREE_PORT_OUTPUT_LABEL_FONT_SIZE) + 18));
+function roundedHexagon(bounds: FreePortBounds, y: number, label: string, side: FreePortSide, gridUnit?: number) {
+  const height = FREE_PORT_OUTPUT_LABEL_HEIGHT;
+  const measuredWidth = Math.max(40, measureFreePortTextWidth(label, FREE_PORT_OUTPUT_LABEL_FONT_SIZE) + 18);
+  let width = Math.min(bounds.width - 20, measuredWidth);
+  if (gridUnit && gridUnit > 0) {
+    // The visible label's route tip is a real routing anchor. Snap its width
+    // outward, then match the Node's cell parity so both tips remain on-grid.
+    const nodeCells = Math.round(bounds.width / gridUnit);
+    const maxLabelCells = Math.max(1, nodeCells - 2);
+    let labelCells = Math.min(maxLabelCells, Math.max(3, Math.ceil(measuredWidth / gridUnit)));
+    if ((labelCells - nodeCells) % 2 !== 0) {
+      if (labelCells < maxLabelCells) labelCells += 1;
+      else labelCells -= 1;
+    }
+    width = labelCells * gridUnit;
+  }
   const centerX = bounds.x + bounds.width / 2, left = centerX - width / 2, right = centerX + width / 2;
   const top = y - height / 2, bottom = y + height / 2, cut = Math.min(13, width * 0.2);
   const vertices = [{ x: left, y }, { x: left + cut, y: top }, { x: right - cut, y: top }, { x: right, y }, { x: right - cut, y: bottom }, { x: left + cut, y: bottom }];
@@ -125,7 +145,7 @@ function gradientSegments(points: PortPoint[], from: string, to: string) {
 function routeSections(route: FreePortLayout["routes"][number]) { return route.sections ?? [{ id: route.id, role: "trunk" as const, points: route.points }]; }
 
 export function FreePortGraphCanvas({
-  graph, layoutSnapshot, layoutSnapshotLoading = false, layoutSnapshotStatusMessage, layoutSnapshotFailed = false, ariaLabel = "Free port relationship graph", onSelect, onLayout,
+  graph, layoutSnapshot, layoutSnapshotLoading = false, layoutSnapshotStatusMessage, layoutSnapshotFailed = false, layoutAlgorithmId = FREE_PORT_LAYOUT_ALGORITHM, layoutAlgorithmLabel = "Algorithm B", backgroundGridSize, ariaLabel = "Free port relationship graph", onSelect, onLayout,
 }: FreePortGraphCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -137,6 +157,8 @@ export function FreePortGraphCanvas({
   const measuredViewportRef = useRef(viewport);
   const onLayoutRef = useRef(onLayout), interactedRef = useRef(false);
   const spacing = DEFAULT_FREE_PORT_SPACING;
+  const backgroundGridId = `free-port-grid-${useId().replace(/:/g, "")}`;
+  const visibleGridSize = Number.isFinite(backgroundGridSize) && (backgroundGridSize ?? 0) > 0 ? backgroundGridSize : undefined;
   const layoutGraph = useMemo(() => resolveFreePortGraph(graph), [graph]);
   const requestKey = useMemo(() => freePortLayoutSnapshotKey(graph), [graph]);
   const snapshotMatches = Boolean(layoutSnapshot && layoutSnapshot.key === requestKey);
@@ -164,7 +186,7 @@ export function FreePortGraphCanvas({
     setProgressState(null);
     // The GPU solver owns Node Edge normalization. Passing the already routed
     // graph here would normalize its private anchor Ports a second time.
-    void calculateFreePortLayoutInWorker(graph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 24 }, controller.signal, progress => {
+    void calculateFreePortLayoutInWorker(graph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 8 }, controller.signal, progress => {
       if (!controller.signal.aborted) setProgressState({ key: requestKey, progress });
     }).then(next => {
       if (controller.signal.aborted) return;
@@ -247,7 +269,7 @@ export function FreePortGraphCanvas({
   } : undefined;
   const visibleError = currentError || (layoutSnapshotFailed ? layoutSnapshotStatusMessage || "后台布局算法 B 失败" : null);
   const currentProgress = progressState?.key === requestKey ? progressState.progress : null;
-  return <section className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? FREE_PORT_LAYOUT_ALGORITHM : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
+  return <section className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? layoutAlgorithmId : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
     <output className={styles.crossings} data-crossing-count={crossings} aria-label={`${crossings} orthogonal route crossings`}>{crossings} crossings</output>
     <div className={styles.controls} data-free-port-controls="">
       <button type="button" className={styles.button} aria-label="Fit graph" onClick={fitView}>Fit</button>
@@ -256,9 +278,11 @@ export function FreePortGraphCanvas({
       <button type="button" className={styles.button} aria-label="Zoom in" onClick={() => zoomAt(viewRef.current.zoom * 1.2)}>+</button>
     </div>
     <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
-      {!layout && <div className={styles.status} data-state={visibleError ? "error" : "loading"} role={visibleError ? "alert" : "status"}>{visibleError ? `布局失败：${visibleError}` : layoutSnapshotLoading ? layoutSnapshotStatusMessage || "等待后台生成并读取布局…" : currentProgress ? `Algorithm B 正在搜索：${currentProgress.stage || "GPU 候选筛选"} · 候选 ${currentProgress.evaluated} · 精确复核 ${currentProgress.checked}` : "Algorithm B 正在计算布局…"}</div>}
+      {!layout && <div className={styles.status} data-state={visibleError ? "error" : "loading"} role={visibleError ? "alert" : "status"}>{visibleError ? `布局失败：${visibleError}` : layoutSnapshotLoading ? layoutSnapshotStatusMessage || "等待后台生成并读取布局…" : currentProgress ? `${layoutAlgorithmLabel} 正在搜索：${currentProgress.stage || "GPU 候选筛选"} · 候选 ${currentProgress.evaluated} · 精确复核 ${currentProgress.checked}` : `${layoutAlgorithmLabel} 正在计算布局…`}</div>}
       {layout && <svg className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
+        {visibleGridSize ? <defs><pattern id={backgroundGridId} width={visibleGridSize} height={visibleGridSize} patternUnits="userSpaceOnUse"><path d={`M ${visibleGridSize} 0 L 0 0 0 ${visibleGridSize}`} fill="none" stroke="#31404a" strokeWidth="0.8" opacity="0.7" /></pattern></defs> : null}
         <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={frameBackground} />
+        {visibleGridSize ? <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={`url(#${backgroundGridId})`} pointerEvents="none" /> : null}
         {graph.containerGroups?.map(group => {
           const bounds = layout.containerGroupBounds[group.id]; if (!bounds) return null;
           return <g key={`group-bg:${group.id}`} data-container-group-id={group.id}>
@@ -270,7 +294,7 @@ export function FreePortGraphCanvas({
           const sourceId = nodeByPort.get(edge.sourcePortId)!;
           const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
           const source = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId]).tip;
+            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip;
           let adjustedSource = false;
           return routeSections(route).flatMap((section, sectionIndex) => {
             const isFirstTrunk = !adjustedSource && section.role === "trunk";
@@ -292,7 +316,7 @@ export function FreePortGraphCanvas({
           const edge = routeEdge.get(route.id); if (!edge) return null;
           const sourceId = nodeByPort.get(edge.sourcePortId)!, sourcePortLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
           const sourceTip = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourcePortLabel, layout.portSides[edge.sourcePortId]).tip;
+            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourcePortLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip;
           let sourceTrunkAdjusted = false;
           const sections = routeSections(route).map(section => {
             if (sourceTrunkAdjusted || section.role !== "trunk") return section;
@@ -342,7 +366,7 @@ export function FreePortGraphCanvas({
               const owner = groupByPort.get(portId)!;
               const role = resolveFreePortPortRole(layoutGraph, portId), side = layout.portSides[portId], point = layout.ports[portId];
               const label = group.portLabels?.[portId] || portId, color = owner.node.color || "#8dd3c7";
-              const hex = roundedHexagon(bounds, point.y, label, side);
+              const hex = roundedHexagon(bounds, point.y, label, side, visibleGridSize);
               return <g key={portId} className={styles.port} data-port-id={portId} data-port-direction={role} data-port-side={side} data-port-order={order} data-port-group={group.id} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${label} Port` : undefined} onClick={event => { event.stopPropagation(); selectPort(portId); }} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); selectPort(portId); } }}>
                 {role === "input" ? <polygon points={inputArrow(point, side)} fill="#14181e" stroke={color} strokeWidth="1.2" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /> : <><path d={hex.path} fill="#202832" stroke={color} strokeWidth="1" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /><text x={hex.centerX} y={point.y} textAnchor="middle" dominantBaseline="central" fill="#d4dce6" fontSize={FREE_PORT_OUTPUT_LABEL_FONT_SIZE} fontWeight="600">{label}</text></>}
               </g>;

@@ -6,7 +6,8 @@
     "src/ArchitectureEngine/packages/*"
   ],
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:next": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

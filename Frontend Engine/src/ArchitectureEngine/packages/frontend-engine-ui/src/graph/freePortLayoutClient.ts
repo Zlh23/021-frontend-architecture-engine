@@ -12,6 +12,16 @@ export function calculateFreePortLayoutInWorker(
   signal?: AbortSignal,
   onProgress?: (progress: GpuLayoutProgress) => void,
 ): Promise<FreePortLayoutResult> {
+  return calculateFreePortLayoutDetailedInWorker(graph, options, signal, onProgress).then(result => result.result);
+}
+
+/** Run Algorithm B in a browser Worker and retain device, timing, and search metrics. */
+export function calculateFreePortLayoutDetailedInWorker(
+  graph: FreePortGraph,
+  options: { spacing: number; seed: number; population: number; generations: number; finalists: number },
+  signal?: AbortSignal,
+  onProgress?: (progress: GpuLayoutProgress) => void,
+): Promise<AlgorithmGpuResult> {
   const result = layoutQueue.then(() => runLayoutWorker(graph, options, signal, onProgress));
   layoutQueue = result.then(() => undefined, () => undefined);
   return result;
@@ -22,7 +32,7 @@ function runLayoutWorker(
   options: { spacing: number; seed: number; population: number; generations: number; finalists: number },
   signal?: AbortSignal,
   onProgress?: (progress: GpuLayoutProgress) => void,
-): Promise<FreePortLayoutResult> {
+): Promise<AlgorithmGpuResult> {
   if (typeof Worker === "undefined") return Promise.reject(new Error("Free-port graph layout requires a browser Worker."));
   if (signal?.aborted) return Promise.reject(new DOMException("Free-port graph layout was aborted.", "AbortError"));
 
@@ -49,7 +59,7 @@ function runLayoutWorker(
     const onMessage = (event: MessageEvent<LayoutResponse>) => {
       const response = event.data;
       if (response.progress) { onProgress?.(response.progress); return; }
-      if (response.result) finish(() => resolve(response.result!.result));
+      if (response.result) finish(() => resolve(response.result!));
       else finish(() => reject(new Error(response.error || "Free-port graph Worker returned no layout.")));
     };
     const onError = (event: ErrorEvent) => finish(() => reject(new Error(event.message || "Free-port graph Worker failed.")));

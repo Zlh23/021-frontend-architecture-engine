@@ -10,3 +10,6 @@ export { clampGraphViewTransform, edgePath, findLayoutEdge, findLayoutNode, find
 export type { GraphPanLimits, GraphPoint, GraphViewTransform } from "./graph";
 export { countLayeredGraphPortCrossings, countOrthogonalRouteCrossings, optimizeLayeredPortOrder, placeLayeredPortGraph, routeLayeredPortGraph, type LayeredPortEdge, type LayeredPortGeometry, type LayeredPortGraph, type LayeredPortGroup, type LayeredPortNode, type LayeredPortOrder, type PortPoint, type PortRoute } from "./graph";
 export { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutSnapshotKey, freePortNodeOverlaps, measureFreePortNodeSize, type FreePortBounds, type FreePortContainerGroup, type FreePortEdge, type FreePortGraph, type FreePortGroup, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortNode, type FreePortNodeEdge, type FreePortPortEdge, type FreePortSide } from "./graph";
+export { FREE_PORT_LAYOUT_ALGORITHM_C, layoutFreePortGraphGpuC, type AlgorithmCOptions, type AlgorithmCProgress, type AlgorithmCResult } from "./graph";
+export { calculateFreePortLayoutCInWorker, freePortLayoutGpuCKey } from "./graph";
+export { calculateFreePortLayoutDetailedInWorker, type AlgorithmGpuResult, type GpuLayoutProgress } from "./graph";

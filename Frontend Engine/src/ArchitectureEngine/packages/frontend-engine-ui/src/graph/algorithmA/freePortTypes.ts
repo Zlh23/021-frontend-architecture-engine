@@ -24,6 +24,8 @@ export type FreePortLayout = {
   quality?: {
     crossings: number;
     laneViolations: number;
+    parallelOverlapPairs?: number;
+    multiCrossingPairs?: number;
     bends: number;
     nodeOverlaps: number;
     totalLength: number;
@@ -35,8 +37,8 @@ export type FreePortLayout = {
     spacingPreference: number;
     compactGapPenalty: number;
   };
-  geometryChecks?: { ok: boolean; pairwiseClear: boolean; laneClean: boolean; portLabelsClean: boolean; portLabelCollisions: string[]; orthogonal: boolean; groupBoundaryClean?: boolean; groupBoundaryViolations?: string[]; routesClearOfNodes?: boolean; nodesOutsideGroups?: boolean };
-  geometryFailureIds?: { lane: string[]; orthogonal: string[]; node?: string[] };
+  geometryChecks?: { ok: boolean; withinTargetBounds?: boolean; pairwiseClear: boolean; laneClean: boolean; noParallelRouteOverlap?: boolean; atMostOneIntersectionPerPair?: boolean; portLabelsClean: boolean; portLabelCollisions: string[]; orthogonal: boolean; groupBoundaryClean?: boolean; groupBoundaryViolations?: string[]; routesClearOfNodes?: boolean; nodesOutsideGroups?: boolean };
+  geometryFailureIds?: { lane: string[]; orthogonal: string[]; node?: string[]; group?: string[] };
   improvingNodeSwaps: number;
   improvingPortReorders: number;
   totalLength: number;
