@@ -13,7 +13,7 @@
   "launchPlans": {
     "current": {
       "tag": "alpha-1.0",
-      "summary": "图节点点击命中",
+      "summary": "仅保留算法B",
       "overview": "当前发布目标：清理所有非活动布局算法与独立执行路径，仅保留 019 当前使用的 Algorithm B（Node.js/TypeScript 后端）。Algorithm B 的共享图模型、精确路由和几何验证作为 B 的内部实现保留；移除旧 Algorithm A 求解器、Algorithm C、Algorithm F、方向实验及纯前端重复入口。发布标签为 alpha-1.0。",
       "milestoneIds": [
         "frontend-engine-direction"
@@ -899,7 +899,7 @@
             "项目 Superwork 当前计划不再把已删除的算法列为后续或当前执行项；发布版本号为 alpha-1.0。",
             "生产构建通过，工作区差异审阅后提交并将分支及 tag 推送到 origin。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [],
           "testTargets": [
             {
@@ -910,7 +910,10 @@
           "acceptanceEvidence": [
             "示例目录包含 6 个真实项目图和 6 个固定种子的随机拓扑；随机样本有 5–8 个 Node、4–8 条关系、1 个随机分组，并覆盖一对多/环路。",
             "Node.js 后端已预计算 12 个样本并全部落盘；6 个随机样本实测均为零交叉。前端通过 GET 读取，切换不提交计算任务。",
-            "TypeScript typecheck、git diff --check 通过；前端 API 返回 12 个示例，页面 HTTP 200。"
+            "TypeScript typecheck、git diff --check 通过；前端 API 返回 12 个示例，页面 HTTP 200。",
+            "完成清理：删除独立 Algorithm A、C、F、方向实验和浏览器重复布局入口；保留 Algorithm B 的共享图契约、几何、精确路由、GPU 候选搜索、Node.js/TypeScript 后端与版本化缓存。Rust 源码及本地原生构建链同时移除。Superwork Feature 已改为只描述 B，并移除 F Feature。",
+            "验证：`npx next typegen`、`npm run typecheck`、`npm run build` 和 `git diff --cached --check` 通过；生产路由仅含首页、Algorithm B 页面与 B 的 examples/layout/cache API。按当前项目规则未运行测试套件。",
+            "代码提交 a226389 已推送到 `checkpoint/algorithm-b-accepted-2026-12-07`；alpha-1.0 tag 将指向包含本次完成证据的最终提交。"
           ]
         }
       ]
