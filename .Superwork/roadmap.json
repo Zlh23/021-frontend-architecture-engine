@@ -244,7 +244,7 @@
             "021 源项目完成验证并推送到 origin；019 更新 vendored 021 项目到该提交，并移除消费方副本中的本地实现。",
             "019 的边界测试与两端类型检查通过，布局缓存读取和写入使用同一版本命名空间。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [
             {
               "kind": "domain",
@@ -262,7 +262,11 @@
               "id": "frontend-engine-env"
             }
           ],
-          "acceptanceEvidence": []
+          "acceptanceEvidence": [
+            "021 源项目的 frontend-engine-ui 已公开 FREE_PORT_LAYOUT_ENGINE_VERSION 与 freePortLayoutCacheKey；提交 f6b99bf267bfa659041b492c5e263453ae507910 已推送至 origin/checkpoint/algorithm-b-accepted-2026-12-07。",
+            "019 的 Frontend 与 Backend 均消费同一 021 缓存身份实现；019 子项目引用已更新到上述提交，vendor 中原有未提交工作已保存到 021 子模块 stash。",
+            "验证通过：021 npm run typecheck、共享缓存身份测试；019 Frontend/Backend npm run typecheck；Frontend/Backend HTTP 边界测试 3/3。"
+          ]
         }
       ]
     }
