@@ -1,8 +1,8 @@
 import { containerGroupBounds, facingSide, GROUP_HEADER_HEIGHT, geometryFor, indexGraph, type IndexedGraph } from "./freePortGeometry.ts";
 import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_BEND_LENGTH_EQUIVALENT_PX, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, deriveFreePortJunctions, freePortEdgeTargets, isFreePortNodeEdge, isFreePortNodeEdgeAnchorGroup, measureFreePortNodeSize, measureFreePortTextWidth, resolveFreePortPortRole, MIN_NODE_GAP_FOR_ROUTING } from "./freePortGraph.ts";
 import type { FreePortBounds, FreePortContainerGroup, FreePortEdge, FreePortGraph, FreePortGroup, FreePortLayout, FreePortLayoutResult, FreePortNode, FreePortNodeEdge, FreePortPortEdge, FreePortPortRole, FreePortRoutedGraph, FreePortSide } from "./freePortTypes.ts";
-import { layoutNodeHeight } from "./freePortSeeds.ts";
-import { analyzeOrthogonalRouteSet, type PortPoint, type PortRoute, type PortRouteSection } from "./portOrdering.ts";
+import { layoutNodeHeight } from "./freePortNodeMetrics.ts";
+import { analyzeOrthogonalRouteSet, type PortPoint, type PortRoute, type PortRouteSection } from "./routeGeometry.ts";
 import { countFreePortTreeBendsWithBranchTurns, routeAvoidsUnlinkedContainerGroups } from "./freePortRouting.ts";
 
 export function layoutSatisfiesHardGeometry(

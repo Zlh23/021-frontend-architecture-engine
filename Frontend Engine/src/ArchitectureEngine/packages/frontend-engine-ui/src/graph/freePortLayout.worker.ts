@@ -1,5 +1,5 @@
 import { layoutFreePortGraphGpu, type AlgorithmGpuResult, type GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
-import type { FreePortGraph } from "./algorithmA/freePortTypes.ts";
+import type { FreePortGraph } from "./freePortCore/freePortTypes.ts";
 
 type LayoutMessage = { graph: FreePortGraph; options: { spacing: number; seed: number; population: number; generations: number; finalists: number } };
 type LayoutResponse = { progress?: GpuLayoutProgress; result?: AlgorithmGpuResult; error?: string };

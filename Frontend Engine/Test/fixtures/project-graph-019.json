@@ -176,7 +176,7 @@
           "id": "free-port-layout-engine",
           "title": "FreePort Graph Layout Engine",
           "subtitle": "Algorithm B · GPU layout and persisted snapshots",
-          "descriptionMarkdown": "## 描述\n使用唯一的 GPU 原生 Algorithm B 为 FreePortGraph 生成布局，供 ProjectData 为 Environment 图与项目图预计算并保存快照。B 在 GPU 上筛选节点位置，再由精确路由器检查完整布局；不调用 Algorithm A，也不在失败时切换算法。\n\n## 输入\nFreePortGraph 与固定间距配置。\n\n## 输出\nFreePortLayoutResult，包含节点 bounds、端口位置、连线路由、布局尺寸和几何检查。\n\n## 输入示例\n```ts\n<FreePortGraphCanvas graph={graph} onLayout={saveSnapshot} />\n```\n\n## 输出示例\n```ts\n{ optimized: { graphBounds: { width: 600, height: 400 }, routes: [...], geometryChecks: { ok: true } } }\n```",
+          "descriptionMarkdown": "## 描述\n使用唯一的 GPU 原生 Algorithm B 为 FreePortGraph 生成布局，供 ProjectData 为 Environment 图与项目图预计算并保存快照。B 在 GPU 上筛选节点位置，再由精确路由器检查完整布局；搜索失败时明确返回失败，不走替代布局路径。\n\n## 输入\nFreePortGraph 与固定间距配置。\n\n## 输出\nFreePortLayoutResult，包含节点 bounds、端口位置、连线路由、布局尺寸和几何检查。\n\n## 输入示例\n```ts\n<FreePortGraphCanvas graph={graph} onLayout={saveSnapshot} />\n```\n\n## 输出示例\n```ts\n{ optimized: { graphBounds: { width: 600, height: 400 }, routes: [...], geometryChecks: { ok: true } } }\n```",
           "parsedContract": {
             "input": "FreePortGraph 与固定间距配置。",
             "output": "FreePortLayoutResult，包含节点 bounds、端口位置、连线路由、布局尺寸和几何检查。",
@@ -187,7 +187,7 @@
           },
           "operations": [
             {
-              "name": "layoutFreePortGraph",
+              "name": "layoutFreePortGraphGpu",
               "input": "FreePortGraph；画布尺寸由图本身决定，间距与 GPU 搜索参数由引擎固定。",
               "output": "FreePortLayoutResult（initial/optimized、routes、bounds、geometryChecks）",
               "description": "使用 FAE Algorithm B 为 FreePort 图计算 GPU 搜索、精确路由与压缩后的唯一布局。",

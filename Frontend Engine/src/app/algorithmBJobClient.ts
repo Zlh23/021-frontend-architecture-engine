@@ -73,7 +73,7 @@ export async function requestAlgorithmBLayout(
   let snapshot: JobSnapshot = first;
   const cacheHitAtSubmit = first.cacheHit;
   while (snapshot.status === "queued" || snapshot.status === "running") {
-    onProgress(snapshot.status === "queued" ? "布局任务已进入后端队列，等待 GPU…" : "后端正在生成布局并保存本地结果…", snapshot.hash, snapshot.cacheHit);
+    onProgress(snapshot.status === "queued" ? "布局任务已进入 Node.js 后端队列…" : "Node.js 后端正在生成布局并保存本地结果…", snapshot.hash, snapshot.cacheHit);
     await abortableDelay(1200, signal);
     const response = await fetch(`/api/algorithm-b/layout/${encodeURIComponent(snapshot.hash)}`, { signal, cache: "no-store" });
     snapshot = await response.json() as JobSnapshot & { error?: string };

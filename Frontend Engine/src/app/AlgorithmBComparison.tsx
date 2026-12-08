@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FreePortGraphCanvas, freePortLayoutSnapshotKey, type FreePortLayoutResult } from "@021/frontend-engine-ui";
-import { DEFAULT_FREE_PORT_SPACING } from "../ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmA/freePortGraph.ts";
-import { algorithmBExamples } from "./algorithmBExamples";
+import { ALGORITHM_B_EXAMPLE_SEARCH, algorithmBExamples } from "./algorithmBExamples";
 import { requestAlgorithmBLayout, type BackendLayout } from "./algorithmBJobClient";
 import { AlgorithmStageTimings } from "./AlgorithmStageTimings";
 import styles from "./page.module.css";
@@ -37,9 +36,9 @@ function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: {
     </> : null}
     {workMeta ? <>
       {showGpu ? <>
-        <div><dt>GPU</dt><dd>{workMeta.gpuDevice}</dd></div>
-        <div><dt>GPU 候选 / 精确候选</dt><dd>{workMeta.gpuCandidates.toLocaleString()} / {workMeta.exactCandidates.toLocaleString()}</dd></div>
-        <div><dt>GPU 计算耗时</dt><dd>{(workMeta.gpuElapsedMs / 1000).toFixed(2)} 秒</dd></div>
+        <div><dt>候选评分器</dt><dd>{workMeta.gpuDevice}</dd></div>
+        <div><dt>候选 / 精确验收</dt><dd>{workMeta.gpuCandidates.toLocaleString()} / {workMeta.exactCandidates.toLocaleString()}</dd></div>
+        <div><dt>候选评分耗时</dt><dd>{(workMeta.gpuElapsedMs / 1000).toFixed(2)} 秒</dd></div>
       </> : <div><dt>精确候选</dt><dd>{workMeta.exactCandidates.toLocaleString()}</dd></div>}
       <div><dt>CPU 路由候选调用</dt><dd>{routerMetrics?.routeCandidateCalls.toLocaleString() ?? "此缓存未记录"}</dd></div>
       <div><dt>联合提案评分次数 / 累计耗时</dt><dd>{routerMetrics ? `${routerMetrics.jointProposalRankEvaluations.toLocaleString()} / ${(routerMetrics.jointProposalRankElapsedUs / 1e6).toFixed(2)} 秒` : "—"}</dd></div>
@@ -66,9 +65,9 @@ export function AlgorithmBComparison() {
   useEffect(() => { setRunResult(null); setError(null); setProgress(null); }, [selected]);
   const run = useCallback(async () => {
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
-    setRunResult(null); setRunning(true); setError(null); setProgress("Node.js 后端正在调度 GPU 搜索与精确正交路由验收…");
+    setRunResult(null); setRunning(true); setError(null); setProgress("Node.js 后端正在执行候选评分与精确正交路由验收…");
     try {
-      const request = { contractVersion: 1, graph: example.graph, options: { spacing: DEFAULT_FREE_PORT_SPACING, seed: 90210, population: 512, generations: 6, finalists: 8 } };
+      const request = { contractVersion: 1, graph: example.graph, options: ALGORITHM_B_EXAMPLE_SEARCH };
       const progressHandler = (message: string) => setProgress(message);
       const payload = await requestAlgorithmBLayout(request, controller.signal, progressHandler);
       if (controller.signal.aborted) return;
@@ -86,8 +85,8 @@ export function AlgorithmBComparison() {
   const backendSnapshot = visibleRun ? { key: snapshotKey, result: visibleRun.backend.result } : null;
   return <article className={`${styles.graphCard} ${styles.algorithmBCard}`}>
     <header className={styles.algorithmBHeader}>
-      <div><span>FREEPORT LAYOUT / ALGORITHM B</span><h3>GPU 候选搜索与精确路由</h3>
-        <p>Algorithm B 生成节点位置候选，再由 Rust 精确路由器检查完整布局。</p>
+      <div><span>FREEPORT LAYOUT / ALGORITHM B</span><h3>Node.js 候选搜索与精确路由</h3>
+        <p>Algorithm B 在 Node.js Worker 中生成和筛选节点位置候选，再由共享的 TypeScript 精确路由器检查完整布局。</p>
       </div>
       <div className={styles.algorithmBControls}>
         <label>019 环境<select value={selected} onChange={event => setSelected(event.target.value as typeof selected)} disabled={running}>{algorithmBExamples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -98,8 +97,8 @@ export function AlgorithmBComparison() {
     {error ? <p className={styles.algorithmBError} role="alert">{error}</p> : null}
     {visibleRun ? <div className={styles.algorithmBResults}>
       <section className={styles.algorithmBCandidate}>
-        <header><strong>Algorithm B · Node.js 后端布局</strong><span>{visibleRun.backend.gpuCandidates.toLocaleString()} GPU 候选</span></header>
-        <p className={styles.algorithmBNotice}>GPU：{visibleRun.backend.gpuDevice} · Node.js 服务端负责任务、队列与缓存；GPU 布局内核在后台 Worker 中执行，前端只读取布局快照。</p>
+        <header><strong>Algorithm B · Node.js 后端布局</strong><span>{visibleRun.backend.gpuCandidates.toLocaleString()} 候选</span></header>
+        <p className={styles.algorithmBNotice}>候选评分：{visibleRun.backend.gpuDevice} · Node.js 服务端负责任务、队列与缓存；候选评分和精确路由均在后台 Worker 中执行，前端只读取布局快照。</p>
         <Metrics result={visibleRun.backend.result} elapsed={visibleRun.backend.elapsedMs} workMeta={visibleRun.backend} showGpu />
         <div className={styles.algorithmBDetailGrid}>
           <div className={styles.algorithmBGraph}>

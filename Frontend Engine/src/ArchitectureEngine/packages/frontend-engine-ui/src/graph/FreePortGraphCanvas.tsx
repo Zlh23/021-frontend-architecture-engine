@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import type { PortPoint, PortRouteSection } from "./portOrdering.ts";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import type { PortPoint, PortRouteSection } from "./freePortCore/routeGeometry.ts";
 import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_BADGE_GAP, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
 import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
 import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
@@ -32,6 +32,53 @@ export type FreePortGraphSelection = { kind: "node" | "port"; id: string };
 type Knockout = { key: string; x: number; y: number; width: number; height: number };
 const frameBackground = "#101920";
 const pointerTargetSelector = "[data-free-port-interactive], button, a, input, select, textarea, [tabindex]:not([tabindex='-1'])";
+type GraphCopyAction = "image" | "data" | "both";
+const svgStyleProperties = ["color", "fill", "fill-opacity", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity", "opacity", "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline", "vector-effect"];
+
+function standaloneSvgColor(value: string): string {
+  const rgb = value.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+  const srgb = value.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+  const channels = rgb ? rgb.slice(1, 4).map(Number) : srgb ? srgb.slice(1, 4).map(channel => Number(channel) * 255) : null;
+  return channels ? `#${channels.map(channel => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0")).join("")}` : value;
+}
+
+async function renderGraphPng(svg: SVGSVGElement): Promise<Blob> {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const bounds = svg.viewBox.baseVal;
+  const scale = Math.min(2, 2400 / Math.max(bounds.width, bounds.height));
+  const width = Math.max(1, Math.round(bounds.width * scale)), height = Math.max(1, Math.round(bounds.height * scale));
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("width", String(width)); clone.setAttribute("height", String(height));
+  clone.setAttribute("viewBox", `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`);
+  clone.removeAttribute("style");
+  const sourceElements = [svg, ...Array.from(svg.querySelectorAll("*"))];
+  const cloneElements = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  sourceElements.forEach((source, index) => {
+    const target = cloneElements[index];
+    if (!target) return;
+    const computed = getComputedStyle(source);
+    for (const property of svgStyleProperties) {
+      const value = computed.getPropertyValue(property);
+      // Keep explicit SVG presentation attributes intact. In particular, path
+      // strokes reference the per-edge gradient IDs and must remain local URLs
+      // in the serialized copy instead of computed absolute blob URLs.
+      const existing = target.getAttribute(property);
+      if (value && (!existing || existing.includes("var("))) target.setAttribute(property, ["fill", "stroke", "stop-color", "color"].includes(property) ? standaloneSvgColor(value) : value);
+    }
+  });
+  const svgBlob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(svgBlob);
+  try {
+    const image = new Image();
+    image.src = objectUrl;
+    await image.decode();
+    const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("无法创建图像画布");
+    context.fillStyle = frameBackground; context.fillRect(0, 0, width, height); context.drawImage(image, 0, 0, width, height);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法导出 PNG 图像")), "image/png"));
+  } finally { URL.revokeObjectURL(objectUrl); }
+}
 function boundaryKnockouts(bounds: FreePortBounds, routes: FreePortLayout["routes"], cornerRadius = 7): Knockout[] {
   const right = bounds.x + bounds.width, bottom = bounds.y + bounds.height;
   const lineWidth = 1.5, extra = 4, thickness = lineWidth + extra, cornerInset = cornerRadius + lineWidth;
@@ -147,6 +194,11 @@ function routeSections(route: FreePortLayout["routes"][number]) { return route.s
 export function FreePortGraphCanvas({
   graph, layoutSnapshot, layoutSnapshotLoading = false, layoutSnapshotStatusMessage, layoutSnapshotFailed = false, layoutAlgorithmId = FREE_PORT_LAYOUT_ALGORITHM, layoutAlgorithmLabel = "Algorithm B", backgroundGridSize, ariaLabel = "Free port relationship graph", onSelect, onLayout,
 }: FreePortGraphCanvasProps) {
+  const rootRef = useRef<HTMLElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const copyMenuRef = useRef<HTMLDivElement | null>(null);
+  const [copyMenu, setCopyMenu] = useState<{ x: number; y: number } | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [resultState, setResultState] = useState<{ key: string; result: FreePortLayoutResult } | null>(null);
@@ -167,6 +219,14 @@ export function FreePortGraphCanvas({
   const layout = currentResult?.optimized;
   useEffect(() => { onLayoutRef.current = onLayout; }, [onLayout]);
   useEffect(() => { measuredViewportRef.current = viewport; }, [viewport]);
+  useEffect(() => {
+    if (!copyMenu) return;
+    const closeOutside = (event: PointerEvent) => { if (!copyMenuRef.current?.contains(event.target as Node)) setCopyMenu(null); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setCopyMenu(null); };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => { document.removeEventListener("pointerdown", closeOutside); document.removeEventListener("keydown", closeOnEscape); };
+  }, [copyMenu]);
 
   useEffect(() => {
     const element = viewportRef.current;
@@ -217,6 +277,32 @@ export function FreePortGraphCanvas({
     updateView(graphZoomAtPoint(viewRef.current, zoom, point, layout.graphBounds, viewSize, minimumZoom, maximumZoom));
   }, [layout, maximumZoom, minimumZoom, updateView, viewSize]);
   const crossings = layout?.crossings ?? 0;
+
+  const openCopyMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!layout || !rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const menuWidth = 238, menuHeight = 142;
+    setCopyStatus("");
+    setCopyMenu({ x: Math.max(4, Math.min(event.clientX - rect.left, rect.width - menuWidth - 4)), y: Math.max(4, Math.min(event.clientY - rect.top, rect.height - menuHeight - 4)) });
+  };
+  const copyGraph = async (action: GraphCopyAction) => {
+    const svg = svgRef.current;
+    if (!svg || !currentResult) return;
+    const payload = JSON.stringify({ format: "free-port-graph-debug/v1", algorithm: layoutAlgorithmId, input: graph, layout: currentResult.optimized, crossings: currentResult.optimized.crossings }, null, 2);
+    try {
+      if (action === "data") await navigator.clipboard.writeText(payload);
+      else {
+        const image = await renderGraphPng(svg);
+        if (action === "image") await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
+        else await navigator.clipboard.write([new ClipboardItem({ "image/png": image, "text/plain": new Blob([payload], { type: "text/plain" }) })]);
+      }
+      setCopyStatus(action === "image" ? "已复制图像" : action === "data" ? "已复制图数据" : "已复制图像和图数据");
+      window.setTimeout(() => setCopyStatus(""), 2200);
+    } catch (error) {
+      setCopyStatus(`复制失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 
   const nodeById = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes]);
   const nodeByPort = useMemo(() => new Map(layoutGraph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node.id] as const)))), [layoutGraph.nodes]);
@@ -269,7 +355,7 @@ export function FreePortGraphCanvas({
   } : undefined;
   const visibleError = currentError || (layoutSnapshotFailed ? layoutSnapshotStatusMessage || "后台布局算法 B 失败" : null);
   const currentProgress = progressState?.key === requestKey ? progressState.progress : null;
-  return <section className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? layoutAlgorithmId : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
+  return <section ref={rootRef} className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? layoutAlgorithmId : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
     <output className={styles.crossings} data-crossing-count={crossings} aria-label={`${crossings} orthogonal route crossings`}>{crossings} crossings</output>
     <div className={styles.controls} data-free-port-controls="">
       <button type="button" className={styles.button} aria-label="Fit graph" onClick={fitView}>Fit</button>
@@ -277,9 +363,9 @@ export function FreePortGraphCanvas({
       <span className={styles.zoom} aria-live="polite" data-free-port-zoom="">{Math.round(view.zoom * 100)}%</span>
       <button type="button" className={styles.button} aria-label="Zoom in" onClick={() => zoomAt(viewRef.current.zoom * 1.2)}>+</button>
     </div>
-    <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
+    <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onContextMenu={openCopyMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
       {!layout && <div className={styles.status} data-state={visibleError ? "error" : "loading"} role={visibleError ? "alert" : "status"}>{visibleError ? `布局失败：${visibleError}` : layoutSnapshotLoading ? layoutSnapshotStatusMessage || "等待后台生成并读取布局…" : currentProgress ? `${layoutAlgorithmLabel} 正在搜索：${currentProgress.stage || "GPU 候选筛选"} · 候选 ${currentProgress.evaluated} · 精确复核 ${currentProgress.checked}` : `${layoutAlgorithmLabel} 正在计算布局…`}</div>}
-      {layout && <svg className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
+      {layout && <svg ref={svgRef} className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
         {visibleGridSize ? <defs><pattern id={backgroundGridId} width={visibleGridSize} height={visibleGridSize} patternUnits="userSpaceOnUse"><path d={`M ${visibleGridSize} 0 L 0 0 0 ${visibleGridSize}`} fill="none" stroke="#31404a" strokeWidth="0.8" opacity="0.7" /></pattern></defs> : null}
         <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={frameBackground} />
         {visibleGridSize ? <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={`url(#${backgroundGridId})`} pointerEvents="none" /> : null}
@@ -383,5 +469,11 @@ export function FreePortGraphCanvas({
         })}
       </svg>}
     </div>
+    {copyMenu && <div ref={copyMenuRef} className={styles.copyMenu} role="menu" aria-label="复制图表" style={{ left: copyMenu.x, top: copyMenu.y }} onPointerDown={event => event.stopPropagation()}>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("image")}>复制图像</button>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("data")}>复制图数据 / 代码</button>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("both")}>复制图像与图数据</button>
+      {copyStatus && <output aria-live="polite">{copyStatus}</output>}
+    </div>}
   </section>;
 }

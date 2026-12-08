@@ -10,7 +10,7 @@ export default function AlgorithmBPage() {
     <section className={styles.algorithmBPageIntro}>
       <span className={styles.sectionIndex}>FREEPORT LAYOUT / ALGORITHM B</span>
       <h1>One layout engine. <em>GPU-native B.</em></h1>
-      <p>用 019 的 Backend 与 Frontend 真实环境图展示 Algorithm B 的布局结果、几何目标缺口和实际耗时。GPU 搜索与精确路由共同组成同一套算法；预算内找到的最佳完整布线会保留展示，只有搜索预算耗尽且没有完整布线候选时才报告失败。</p>
+      <p>用 019 的 Backend 与 Frontend 真实环境图展示 Algorithm B 的布局结果、几何目标缺口和实际耗时。Node.js 候选评分与精确路由共同组成同一套算法；预算内找到的最佳完整布线会保留展示，只有搜索预算耗尽且没有完整布线候选时才报告失败。</p>
     </section>
     <AlgorithmBComparison />
   </main>;

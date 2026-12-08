@@ -14,7 +14,7 @@
     "current": {
       "tag": "alpha-1.0",
       "summary": "图节点点击命中",
-      "overview": "完善 FreePortGraphCanvas 的 Node 选择命中区域，使其与实际节点外框保持一致，同时保留 Port 独立选择、缩放平移与键盘交互。",
+      "overview": "当前发布目标：清理所有非活动布局算法与独立执行路径，仅保留 019 当前使用的 Algorithm B（Node.js/TypeScript 后端）。Algorithm B 的共享图模型、精确路由和几何验证作为 B 的内部实现保留；移除旧 Algorithm A 求解器、Algorithm C、Algorithm F、方向实验及纯前端重复入口。发布标签为 alpha-1.0。",
       "milestoneIds": [
         "frontend-engine-direction"
       ],
@@ -558,18 +558,16 @@
         {
           "id": "freeport-route-tree-joint-search",
           "title": "FreePort 路由树联合搜索：零交叉优先、最少转折、分组/junction 共竞争",
-          "details": "承接已完成的 freeport-route-tree-multi-junction。用户已明确同意新的算法方向，替换当前以线长比例与固定分组驱动的 fanout 路由启发式。\n\n现状缺口（主 Agent 只读确认）：`freePortLayout.routeGraph` 对 fanout 用源到目标均值的 55% 定主 junction、用「离第一个点最近的目标」固定两级分组、二级 junction 用 72% 线长比例；候选路径用 `candidates.find` 取第一个无穿障解；评分仍含 length tie-breaker。这与已同意目标冲突。\n\n算法契约（必须实现）：\n1. 线路长度不是分支点优化目标：不作为候选生成依据，不参与评分（至多可省略；不需要 length tie-breaker）。\n2. 首要目标：零交叉；无解时交叉数最少。\n3. 硬约束：不穿节点、端口方向合法、满足统一的节点/线路避让间距。\n4. 在以上条件下最小化整棵逻辑路由树的转折数；共享 trunk 只计一次；真实 junction 不算转折；重复或共线几何段须先归并后计数。\n5. 再考虑分支拓扑是否易读、分组是否自然；同等条件优先结构简洁清楚。\n6. 拓扑、分组、junction 坐标与每段正交路径联合竞争。对 1+2 两级分支，至少比较三种 singleton 分组，以及三路同点分支；禁止「离第一个点最近的目标」固定分组；禁止只取第一个避障路径候选。\n7. 不使用 55%/72% 线长比例决定 junction。可在离散有限候选空间中按端口/障碍边界坐标生成候选并作有界搜索，但不能按总长度偏好选解。优化范围必须有资源上限，避免爆炸搜索。\n8. 保留一条真实 source→多个真实 target 的逻辑 edge 与上一任务的 junctions[] 表示；无伪业务节点。\n\n验证范围：\n- 增加定向测试：更长但更少转折的可行路由应胜过更短但多转折路由；不同目标分组可改变并降低总转折；零交叉优先；节点间距不可违反；junction/branch 计数正确。\n- 只做必要定向验证；在 021 DEV（复用现有 GraphExamples，通常 http://127.0.0.1:3340/）目视同一 Event distribution 及适当的两级分叉例。\n- 禁止全量测试、production build、commit/push/tag/发布。\n- 只改本任务必要文件；不回滚无关未提交工作。源码在 Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/。\n\n委派：由 021 项目任务 Agent 实现；主 Agent（Cursor Bridge）只负责范围、路由与独立验收，禁止直接改源码。",
+          "details": "用户明确要求回到 019 当前使用并认可的版本，而不是较早的 GitHub edd00a9 / Algorithm B v5 基线。以 /home/zlh/projects/019-superwork/Frontend/vendor/021-FAE 中实际 vendored 引擎、Backend Node scorer、algorithm-b-node-typescript-v16 cache identity 与执行参数为准确目标，同步到 021，重新生成 019 Backend 输入并核对结果。保留 Node.js 后端，Algorithm F 不进入 B。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "评分与候选生成不以线路长度为优化目标；移除或停用对选解有实质影响的 length / 55% / 72% 偏好。",
-            "硬约束始终满足：不穿节点、端口方向合法、统一节点/线路避让间距。",
-            "目标层级：零交叉（否则最少交叉）→ 整棵逻辑路由树最小转折（共享 trunk 计一次、真实 junction 不计转折、共线/重复段归并后计数）→ 分支拓扑易读与结构简洁。",
-            "拓扑/分组/junction 坐标/正交路径联合竞争：至少比较 1+2 两级三种 singleton 分组与三路同点分支；不得固定「最近目标」分组；不得只取第一个避障候选。",
-            "保留单逻辑 fanout edge 与 junctions[]；无伪业务节点/接口。",
-            "定向测试覆盖：少转折优于短线长、分组可降低总转折、零交叉优先、间距不可违反、junction/branch 计数正确；DEV 目视 Event distribution 与两级分叉例。",
-            "禁止全量测试、production build、commit/push/tag/发布；搜索有资源上限。"
+            "021 的 Algorithm B GPU/路由核心文件与 019 当前 vendored 021 源码一致。",
+            "021 Node.js scorer 与 019 的 scoreFreePortCandidatesOnNode 一致；运行参数与 019 freePortBackendEngine 一致（spacing 18、seed 90210、population 512、generations 6、finalists 8、maxRuntimeMs 600000）。",
+            "021 B 缓存身份使用 algorithm-b-node-typescript-v16，避免显示旧 GitHub v5 或之前 v7 的结果。",
+            "021 重新计算的 Backend 图与 019 当前 v16 保存布局对照：输入图契约一致，报告尺寸、线长、转折、交叉和几何验收。",
+            "Node.js 后端保持运行，F 仍隔离；不引入 Rust。"
           ],
           "status": "in_progress",
           "relatedDocuments": [
@@ -739,45 +737,6 @@
           ]
         },
         {
-          "id": "use-algorithm-a-and-persist-layouts",
-          "title": "用算法 A 替换 021 原生图布局",
-          "details": "FreePortGraphCanvas 的布局实现替换为算法 A：以 023 A Dataset Generation 中当前算法 A 为行为基准，将其完整布局与评分步骤接入 021 的公共图契约，同时保留 021 的 FreePortGraph 输入/输出、Node Edge、Port Edge、双向边、fanout/junction、Group/Node 障碍及边框断口呈现行为。019 通过 vendored 021 组件消费算法 A；算法运行和快照生命周期由消费方后端负责。 输出 Port 标签在画布中横跨并居中于 Domain，因此左右两侧的输出 Port 仍须共享唯一纵向槽位，且标签碰撞纳入硬几何检查。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "021 FreePortGraphCanvas 使用算法 A 的完整布局实现，不继续运行旧原生布局算法；算法 A 的评分、节点/端口方向与顺序搜索、路由、紧凑阶段没有被省略。",
-            "算法 A 接受 021 的 FreePortGraph 输入，完整保留 Node Edge、Port Edge、双向边、fanout/junction、容器 Group、节点边界避让及既有几何输出契约。",
-            "布局结果能由后端 Node 环境调用并可序列化/直接呈现；浏览器 Worker 仍可供 021 示例使用。",
-            "019 集成后对 Project 与 Environment 图使用同一个算法 A；不在组件内部引入宿主持久化路径或宿主业务模型。",
-            "更新 Usage/Feature 说明，准确记录算法 A、运行入口、契约适配与宿主预计算/持久化职责。",
-            "同一 Domain 内所有可见输出 Port 的六边形标签（不论 Port 朝左或朝右）必须分配互不重叠的纵向槽位；评分/硬几何验收必须检测标签外框碰撞，不能只检查 Port 锚点和线路。ProjectData 的三个输出 Port 均可见且彼此不遮挡。",
-            "FreePortGraphCanvas 中所有可见文字统一增大 2px：Node 标题、Port 标签、Group 标签、状态文字与画布控件都按此增量；同步调整 Port 六边形尺寸、Node 标题/内容高度、Group 标题区和文字碰撞测量。文字必须完整可读、不溢出、不重叠，布局几何检查使用与渲染一致的标签尺寸。",
-            "将 023 A Dataset Generation 当前算法 A 的完整联合搜索、最终 refineCompactPositions 压缩阶段及最新评分决策同步到公共组件；保留消费端契约：无容器 Group 的项目图、最多一个 Group、Node-to-Node/Port-to-Port/双向/Fanout、输出 Port 跨侧唯一纵向槽位及标签防碰撞。升级布局算法缓存版本，避免继续读取旧快照，并在 021 示例前端核对新布局。",
-            "Every Node with at least one output Port displays a circular badge immediately to the right of its title; the title and badge are centered together as one compact label. Input Ports are excluded. Nodes with zero output Ports display no badge. Badge geometry is included in measured Node width, and layout snapshots are invalidated when this geometry changes.",
-            "布局搜索必须从初始不可路由的布局继续联合搜索 Node 位置、Port 顺序与方向，不能把无路线种子直接丢弃；021 Playground 的 Event distribution 示例须返回完整、可渲染的布局。"
-          ],
-          "status": "in_progress",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "architecture-engine",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "代码检查：FreePort 主实现已恢复为 021 原有 `freePortLayout.ts`，Algorithm A 复制目录和快照生成脚本已移除；组件提供由消费方持久化的快照输入/输出，键不包含视口尺寸。`git diff --check` 通过。未运行前端测试或浏览器验收，任务保持进行中。",
-            "新增硬几何校验：同一 Node 的所有输出 Port 标签（包含左右朝向）按实际居中标签外框检查；输出纵向槽位跨左右两侧共享，不允许标签重叠。019 ProjectData 三个输出 y 槽位分别为 371、393、415；Backend 结果 crossings=0、portLabelsClean=true、portLabelCollisions=[]。该实现已同步到 019 vendored 021 源码，021 typecheck 与 019 Backend/Frontend typecheck 均通过。",
-            "Visible browser review of the 021 relationship-graph examples confirms nodes with output Ports display a circular count badge immediately beside the title, centered as a compact title group; zero-output nodes show no badge. `npm run typecheck` passed."
-          ]
-        },
-        {
           "id": "freeport-node-hit-area-alignment",
           "title": "让 FreePort Node 命中区域与节点外框对齐",
           "details": "FreePortGraphCanvas 的节点外框当前绘制为非交互兄弟元素，交互 Node 组只包裹标题和 Port 图形，节点留白处没有对齐到整个可见节点的命中目标。将完整 Node bounds 作为透明命中区域并与既有 Node/Port 选择分层。",
@@ -846,78 +805,26 @@
           ]
         },
         {
-          "id": "algorithm-c-gpu-native-search",
-          "title": "新增 GPU 原生布局算法 C",
-          "details": "保留 Algorithm C v2 与 Algorithm B 不变。新增仅包含独立合法 Port 出入方向变量的 C 消融实验；同图、同种子、同预算，并排核对布局、硬约束、质量和耗时。",
+          "id": "node-algorithm-b-runtime",
+          "title": "统一 Algorithm B 为纯 Node.js/TypeScript 运行路径",
+          "details": "Algorithm B 的服务与算法执行统一使用 Node.js/TypeScript。Node.js worker 直接调用共享的 021 TypeScript Algorithm B 实现和确定性候选评分器；移除活跃服务中的原生模块加载、二进制构建入口和过时实现文件。服务启动不依赖额外编译工具；浏览器只读取版本化布局快照。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "C 独立执行；B 路径和结果不变。",
-            "方向变量实验版只增加合法 Port 方向状态；节点、Port 顺序、搜索预算、评分与精确验收预算均与 v2 相同。",
-            "C 独立生成布局；CPU 只精确验收少量候选；不调用 B 作回退。",
-            "全部关系、Node/Group/Port/Edge/fanout 与硬约束保留，结果完整且有界返回。",
-            "显示 B/C 相同输入的最终图、质量、硬约束及 GPU/总耗时。"
-          ],
-          "status": "in_progress",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "architecture-engine",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "C 独立 Worker/缓存键/对照页已实现，B 默认路径未改；RTX 3070 WebGL2 GPU 搜索，精确路由只验收有限决赛候选。typecheck 与 diff check 通过，未运行测试。相同 Backend 输入：B 零交叉，面积558062、线长2663、20弯、324.79秒；C 零交叉/硬约束通过，788×574、面积452680、线长2475、23弯、19.22秒（GPU计算270.5ms，CPU精确路由18874.1ms）。C 用时约为 B 的1/16.9，面积与线长更优，转折多3个；对照页保留在现有 Chrome。"
-          ]
-        },
-        {
-          "id": "verify-algorithm-b-frontend-only",
-          "title": "隔离 Algorithm D 并验证纯前端 Algorithm B",
-          "details": "将 Algorithm D 的专属源码、页面、API、Rust 后端与说明归档到 021 项目外的独立文件夹，并从活动工程及公共导出中移除。新增纯前端 B 验证入口，直接运行 B 的浏览器 Worker、WebGL 候选评分与精确路由，不请求布局 API；使用 019 Backend Environment 图在现有浏览器核对完整路线、硬约束、耗时与 GPU。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "D 专属文件与恢复说明在项目外归档；活动工程不再导入或导出 D。",
-            "B 验证页不请求 Rust/019 后端，能展示真实完整图与几何验收、耗时及 GPU 信息；失败明确显示。",
-            "复用现有 Chrome 标签页验收，Frontend typecheck 通过；不发布、不构建生产包。"
+            "021 的 Algorithm B HTTP 服务从 Node.js worker 执行共享 TypeScript 布局与路由实现，不加载本地二进制模块。",
+            "021 的 dev/start/backend scripts 不编译或下载布局原生模块；移除未使用的原生源码、构建脚本和生成文件。",
+            "019 的布局 worker 直接在 Node.js 后端调用 021 TypeScript Algorithm B；缓存身份区分更新后的执行契约。",
+            "019 和 021 的源码、Superwork Feature/Interface/启动说明准确描述 Node.js/TypeScript 执行路径与 CPU 候选评分。",
+            "单源多目标关系的每个目标分支都从共享 junction/主干延伸至真实 target Port；几何验证拒绝缺段或未抵达目标端口的路径。",
+            "两边完成 Node.js 后端类型检查和启动/HTTP 健康检查；针对 013 File Transfer fanout 核对完整路径，并在 019 页面确认两条连线可见。"
           ],
           "status": "completed",
           "relatedDocuments": [],
           "testTargets": [],
           "acceptanceEvidence": [
-            "Algorithm D 的算法目录、比较页、路由/API 和 Rust Backend Engine 源码已移动到项目外 `/home/zlh/projects/021-algorithm-d-archive`；恢复说明与 MCP 读取的 RustLayoutBackend 文档快照随档保存。1.9 GB 可复现 Rust target 构建缓存已清除，归档现为 420 KB。活动工程无 D 的实现导入/导出。",
-            "Superwork MCP 已移除 RustLayoutBackend Feature/Interface、Domain 和 Backend Engine Environment；项目启动说明改为前端 B 验证页入口。",
-            "现有 Chrome 标签页打开 `/algorithm-b-frontend` 并完成 019 Backend Environment 实测：WebGL2 评分器为 NVIDIA GeForce RTX 3070 Laptop GPU；3,072 GPU 候选、359 次精确路由检查；零交叉且全部硬约束通过；1217×459，占地，线长 2663，20 转折；总耗时 325.00 秒，其中 GPU 评分 0.232 秒。",
-            "页面直接调用 Algorithm B 浏览器 Worker；验证页依赖与算法 B 实现中无后端布局请求；`npm run typecheck` 与 `git diff --check` 通过。"
-          ]
-        },
-        {
-          "id": "move-algorithm-b-to-rust-backend",
-          "title": "将 Algorithm B 后端从 Rust 迁移到 Node.js",
-          "details": "将活动 Algorithm B 从独立 Rust/Axum REST 服务迁为 019 风格的 Node.js 后端。Node.js 接管 HTTP 路由、请求校验、作业队列、状态轮询、内容哈希、磁盘缓存和健康信息；耗时计算由 Node worker_threads 隔离。为保持当前已验收的 Algorithm B GPU 搜索、精确正交路由、端口/节点联合优化、评分和结果一致，计算内核作为进程内原生模块由 Node Worker 调用，不再启动或请求独立 Rust REST 服务。前端 API 路径与 B 契约保持不变。Algorithm D 继续归档，不恢复、不混入 B。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "开发运行时由 Node.js 服务提供 /health、/v1/algorithm-b/score-candidates、/v1/algorithm-b/layout、/v1/algorithm-b/layout/{hash} 和 /v1/algorithm-b/layout/cache/clear；前端同源代理地址和请求/响应 JSON 契约保持不变。",
-            "Node.js 管理后台作业队列、重复请求去重、内容哈希、持久化缓存、原子结果保存、重启后排队作业恢复及缓存清理；耗时 B 计算在有资源上限的 worker_threads 中执行。",
-            "Node Worker 调用进程内 Algorithm B 原生计算模块；现有 wgpu GPU 候选评分、精确路由、节点与端口联合优化、硬几何验收、评分优先级、搜索预算、缓存版本和响应指标不变，不切换到旧浏览器算法或其他算法。",
-            "开发启动流程不再启动 Rust/Axum REST 服务；Node 服务与 Next.js 的启动、退出、健康状态检查明确且相互协调。",
-            "Frontend Engine 文档说明 Node 服务启动、原生计算模块构建/加载、GPU 依赖、缓存目录和 API 契约；Algorithm D 保持归档。"
-          ],
-          "status": "in_progress",
-          "relatedDocuments": [],
-          "testTargets": [],
-          "acceptanceEvidence": [
-            "迁移前基线：活动 Algorithm B 使用 Rust/wgpu REST 后端；本任务只更换 B 的后端运行时，D 仍处于项目外归档。"
+            "已核对现状：Node.js 服务 worker 仍加载本地原生模块，开发启动脚本也会先触发原生构建；接下来将改为直接调用共享 TypeScript Algorithm B，并核验服务与缓存结果。",
+            "完成验收（2026-12-08）：Node.js worker 可加载共享 TypeScript Algorithm B 与候选评分器；021 前端已有保存快照显示各阶段耗时，布局硬几何检查通过。019 Backend 与 021 Frontend Engine TypeScript 检查及 git diff --check 通过；019 HTTP 健康接口返回 ready。两项目源码与 Superwork 文档已扫描，没有布局服务的旧语言或原生构建入口；旧原生源码、构建脚本和生成产物已删除。019 现有浏览器页面中，013 Clipboard Bridge 的 File Transfer 两条目标分支均可见。"
           ]
         },
         {
@@ -946,7 +853,7 @@
           "acceptanceEvidence": [
             "同输入、同 seed=90210 的前端清缓存复测：旧缓存耗时 395.39 秒；清除该请求哈希并由 RTX 3070 后端重算为 156.78 秒，减少 238.61 秒（60.4%）。均 0 交叉且硬约束通过，占地 1015×287、线长 1402、22 转折相同；GPU 候选数 3,072，精确候选 3,693/3,695。",
             "本轮诊断：21,024 路由候选、182,543 目标、250,045 网格寻路、39,867,460 A* 扩展；路由/几何准备/验证 83.92/10.56/3.53 秒，GPU 评分 0.018 秒。旧缓存未记路由分项。",
-            "验收页增加“清缓存并重算”，仅删除当前请求哈希且拒绝清理运行中任务；本轮前端确认后台生成并落盘。cargo check、typecheck、git diff --check 通过，未运行测试套件。"
+            "验收页增加“清缓存并重算”，仅删除当前请求哈希且拒绝清理运行中任务；本轮前端确认后台生成并落盘。Frontend typecheck 与 git diff --check 通过，未运行测试套件。"
           ]
         },
         {
@@ -980,17 +887,17 @@
         },
         {
           "id": "algorithm-b-priority-weighted-compactness",
-          "title": "按面积、线长、转折优先级量化布局惩罚",
-          "details": "统一调整 Algorithm B 软评分：面积/720×360 优先，线长其次，转折最后，采用可解释的加权惩罚而非分阶段筛选。保持硬几何与交叉验收不变。",
+          "title": "仅保留 Algorithm B 并发布 alpha-1.0",
+          "details": "清理 021 中当前未实际使用的布局算法与重复执行入口，只保留与 019 v16 一致的 Algorithm B Node.js/TypeScript 路径。保留 B 必需的图契约、几何、精确路由、Node scorer 与 Worker；删除独立 Algorithm A 求解器、Algorithm C/F、B 方向实验和纯前端重复执行页面/API。同步 Superwork 当前计划，构建通过后提交并推送代码及 alpha-1.0 tag。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "统一评分量化面积优先、线长其次、转折最后；几何硬约束和零交叉验收不变。",
-            "Backend 推挤候选经精确路由校验，并报告 720×360 偏差、面积、线长、转折、交叉、评分与耗时。",
-            "示例包含真实项目图及固定种子随机拓扑；后端启动时预计算缺失结果并持久化，前端只读。",
-            "整理 Algorithm B 代码格式与结构，不改变搜索语义；完成类型/格式校验及同输入结果核对。",
-            "形成可复现的本地 021 提交，并让 019 子模块指向该最新 Algorithm B 提交。"
+            "活动源码只提供 Algorithm B 的布局求解和 Node.js 后端执行入口；不存在 Algorithm A/C/F、方向搜索实验或纯前端重复布局入口。",
+            "B 所需图类型、Node 几何、Port 顺序、正交路由、缓存和精确验证保留；019 v16 输入仍得到与 019 保存快照一致的布局。",
+            "Node.js/TypeScript 服务不依赖 Rust、本地原生模块或其他语言运行时。",
+            "项目 Superwork 当前计划不再把已删除的算法列为后续或当前执行项；发布版本号为 alpha-1.0。",
+            "生产构建通过，工作区差异审阅后提交并将分支及 tag 推送到 origin。"
           ],
           "status": "in_progress",
           "relatedDocuments": [],

@@ -1,11 +1,11 @@
 const fallbackColor = "#8290a0";
 const externalColor = "#a95ab8";
-const palette = ["#79a8f5", "#55c6b2", "#e79a55", "#df718b", "#a888eb", "#61bad7", "#d1bd5e", "#82c96d", "#dc83c4", "#7e9ce8", "#d28c64", "#67b8a0"];
+const palette = Array.from({ length: 12 }, (_, index) => `var(--color-distribution-${index + 1})`);
 const idPart = value => encodeURIComponent(value);
 const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 const sortByName = items => [...items].sort((left, right) => nameCollator.compare(left.name, right.name));
 
-export const algorithmBExampleSearch = Object.freeze({ spacing: 18, seed: 90210, population: 512, generations: 6, finalists: 8 });
+export const algorithmBExampleSearch = Object.freeze({ spacing: 18, seed: 90_210, population: 512, generations: 6, finalists: 8, maxRuntimeMs: 600_000 });
 
 function peerColor(graph, environmentId, external) {
   if (external) return externalColor;

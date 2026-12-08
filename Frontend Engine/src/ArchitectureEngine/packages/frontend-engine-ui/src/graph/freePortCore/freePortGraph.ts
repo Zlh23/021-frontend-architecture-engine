@@ -1,4 +1,4 @@
-import type { PortPoint, PortRouteSection } from "./portOrdering.ts";
+import type { PortPoint, PortRouteSection } from "./routeGeometry.ts";
 import type { FreePortContainerGroup, FreePortEdge, FreePortGraph, FreePortGroup, FreePortLayout, FreePortNode, FreePortNodeEdge, FreePortPortEdge, FreePortPortRole, FreePortRoutedGraph, FreePortSide } from "./freePortTypes.ts";
 import { measureFreePortNodeSize } from "./freePortNodeSize.mjs";
 export { freePortNodeBadgeDiameter, measureFreePortNodeSize, measureFreePortTextWidth } from "./freePortNodeSize.mjs";

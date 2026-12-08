@@ -11,8 +11,12 @@ const host = process.env.ALGORITHM_B_HOST || "127.0.0.1";
 const port = Number(process.env.ALGORITHM_B_PORT || "3022");
 const maxBodyBytes = 12 * 1024 * 1024;
 const maxQueuedJobs = 32;
-const cacheFormat = "algorithm-b-node-job-v1";
-const algorithmCacheVersion = "algorithm-b-node-native-v15-wider-joint-push-budget";
+const cacheFormats = {
+  B: "algorithm-b-node-job-v1",
+};
+const algorithmCacheVersions = {
+  B: "algorithm-b-node-typescript-v16",
+};
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");
 const records = new Map();
@@ -20,10 +24,10 @@ const pending = [];
 const waitingCommands = new Map();
 let commandSequence = 0;
 let activeCommand = null;
-let gpuDevice = null;
+let executor = null;
 let workerError = null;
 const { buildAlgorithmBExamples, algorithmBExampleSearch } = await import(path.join(frontendRoot, "src", "app", "algorithmBExamples.shared.mjs"));
-const { measureFreePortNodeSize } = await import(path.join(frontendRoot, "src", "ArchitectureEngine", "packages", "frontend-engine-ui", "src", "graph", "algorithmA", "freePortNodeSize.mjs"));
+const { measureFreePortNodeSize } = await import(path.join(frontendRoot, "src", "ArchitectureEngine", "packages", "frontend-engine-ui", "src", "graph", "freePortCore", "freePortNodeSize.mjs"));
 const projectGraphFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "project-graph-019.json"), "utf8"));
 const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize).map(example => {
   const layoutRequest = { contractVersion: 1, graph: example.graph, options: algorithmBExampleSearch };
@@ -31,6 +35,7 @@ const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreeP
 });
 
 const worker = new Worker(new URL("./engine-worker.mjs", import.meta.url), {
+  execArgv: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"],
   resourceLimits: { maxOldGenerationSizeMb: 512, stackSizeMb: 8 },
 });
 
@@ -42,8 +47,8 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
-function requestHash(request) {
-  return createHash("sha256").update(cacheFormat).update("\0").update(algorithmCacheVersion).update("\0").update(canonical(request)).digest("hex");
+function requestHash(request, algorithm = "B") {
+  return createHash("sha256").update(cacheFormats[algorithm]).update("\0").update(algorithmCacheVersions[algorithm]).update("\0").update(canonical(request)).digest("hex");
 }
 
 function jobPath(hash) { return path.join(jobsRoot, `${hash}.json`); }
@@ -124,7 +129,7 @@ function sendCommand(type, request) {
 }
 
 async function pump() {
-  if (activeCommand || !gpuDevice || workerError) return;
+  if (activeCommand || !executor || workerError) return;
   const command = pending.shift();
   if (!command) return;
   activeCommand = command;
@@ -141,7 +146,7 @@ async function pump() {
 
 worker.on("message", async message => {
   if (message.type === "ready") {
-    gpuDevice = message.gpuDevice;
+    executor = message.executor;
     workerError = null;
     void pump();
     return;
@@ -198,6 +203,7 @@ async function restoreJobs() {
     try {
       const record = JSON.parse(await readFile(path.join(jobsRoot, name), "utf8"));
       if (!/^[a-f\d]{64}$/iu.test(record.hash) || !record.request) continue;
+      if (record.algorithm !== "B" || requestHash(record.request) !== record.hash) continue;
       if (record.status === "queued" || record.status === "running") { record.status = "queued"; delete record.error; await persist(record); }
       records.set(record.hash, record);
       if (record.status === "queued") pending.push({ kind: "layout", id: ++commandSequence, hash: record.hash, request: record.request });
@@ -228,7 +234,7 @@ async function handle(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || `${host}:${port}`}`);
   const method = request.method || "GET";
   if (url.pathname === "/health" && method === "GET") {
-    return json(response, 200, { service: "021-algorithm-b-node-backend", buildVersion: "0.1.0", algorithm: "B", ready: Boolean(gpuDevice && !workerError), gpuDevice, gpuError: workerError });
+    return json(response, 200, { service: "021-algorithm-b-node-backend", buildVersion: "0.8.0", algorithm: "B", ready: Boolean(executor && !workerError), executor, error: workerError });
   }
   if (url.pathname === "/v1/algorithm-b/examples" && method === "GET") {
     return json(response, 200, { examples: exampleSnapshots() });
@@ -239,7 +245,7 @@ async function handle(request, response) {
     try { layoutRequest = JSON.parse(body); } catch { return json(response, 400, { error: "Invalid JSON request." }); }
     const validationError = validateRequest(layoutRequest);
     if (validationError) return json(response, 400, { error: validationError });
-    if (!gpuDevice || workerError) return json(response, 503, { error: workerError || "Hardware GPU is unavailable." });
+    if (!executor || workerError) return json(response, 503, { error: workerError || "Node.js Algorithm B worker is unavailable." });
     const hash = requestHash(layoutRequest);
     let record = records.get(hash);
     if (!record) {
@@ -250,7 +256,7 @@ async function handle(request, response) {
     }
     if (record) return json(response, 200, snapshot(record, record.status === "completed"));
     if (pending.filter(item => item.kind === "layout").length >= maxQueuedJobs) return json(response, 503, { error: "Algorithm B background queue is full; retry after a queued layout completes." });
-    record = { hash, status: "queued", request: layoutRequest };
+    record = { algorithm: "B", hash, status: "queued", request: layoutRequest };
     try { await persist(record); }
     catch (error) { return json(response, 500, { error: `cannot persist Algorithm B job: ${error instanceof Error ? error.message : String(error)}` }); }
     records.set(hash, record);
@@ -285,7 +291,7 @@ async function handle(request, response) {
     const body = await readBody(request);
     let scoreRequest;
     try { scoreRequest = JSON.parse(body); } catch { return json(response, 400, { error: "Invalid JSON request." }); }
-    if (!gpuDevice || workerError) return json(response, 503, { error: workerError || "Hardware GPU is unavailable." });
+    if (!executor || workerError) return json(response, 503, { error: workerError || "Node.js Algorithm B worker is unavailable." });
     try { return json(response, 200, await sendCommand("score", scoreRequest)); }
     catch (error) { return json(response, 422, { error: error instanceof Error ? error.message : String(error) }); }
   }

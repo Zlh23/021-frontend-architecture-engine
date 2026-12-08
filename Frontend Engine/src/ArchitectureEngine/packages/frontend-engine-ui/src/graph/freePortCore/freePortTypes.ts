@@ -1,4 +1,4 @@
-import type { PortPoint, PortRoute } from "./portOrdering.ts";
+import type { PortPoint, PortRoute } from "./routeGeometry.ts";
 
 export type FreePortSide = "north" | "east" | "south" | "west";
 export type FreePortGroup = { id: string; portIds: string[]; portLabels?: Record<string, string>; order: "fixed" | "variable"; direction?: "input" | "output" };

@@ -1,7 +1,7 @@
 import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_NODE_BASE_HEIGHT, FREE_PORT_NODE_PORT_START, FREE_PORT_VERTICAL_PITCH, freePortEdgeTargets, isFreePortNodeEdgeAnchorGroup, MIN_NODE_GAP_FOR_ROUTING } from "./freePortGraph.ts";
 import type { FreePortBounds, FreePortEdge, FreePortGroup, FreePortNode, FreePortPortEdge, FreePortRoutedGraph, FreePortSide } from "./freePortTypes.ts";
-import { layoutNodeHeight } from "./freePortSeeds.ts";
-import type { PortPoint } from "./portOrdering.ts";
+import { layoutNodeHeight } from "./freePortNodeMetrics.ts";
+import type { PortPoint } from "./routeGeometry.ts";
 
 
 

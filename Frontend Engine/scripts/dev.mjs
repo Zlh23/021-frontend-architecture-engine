@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -38,16 +38,8 @@ function stopChildren(exitCode = 0) {
 process.once("SIGINT", () => stopChildren(130));
 process.once("SIGTERM", () => stopChildren(143));
 
-const nativeBuild = spawnSync(process.execPath, [path.join(frontendRoot, "scripts", "build-algorithm-b-native.mjs")], {
-  cwd: frontendRoot,
-  env: process.env,
-  stdio: "inherit",
-});
-if (nativeBuild.error) throw nativeBuild.error;
-if (nativeBuild.status !== 0) process.exit(nativeBuild.status ?? 1);
-
 const backend = start(process.execPath, [path.join(backendRoot, "server.mjs")], backendRoot, "Node.js Algorithm B backend");
-console.log(`[${mode}] Waiting for the Node.js Algorithm B backend at ${backendUrl}/health`);
+console.log(`[${mode}] Waiting for the Node.js Algorithm B service at ${backendUrl}/health`);
 
 let ready = false;
 for (let attempt = 0; attempt < 180 && !shuttingDown; attempt += 1) {
@@ -61,9 +53,9 @@ for (let attempt = 0; attempt < 180 && !shuttingDown; attempt += 1) {
 }
 
 if (!ready) {
-  console.error(`[${mode}] Node.js Algorithm B backend did not become GPU-ready within 90 seconds.`);
+  console.error(`[${mode}] Node.js Algorithm B worker did not become ready within 90 seconds.`);
   stopChildren(1);
 } else {
-  console.log(`[${mode}] Node.js backend is GPU-ready; starting Next.js.`);
+  console.log(`[${mode}] Node.js backend is ready; starting Next.js.`);
   start(process.execPath, [path.join(frontendRoot, "node_modules", "next", "dist", "bin", "next"), mode, ...forwardedArgs], frontendRoot, "Next.js");
 }

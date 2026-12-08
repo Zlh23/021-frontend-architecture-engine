@@ -81,22 +81,22 @@
 .graphExampleHeader { max-width: 640px; }
 .graphExampleHeader h2 { margin: 0; font-size: 19px; font-weight: 620; }
 .graphExampleHeader p { margin: 7px 0 0; color: #91a2ad; font-size: 11px; line-height: 1.6; }
-.graphGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.graphGrid { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
 .graphCard { display: flex; min-width: 0; flex-direction: column; gap: 9px; padding: 16px; border: 1px solid #2e414d; border-radius: 9px; background: #141d24; }
 .graphHelp { margin: 0; color: #8297a4; font-size: 9px; }
 .graphSelection { min-height: 1em; margin: 0; color: #a9c8d8; font-size: 9px; }
 .graphCard > div:first-child > span { color: #78b7cf; font-size: 8px; font-weight: 700; letter-spacing: .13em; }
 .graphCard h3 { margin: 5px 0 0; font-size: 13px; font-weight: 600; }
-.projectGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
-.environmentGraph { height: 350px; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
+.projectGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
+.environmentGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: #101920; --fe-graph-border: 1px solid #2a3b47; --fe-graph-edge-color: #e2e8f0; --fe-graph-edge-width: 2.25; --fe-graph-color: #d9e3e9; }
 .boundaryPortCard { margin-top: 2px; }
 .portDemoSelector { display: flex; width: min(100%,560px); flex-direction: column; gap: 5px; color: #9db0ba; font-size: 10px; }
 .portDemoSelector select { min-height: 34px; padding: 0 10px; border: 1px solid #3b5361; border-radius: 5px; background: #18252e; color: #dce8ee; font: inherit; }
 .portOrderCompare { display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: 12px; width: 100%; min-width: 0; }
-.portOrderPanel { display: flex; height: 420px; min-width: 0; flex-direction: column; gap: 6px; }
+.portOrderPanel { display: flex; width: min(100%,720px); min-width: 0; flex-direction: column; gap: 6px; margin-inline: auto; }
 .portOrderPanel > header { display: flex; min-width: 0; flex-direction: column; gap: 3px; color: #d9e3e9; font-size: 11px; }
 .portOrderPanel > header span { color: #9db0ba; font-size: 9px; }
-.portOrderPanel > section { flex: 1 1 auto; min-height: 0; }
+.portOrderPanel > section { box-sizing: border-box; flex: 0 0 auto; width: 100%; height: auto; max-height: 360px; min-height: 0; aspect-ratio: 2 / 1; }
 .algorithmBCard { margin-top: 2px; }
 .algorithmBPageIntro { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
 .algorithmBPageIntro h1 { margin: 0; color: #e3ebf0; font-size: clamp(28px,4vw,46px); font-weight: 640; letter-spacing: -.04em; }

@@ -1,10 +1,10 @@
-import { DEFAULT_FREE_PORT_SPACING, MIN_NODE_GAP_FOR_ROUTING, freePortEdgeTargets, resolveFreePortGraph } from "../algorithmA/freePortGraph.ts";
-import { layoutNodeHeight } from "../algorithmA/freePortSeeds.ts";
-import { indexGraph, initialPortOrders, nodePortOrderKey } from "../algorithmA/freePortGeometry.ts";
-import { layoutSatisfiesHardGeometry } from "../algorithmA/freePortRouteQuality.ts";
+import { DEFAULT_FREE_PORT_SPACING, MIN_NODE_GAP_FOR_ROUTING, freePortEdgeTargets, resolveFreePortGraph } from "../freePortCore/freePortGraph.ts";
+import { layoutNodeHeight } from "../freePortCore/freePortNodeMetrics.ts";
+import { indexGraph, initialPortOrders, nodePortOrderKey } from "../freePortCore/freePortGeometry.ts";
+import { layoutSatisfiesHardGeometry } from "../freePortCore/freePortRouteQuality.ts";
 import { routeGpuCandidate, type CandidateGeometry, type GpuRouteDiagnostics } from "./gpuFinalRouter.ts";
-import type { PortPoint } from "../algorithmA/portOrdering.ts";
-import type { FreePortGraph, FreePortLayout, FreePortLayoutResult, FreePortRoutedGraph } from "../algorithmA/freePortTypes.ts";
+import type { PortPoint } from "../freePortCore/routeGeometry.ts";
+import type { FreePortGraph, FreePortLayout, FreePortLayoutResult, FreePortRoutedGraph } from "../freePortCore/freePortTypes.ts";
 
 export type GpuLayoutProgress = { stage?:string; generation:number; generations:number; evaluated:number; checked:number; proxyScore:number; exactCrossings:number|null; elapsedMs?:number; bestScore?:number };
 export type AlgorithmGpuResult = { result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean; optimizationStopped:boolean };
