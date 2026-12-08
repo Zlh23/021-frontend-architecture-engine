@@ -39,6 +39,9 @@ test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id sel
     readFile(new URL("graph/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
   ]);
 
+  assert.ok(exportedNames(packageIndex, "./graph").includes("freePortLayoutCacheKey"), "package root must export the shared FreePort cache identity");
+  assert.ok(exportedNames(graphIndex, "./freePortLayoutCacheIdentity").includes("freePortLayoutCacheKey"), "graph index must export the shared FreePort cache identity");
+
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [
     "graph", "ariaLabel", "onSelect", "onLayout",
   ]);

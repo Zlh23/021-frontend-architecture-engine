@@ -230,6 +230,39 @@
             "AlgorithmGpu exact-finalist search now evaluates one-Port relocations inside each explicitly variable Port group at identical Node positions, using rebuilt Port geometry and exact route scoring; selected portOrders flow into subsequent GPU generations and serialized layouts. npm run typecheck passed; tests and browser acceptance have not been run.",
             "代码实现：GPU WebGL 上下文、Program、输入/输出纹理和 framebuffer 由一次布局调用创建并复用到各代结束；完整退出路径释放 GPU 资源。精确位置候选从每代最多 24 个收至 8 个；Port 重排有 24 次/2 轮上限；位置紧凑搜索有 192 次精确评估上限，收缩/宏观位移/局部调整各有轮数上限。缓存算法标识升为 `021-algorithm-b-gpu-v2`，避免复用旧搜索结果。尚未记录同机前后耗时与质量对照，故任务保持进行中。"
           ]
+        },
+        {
+          "id": "share-freeport-layout-cache-identity",
+          "title": "共享 FreePort 布局缓存身份契约",
+          "details": "FreePort 布局缓存键是浏览器请求与 Backend 持久缓存共同使用的契约，必须由 021 的公共引擎包提供。019 只能消费已上传的 021 项目版本，不在 vendor 副本中维护实现。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "021 frontend-engine-ui 公共导出统一缓存键函数和引擎版本标识；Frontend 与 Backend 对同一图生成完全一致的 cacheKey。",
+            "019 Frontend 不运行时导入 Backend 的 ProjectData 或 ProjectValidation；布局缓存状态仍通过 HTTP 获取。",
+            "021 源项目完成验证并推送到 origin；019 更新 vendored 021 项目到该提交，并移除消费方副本中的本地实现。",
+            "019 的边界测试与两端类型检查通过，布局缓存读取和写入使用同一版本命名空间。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            },
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "environment",
+              "id": "frontend-engine-env"
+            }
+          ],
+          "acceptanceEvidence": []
         }
       ]
     }
