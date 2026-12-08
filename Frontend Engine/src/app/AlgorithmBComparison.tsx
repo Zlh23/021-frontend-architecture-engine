@@ -62,7 +62,6 @@ export function AlgorithmBComparison() {
   const example = useMemo(() => algorithmBExamples.find(item => item.id === selected)!, [selected]);
   const snapshotKey = useMemo(() => freePortLayoutSnapshotKey(example.graph), [example]);
 
-  useEffect(() => { setRunResult(null); setError(null); setProgress(null); }, [selected]);
   const run = useCallback(async () => {
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
     setRunResult(null); setRunning(true); setError(null); setProgress("Node.js 后端正在执行候选评分与精确正交路由验收…");
@@ -78,7 +77,14 @@ export function AlgorithmBComparison() {
     } finally { if (!controller.signal.aborted) setRunning(false); }
   }, [example]);
 
-  useEffect(() => { void run(); return () => { abortRef.current?.abort(); abortRef.current = null; }; }, [run]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void run(); }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [run]);
   // Do not render the previous environment's snapshot against the newly
   // selected graph during the render before the clearing effect runs.
   const visibleRun = runResult?.exampleId === selected ? runResult : null;
