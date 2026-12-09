@@ -9,6 +9,7 @@ Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host a
 ## Components
 
 - `ResizableSplit` lays out two regions side by side or vertically. `defaultSize` is the first region's initial share from `0` to `1`; `minFirst` and `minSecond` set minimum sizes in pixels. Pass `size` and `onSizeChange` when the parent owns the layout state. Pointer and keyboard resizing are supported.
+- `Splitter` exposes the accessible divider primitive for layouts owned by the host. Set `orientation="vertical"` for a column resize handle or `orientation="horizontal"` for a row resize handle, provide a `label`, and attach the host's pointer and keyboard handlers. Optional `valueNow`, `valueMin`, and `valueMax` expose adjustable separator state. Its line, focus, grip, and background use scoped `--fe-splitter-*` variables. `ResizableSplit` uses this same primitive internally.
 - `Tabs` accepts an `items` list with an `id`, `label`, and `content`. Use `defaultValue` for internal state or `value` with `onValueChange` for parent-controlled state. Labels and panel content are React nodes.
 - `ScrollFadeViewport` provides an independently scrolling viewport and shows top/bottom fades only when the viewport's computed `overflow-y` is `auto` or `scroll` and content overflows. It tracks scroll, window resize, viewport and descendant size changes, and nested content/text/attribute mutations. Its ref targets the scrolling `HTMLDivElement`; div attributes and `onScroll` are forwarded to it.
 - `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
@@ -35,6 +36,25 @@ import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
   menuWidth={260}
   menuMaxHeight={320}
   menuClassName="workspace-menu"
+/>
+```
+
+Use `Splitter` when the host owns a more complex layout than one two-pane `ResizableSplit`:
+
+```tsx
+import { Splitter } from "@021/frontend-engine-ui";
+
+<Splitter
+  orientation="vertical"
+  label="Resize media panel"
+  valueNow={mediaPanelWidth}
+  valueMin={180}
+  valueMax={480}
+  onPointerDown={beginResize}
+  onPointerMove={continueResize}
+  onPointerUp={finishResize}
+  onKeyDown={resizeFromKeyboard}
+  className="media-panel-splitter"
 />
 ```
 

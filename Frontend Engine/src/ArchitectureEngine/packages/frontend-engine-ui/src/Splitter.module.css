@@ -1,0 +1,11 @@
+.root { position: relative; display: grid; width: 100%; height: 100%; min-width: 0; min-height: 0; place-items: center; touch-action: none; user-select: none; outline: none; background: var(--fe-splitter-background, transparent); }
+.vertical { cursor: col-resize; }
+.horizontal { cursor: row-resize; }
+.root::before { position: absolute; content: ""; background: var(--fe-splitter-line-color, #3a4652); transition: background-color 120ms ease; }
+.vertical::before { top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); }
+.horizontal::before { right: 0; left: 0; top: 50%; height: 1px; transform: translateY(-50%); }
+.root:hover::before,.root:active::before,.root:focus-visible::before { background: var(--fe-splitter-active-color, #91b8d7); }
+.root:focus-visible { outline: 2px solid var(--fe-splitter-focus-color, #80b6df); outline-offset: -2px; }
+.grip { z-index: 1; width: var(--fe-splitter-grip-width, 3px); height: var(--fe-splitter-grip-height, 28px); border-radius: 3px; background: var(--fe-splitter-grip-color, #647487); opacity: var(--fe-splitter-grip-opacity, 0.55); }
+.horizontal .grip { width: var(--fe-splitter-grip-horizontal-width, 28px); height: var(--fe-splitter-grip-horizontal-height, 3px); }
+.root:hover .grip,.root:active .grip,.root:focus-visible .grip { opacity: 1; }
