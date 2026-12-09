@@ -39,10 +39,10 @@ import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
 />
 ```
 
-Use `Splitter` when the host owns a more complex layout than one two-pane `ResizableSplit`:
+Use `Splitter` when the host owns a more complex layout than one two-pane `ResizableSplit`. Importing the dedicated subpath avoids loading unrelated UI exports:
 
 ```tsx
-import { Splitter } from "@021/frontend-engine-ui";
+import { Splitter } from "@021/frontend-engine-ui/splitter";
 
 <Splitter
   orientation="vertical"

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./splitter": "./src/Splitter.tsx",
     "./transparent-scrollbars.css": "./src/transparent-scrollbars.css"
   },
   "dependencies": {
