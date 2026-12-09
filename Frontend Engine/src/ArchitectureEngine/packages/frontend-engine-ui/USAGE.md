@@ -2,6 +2,10 @@
 
 `@021/frontend-engine-ui` contains React building blocks for Next.js projects. Each component documents its supported extension points; `FreePortGraphCanvas` uses a fixed visual design and accepts node colors through graph data.
 
+## Transparent scrollbars
+
+Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host application's root stylesheet entry to apply the shared scrollbar appearance to native scroll containers. Scroll tracks and corners stay transparent; the thumb remains visible and gains contrast on hover and active drag. The browser continues to provide scrolling, pointer dragging, touchpad/touch, and keyboard behavior. The stylesheet is opt-in and does not change overflow or layout.
+
 ## Components
 
 - `ResizableSplit` lays out two regions side by side or vertically. `defaultSize` is the first region's initial share from `0` to `1`; `minFirst` and `minSecond` set minimum sizes in pixels. Pass `size` and `onSizeChange` when the parent owns the layout state. Pointer and keyboard resizing are supported.

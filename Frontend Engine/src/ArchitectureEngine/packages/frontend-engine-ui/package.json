@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./transparent-scrollbars.css": "./src/transparent-scrollbars.css"
   },
   "dependencies": {
     "elkjs": "^0.12.1"
@@ -13,5 +14,7 @@
     "react": ">=19",
     "react-dom": ">=19"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "**/*.css"
+  ]
 }
