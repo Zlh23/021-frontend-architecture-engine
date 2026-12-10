@@ -25,7 +25,7 @@ export function measureFreePortTextWidth(text, fontSize) {
     if (/\s/u.test(character)) return width + fontSize * 0.36;
     if (/[ilI.,:;'`!|]/u.test(character)) return width + fontSize * 0.36;
     if (/[MW@#%&]/u.test(character)) return width + fontSize * 0.82;
-    return width + fontSize * 0.68;
+    return width + fontSize * 0.5;
   }, 0);
 }
 

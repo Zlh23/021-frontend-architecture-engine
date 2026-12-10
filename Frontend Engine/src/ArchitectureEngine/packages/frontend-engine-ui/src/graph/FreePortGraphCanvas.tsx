@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { PortPoint, PortRouteSection } from "./freePortCore/routeGeometry.ts";
-import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_BADGE_GAP, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
+import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
 import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
 import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
 import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry.ts";
@@ -437,13 +437,12 @@ export function FreePortGraphCanvas({
           const ports = node.groups.flatMap(group => (layout.portOrders[group.id] || group.portIds).map(portId => ({ group, portId })));
           const outputPortCount = ports.filter(({ portId }) => resolveFreePortPortRole(layoutGraph, portId) === "output").length;
           const hasOutput = outputPortCount > 0;
-          const titleWidth = measureFreePortTextWidth(nodeLabel, FREE_PORT_NODE_LABEL_FONT_SIZE), badgeDiameter = outputPortCount > 0 ? freePortNodeBadgeDiameter(outputPortCount) : 0;
-          const titleClusterWidth = titleWidth + (badgeDiameter ? FREE_PORT_NODE_BADGE_GAP + badgeDiameter : 0);
-          const titleX = bounds.x + (bounds.width - titleClusterWidth) / 2;
-          const badgeCenterX = titleX + titleWidth + FREE_PORT_NODE_BADGE_GAP + badgeDiameter / 2;
+          const badgeDiameter = outputPortCount > 0 ? freePortNodeBadgeDiameter(outputPortCount) : 0;
+          const titleCenterX = bounds.x + bounds.width / 2;
+          const badgeCenterX = bounds.x + bounds.width - badgeDiameter / 2 - 10;
           const titleY = hasOutput ? bounds.y + 17 : bounds.y + bounds.height / 2 + 5;
           return <g key={`node-content:${node.id}`} className={styles.node} data-component-id={node.id} data-free-port-node-id={node.id} data-output-port-count={outputPortCount} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${nodeLabel}` : undefined} onClick={() => onSelect?.({ kind: "node", id: node.id })} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect({ kind: "node", id: node.id }); } }}>
-            <text x={titleX} y={titleY} fill="#cbd5e1" textAnchor="start" fontSize={FREE_PORT_NODE_LABEL_FONT_SIZE} fontWeight="600">{nodeLabel}</text>
+            <text x={titleCenterX} y={titleY} fill="#cbd5e1" textAnchor="middle" fontSize={FREE_PORT_NODE_LABEL_FONT_SIZE} fontWeight="600">{nodeLabel}</text>
             {badgeDiameter > 0 && <g className={styles.nodeBadge} data-output-port-badge="" aria-hidden="true" pointerEvents="none">
               <circle cx={badgeCenterX} cy={titleY - FREE_PORT_NODE_LABEL_FONT_SIZE * 0.36} r={badgeDiameter / 2} fill="#202832" stroke={color} strokeWidth="1" />
               <text x={badgeCenterX} y={titleY - FREE_PORT_NODE_LABEL_FONT_SIZE * 0.36} dominantBaseline="central" textAnchor="middle" fill="#d4dce6" fontSize={FREE_PORT_NODE_BADGE_FONT_SIZE} fontWeight="650">{outputPortCount}</text>
