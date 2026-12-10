@@ -34,7 +34,7 @@ export function freePortNodeBadgeDiameter(outputPortCount) {
   return Math.max(FREE_PORT_NODE_BADGE_MIN_DIAMETER, Math.ceil(labelWidth + 8));
 }
 
-function measureCompactLongLatinTitleWidth(text, fontSize) {
+function measureCompactLongLatinTitleWidth(text, fontSize, defaultCharacterScale = 0.53) {
   return Array.from(text).reduce((width, character) => {
     const codePoint = character.codePointAt(0) ?? 0;
     if (/\p{Mark}|\u200d|\uFE0E|\uFE0F/u.test(character)) return width;
@@ -51,7 +51,7 @@ function measureCompactLongLatinTitleWidth(text, fontSize) {
     if (/\s/u.test(character)) return width + fontSize * 0.36;
     if (/[ilI.,:;'`!|]/u.test(character)) return width + fontSize * 0.36;
     if (/[MW@#%&]/u.test(character)) return width + fontSize * 0.82;
-    return width + fontSize * 0.5;
+    return width + fontSize * defaultCharacterScale;
   }, 0);
 }
 
@@ -61,7 +61,8 @@ export function measureFreePortNodeSize(title, outputPortLabels, inputPortCount 
   const titleWidth = compactLongLatinTitle
     ? measureCompactLongLatinTitleWidth(title, FREE_PORT_NODE_LABEL_FONT_SIZE)
     : measureFreePortTextWidth(title, FREE_PORT_NODE_LABEL_FONT_SIZE);
-  const titleAndBadgeWidth = titleWidth + FREE_PORT_NODE_BADGE_LAYOUT_GAP + freePortNodeBadgeDiameter(outputPortLabels.length);
+  const badgeDiameter = freePortNodeBadgeDiameter(outputPortLabels.length);
+  const titleAndBadgeWidth = titleWidth + (compactLongLatinTitle ? badgeDiameter * 2 + 6 : FREE_PORT_NODE_BADGE_LAYOUT_GAP + badgeDiameter);
   return {
     width: Math.ceil(Math.max(104, titleAndBadgeWidth + 20, ...portTextWidths.map(width => width + 38), inputPortCount * spacing + 20)),
     height: Math.ceil(outputPortLabels.length ? FREE_PORT_NODE_BASE_HEIGHT + (outputPortLabels.length - 1) * FREE_PORT_VERTICAL_PITCH : 34),
