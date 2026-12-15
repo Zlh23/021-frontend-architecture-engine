@@ -110,7 +110,7 @@ export function scoreFreePortCandidatesOnNode(input: CandidateScorerInput): Cand
     const width = Math.max(1, right - left + 2 * spacing);
     const height = Math.max(1, bottom - top + 2 * spacing);
     scores[candidate] = feasible
-      ? lineLength / 1000 + width * height / 500000 + 0.18 * (((width - 600) / 600) ** 2 + ((height - 400) / 400) ** 2) + overlapPenalty * 1200 + crossings * 50000
+      ? lineLength / 1000 + width * height / 20000 + 0.18 * (((width - 720) / 720) ** 2 + ((height - 360) / 360) ** 2) + overlapPenalty * 1200 + crossings * 50000
       : 1000;
     valid[candidate] = feasible ? 1 : 0;
   }

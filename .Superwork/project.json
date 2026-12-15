@@ -19,6 +19,16 @@
         "id": "nextjs-host",
         "name": "Next.js 宿主项目",
         "interfaces": []
+      },
+      {
+        "id": "019-superwork",
+        "name": "019 Superwork",
+        "interfaces": []
+      },
+      {
+        "id": "024-moducut",
+        "name": "024 ModuCut",
+        "interfaces": []
       }
     ],
     "domains": [
@@ -45,6 +55,27 @@
         "callers": [
           {
             "externalEnvironmentId": "nextjs-host"
+          }
+        ]
+      },
+      {
+        "interfaceId": "splitter",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "externalEnvironmentId": "024-moducut"
+          }
+        ]
+      },
+      {
+        "interfaceId": "transparent-scrollbars",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "externalEnvironmentId": "019-superwork"
+          },
+          {
+            "externalEnvironmentId": "024-moducut"
           }
         ]
       }

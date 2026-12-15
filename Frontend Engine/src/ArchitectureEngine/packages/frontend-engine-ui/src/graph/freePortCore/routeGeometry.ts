@@ -8,9 +8,32 @@ function routeSections(route: PortRoute): PortRouteSection[] {
 
 export type OrthogonalRouteSetMetrics = {
   crossings: number;
+  crossingRouteIds: string[];
+  atMostOneIntersectionPerPair: boolean;
   laneViolationRouteIds: string[];
   spacingPreference: number;
 };
+
+function segmentsMeetAtSinglePoint(a1: PortPoint, a2: PortPoint, b1: PortPoint, b2: PortPoint): boolean {
+  const aHorizontal = Math.abs(a1.y - a2.y) < 0.01;
+  const bHorizontal = Math.abs(b1.y - b2.y) < 0.01;
+  if (aHorizontal !== bHorizontal) {
+    const horizontal = aHorizontal ? [a1, a2] : [b1, b2];
+    const vertical = aHorizontal ? [b1, b2] : [a1, a2];
+    const x = vertical[0].x, y = horizontal[0].y;
+    return x >= Math.min(horizontal[0].x, horizontal[1].x) - 0.01
+      && x <= Math.max(horizontal[0].x, horizontal[1].x) + 0.01
+      && y >= Math.min(vertical[0].y, vertical[1].y) - 0.01
+      && y <= Math.max(vertical[0].y, vertical[1].y) + 0.01;
+  }
+  const sameTrack = aHorizontal ? Math.abs(a1.y - b1.y) < 0.01 : Math.abs(a1.x - b1.x) < 0.01;
+  if (!sameTrack) return false;
+  const aStart = aHorizontal ? Math.min(a1.x, a2.x) : Math.min(a1.y, a2.y);
+  const aEnd = aHorizontal ? Math.max(a1.x, a2.x) : Math.max(a1.y, a2.y);
+  const bStart = aHorizontal ? Math.min(b1.x, b2.x) : Math.min(b1.y, b2.y);
+  const bEnd = aHorizontal ? Math.max(b1.x, b2.x) : Math.max(b1.y, b2.y);
+  return Math.min(aEnd, bEnd) - Math.max(aStart, bStart) <= 0.01;
+}
 
 /**
  * Analyze every pair of routed sections in one pass. Crossings, hard lane
@@ -26,6 +49,7 @@ export function analyzeOrthogonalRouteSet(
   const checkSpacingPreference = options.spacingPreference ?? minimumSpacing > 0;
   const sections = routes.map(route => routeSections(route));
   const intersections = new Map<string, PortPoint[]>();
+  const crossingRouteIds = new Set<string>();
   const crowded = new Set<string>();
   let spacingPreference = 0;
   for (let first = 0; first < routes.length; first += 1) for (let second = first + 1; second < routes.length; second += 1) {
@@ -50,6 +74,7 @@ export function analyzeOrthogonalRouteSet(
 
       if (minimumSpacing > 0) {
         if (checkLaneClearance && aLength >= 0.01 && bLength >= 0.01
+          && !segmentsMeetAtSinglePoint(a1, a2, b1, b2)
           && Math.hypot(gapX, gapY) + 0.001 < minimumSpacing) laneViolation = true;
         if (checkSpacingPreference && gapX < minimumSpacing && gapY < minimumSpacing) {
           const parallel = ah === bh;
@@ -85,24 +110,24 @@ export function analyzeOrthogonalRouteSet(
       // Shared graph endpoints are joins, not crossings. A bend or endpoint of one
       // route meeting the interior of another remains a visible intersection.
       if (isEndpoint(a) && isEndpoint(b)) continue;
+      crossingRouteIds.add(a.id);
+      crossingRouteIds.add(b.id);
       intersections.set(key, [...(intersections.get(key) ?? []), { x, y }]);
     }
     if (laneViolation) { crowded.add(a.id); crowded.add(b.id); }
   }
   let count = 0;
+  let atMostOneIntersectionPerPair = true;
   for (const points of intersections.values()) {
-    const remaining = [...points];
-    while (remaining.length) {
-      const cluster = [remaining.pop()!];
-      for (let index = 0; index < cluster.length; index += 1) {
-        for (let candidate = remaining.length - 1; candidate >= 0; candidate -= 1) {
-          if (Math.hypot(cluster[index].x - remaining[candidate].x, cluster[index].y - remaining[candidate].y) <= 8) cluster.push(remaining.splice(candidate, 1)[0]);
-        }
-      }
-      count += 1;
-    }
+    // Count every distinct crossing point for each pair of logical routes.
+    // Adjacent segments can report the same point twice when it lands on a bend,
+    // but nearby crossings are still separate and must not be merged by a pixel
+    // radius. A 0.01-unit key matches the geometric tolerance used above.
+    const distinctPoints = new Set(points.map(point => `${Math.round(point.x * 100)},${Math.round(point.y * 100)}`)).size;
+    count += distinctPoints;
+    if (distinctPoints > 1) atMostOneIntersectionPerPair = false;
   }
-  return { crossings: count, laneViolationRouteIds: [...crowded], spacingPreference };
+  return { crossings: count, crossingRouteIds: [...crossingRouteIds], atMostOneIntersectionPerPair, laneViolationRouteIds: [...crowded], spacingPreference };
 }
 
 /** Counts distinct visual intersections, including a route bend touching another route. */

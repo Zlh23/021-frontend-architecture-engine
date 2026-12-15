@@ -25,11 +25,11 @@
       "sections": [
         {
           "title": "组件能力",
-          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。onLayout 用于向宿主提供布局结果。组件不开放尺寸、间距、renderer、class/style 或 CSS hooks。独立契约见 Interface「FreePortGraphCanvas」。"
+          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、独立 `Splitter`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。`Splitter` 是面向宿主自有布局的 accessible separator 原语，宿主提供拖动/键盘尺寸更新逻辑；`ResizableSplit` 内部复用它。`@021/frontend-engine-ui/transparent-scrollbars.css` 是可选全局样式入口，滚动槽透明且滑块保持可见。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。组件不开放尺寸、间距、renderer、class/style 或 CSS hooks。独立契约见 Interface「FreePortGraphCanvas」「Splitter」和「透明滚动条样式」。"
         },
         {
           "title": "按需扩展",
-          "contentMarkdown": "各组件仅提供其文档列明的扩展入口。ResizableSplit、Tabs、ScrollFadeViewport、SelectMenu 与 GraphCanvas 按各自契约提供受控状态、组合、样式钩子或 CSS 自定义属性；FreePortGraphCanvas 固定视觉，只接受图数据中的 Node.color 作为颜色定制。组件不要求消费项目采用全局主题、固定页面结构或业务行为。API 和集成说明见同目录 USAGE.md。"
+          "contentMarkdown": "各组件仅提供其文档列明的扩展入口。ResizableSplit、Splitter、Tabs、ScrollFadeViewport、SelectMenu 与 GraphCanvas 按各自契约提供受控状态、组合、样式钩子或 CSS 自定义属性；透明滚动条 CSS 由宿主显式导入。FreePortGraphCanvas 固定视觉，只接受图数据中的 Node.color 作为颜色定制。组件不要求消费项目采用固定页面结构或业务行为。API 和集成说明见同目录 USAGE.md。"
         },
         {
           "title": "项目集成与回流",
@@ -51,7 +51,7 @@
         },
         {
           "title": "Environment 图中的 Domain 与 Interface 分组",
-          "contentMarkdown": "Environment 图是带层级容器与端口的正交图：Environment 是边界容器，Domain 是 Domain 卡片，Interface 是卡片内/边界上的 Port。Domain 卡片的尺寸、形状和样式由输入几何固定，布局只能移动整张 Domain 卡，不得拉伸、压缩或重算它的宽高；Interface Port 保持原尺寸、侧边和既定槽位，只能在这些合法槽位之间调整顺序，不能自由漂移。表示具体接口调用的业务连接必须保留真实起止 Interface/Port；只有关系语义确属整节点时才使用 Node Edge，不得为了省略接口语义而把 Interface 关系误改成 Node Edge。多目标连接可共享 trunk，并在拓扑分叉处显示 junction。Environment 及其 Domain 是路由障碍，除端点所属的 Domain/Environment 边界通道外，线路不得穿越无关容器。同一 container Group 内的连线必须完整留在 Group 内容区域，不能触碰或越过 Group 外框；只有连接 Group 内外端点的关系才允许在实际边界通道穿入或穿出。完整性、端点合法性、节点不重叠、零交叉、障碍边界是布局结果的硬约束；线长、弯折数、紧凑度和视口利用率只用于满足硬约束后的候选排序。若固定几何与关系图无法同时满足硬约束，返回明确的 infeasible 诊断和冲突关系，不得省略或隐藏边，也不得把交叉结果伪装成成功。布局实现与缓存位于公共 FAE 模块，宿主只提供图语义、测量尺寸和呈现样式。"
+          "contentMarkdown": "Environment 图是带层级容器与端口的正交图：Environment 是边界容器，Domain 是 Domain 卡片，Interface 是卡片内/边界上的 Port。Domain 卡片的尺寸、形状和样式由输入几何固定，布局只能移动整张 Domain 卡，不得拉伸、压缩或重算它的宽高；Interface Port 保持原尺寸、侧边及既定槽位，只能在合法槽位之间调整顺序，不能自由漂移。表示接口调用的业务连接必须保留真实起止 Interface/Port；只有关系语义确属整节点时才使用 Node Edge。多目标连接可共享 trunk，并在实际分流位置显示 junction。Environment、Domain 和其他非端点 Node 是路由障碍；Group 内部线路需留在内容区域，只有连接 Group 内外端点的关系可在合法通道穿越边界。硬几何检查包括关系和端点完整、节点与 Port 几何合法、节点避让、线路正交、线路间距、标签避让和 Group 边界。交叉本身不属于线路间距错误，也不是布局可行性的硬失败：交点按逻辑路线对逐点计数，作为优先级较高的质量评分；同一路线可以与多条其他路线相交。重合或平行贴近的线仍违反间距。零交叉是优化目标，硬几何通过且交叉数非零的完整布局仍可返回。Node、Port、Group 外观与连线路由均由 FreePortGraphCanvas 负责。"
         },
         {
           "title": "画布导航",
@@ -63,7 +63,7 @@
         },
         {
           "title": "布局模型、硬约束与理论依据",
-          "contentMarkdown": "将 Environment 布局作为受约束的层级正交图绘制。Environment frame 与 Domain 卡片保持输入宽高；Domain 只允许整体平移。Interface Port 的宽高、所属 Domain、边界侧及输入声明的 graphPortSlots 固定，只允许在这些槽位之间合法换序。每条输入关系保持唯一 ID 和指定端点：Port Edge 连接实际 source/target Port，Node Edge 连接实际 source/target Node；多目标关系使用明确的共享 trunk、junction 与分支拓扑。Environment/Domain 和其他非端点节点是路由障碍；属于同一 container Group 的关系线路必须全部位于 Group 内容区域内，不能与 Group 外框相交；只有连接 Group 内外节点的边可以在实际边界通道穿越外框。边需要保持正交，完整性、端点、固定几何、非重叠、零交叉和障碍边界是硬约束。\n\n独立验证器接收原始请求与候选图，独立于候选生成和排序，检查关系/端点完整性、Domain/Port 几何与槽位、节点重叠、路径正交性、Group 内部路径是否越出内容框或碰到外框、合法的跨 Group 边界通道、Environment 边界及无关节点障碍、边间相交和共享分支拓扑。Worker API 用 discriminated result 区分 success 与 infeasible；只有独立验证无诊断的候选才返回 success。infeasible 不包含 graph，并携带诊断与冲突关系 ID；搜索预算耗尽而未找到可行布局时标记 searchComplete=false。任何阶段不得通过清空 sections、删除关系或隐藏交叉路径来制造成功结果。\n\n搜索使用 ELK Layered 产生初始节点候选，恢复固定输入几何后，对有限 Domain 排列/平移、Port 槽位换序和正交路由候选做有界启发式搜索。这个有限候选搜索可以找到并验证可行解，但不能证明连续布局空间无解；ELK crossing minimization 同样是启发式，不保证零交叉或固定端口条件可行。硬约束全部通过后，才依次比较路径长度、弯折、布局紧凑度和 viewport 利用率。节点级关系图可使用 Node Edge；接口级关系图继续使用真实 Port Edge。\n\n理论依据：ELK Layered 文档描述分层、层内交叉最小化、坐标分配、路由、端口约束及复合图能力；Hegemann/Wolff (2023) 将正交绘图拆成初始布局、节点重叠处理、路由、边排序和 nudging 阶段；固定端口和嵌套平面图研究说明约束下的可行性本身需要独立处理。这些资料支持阶段拆分和约束建模，不构成全局可行性保证。\n\n参考：Eclipse Layout Kernel, [ELK Layered 算法文档](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)；Eclipse Layout Kernel, [Layered: Constraining the Model](https://eclipse.dev/elk/blog/posts/2023/23-01-09-constraining-the-model.html)；Tim Hegemann 与 Alexander Wolff, [A Simple Pipeline for Orthogonal Graph Drawing (2023)](https://arxiv.org/abs/2309.01671)；[Extending Partial Orthogonal Drawings](https://jgaa.info/index.php/jgaa/article/download/paper573/2408/2215)。"
+          "contentMarkdown": "将 Environment 布局作为受约束的层级正交图绘制。Environment frame 与 Domain 卡片保持输入宽高；Domain 只允许整体移动。Interface Port 的宽高、所属 Domain、边界侧及输入声明的 graphPortSlots 固定，只允许在这些槽位之间合法换序。每条输入关系保持唯一 ID 和指定端点：Port Edge 连接实际 source/target Port，Node Edge 连接实际 source/target Node；多目标关系使用共享 trunk、junction 与分支拓扑。Environment/Domain 与其他非端点 Node 是路由障碍；Group 内部关系线路保持在内容区域，只有连接 Group 内外端点的关系才允许经由合法边界通道穿越外框。\\n\\n独立验证器检查关系和端点完整性、固定几何、节点避让、线路正交性、Group 边界、无关节点障碍及线路间距。交叉与线路间距分开计算：每对逻辑路线的每个不同交点都计入交叉数；交叉点本身不被当作线距不足。重合或过近的平行路段仍是硬几何错误。节点与端口、线路正交、最小间距、Group 避让及关系完整性属于硬约束；交叉数是优先级较高的质量目标而非可行性门槛。允许输出通过硬几何检查但仍有交叉的完整布局，并在候选评分中尽量减少交叉。仅当搜索范围内没有通过其他硬约束的完整路线时，才报告无法找到可行布局；有限搜索不证明图在数学上无解。\\n\\n搜索使用 ELK Layered 产生初始节点候选，恢复固定输入几何后，对有限 Domain 排列/平移、Port 槽位换序和正交路由候选进行有界启发式搜索。它能找到并验证候选解，但不能证明连续布局空间的全局最优；ELK crossing minimization 同样是启发式。硬约束通过后，优先比较更少交叉，再比较 Algorithm B 统一评分中的线长、转折、面积与视口尺寸偏差。\\n\\n理论依据：ELK Layered 文档描述分层、层内交叉最小化、坐标分配、路由、端口约束及复合图能力；Hegemann/Wolff (2023) 将正交绘图拆成初始布局、节点重叠处理、路由、边排序和 nudging 阶段；固定端口和嵌套平面图研究说明约束下的可行性本身需要独立处理。这些资料支持阶段拆分和约束建模，不构成全局可行性保证。\\n\\n参考：Eclipse Layout Kernel, [ELK Layered 算法文档](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)；Eclipse Layout Kernel, [Layered: Constraining the Model](https://eclipse.dev/elk/blog/posts/2023/23-01-09-constraining-the-model.html)；Tim Hegemann 与 Alexander Wolff, [A Simple Pipeline for Orthogonal Graph Drawing (2023)](https://arxiv.org/abs/2309.01671)；[Extending Partial Orthogonal Drawings](https://jgaa.info/index.php/jgaa/article/download/paper573/2408/2215)。"
         },
         {
           "title": "双向关系箭头",
@@ -139,6 +139,38 @@
         }
       ],
       "scope": "external"
+    },
+    {
+      "id": "splitter",
+      "title": "Splitter",
+      "subtitle": "@021/frontend-engine-ui · React Client Component",
+      "descriptionMarkdown": "## 描述\n`Splitter` 是 FAE 包根导出的可组合分隔线控件，供宿主在自有面板布局中使用。它不拥有面板尺寸状态；宿主通过 Pointer/键盘事件修改布局。\n\n## 输入\n`orientation` (`vertical` 表示列间分隔，`horizontal` 表示行间分隔)、必填 `label`、可选 `valueNow`/`valueMin`/`valueMax`、`className`/`style` 及 div 事件属性。`onPointerDown` 等拖动事件与 `onKeyDown` 由宿主提供。\n\n## 输出\n带 `role=\"separator\"`、方向、可访问标签和可选数值状态的 React Client Component；内置可主题化的线条与握柄，不负责改变宿主布局。",
+      "operations": [
+        {
+          "name": "Splitter",
+          "input": "SplitterProps：orientation、label、可选 valueNow/valueMin/valueMax、HTML div 属性与宿主事件回调。",
+          "output": "可访问分隔线元素；保留宿主提供的指针/键盘事件，呈现方向、状态与握柄。",
+          "description": "用于复杂宿主布局的独立 separator 原语；ResizableSplit 内部复用该控件。样式通过 --fe-splitter-* CSS 变量和 className/style 覆盖。",
+          "inputExample": "<Splitter orientation=\"vertical\" label=\"调整素材库宽度\" valueNow={width} onPointerDown={beginResize} onKeyDown={resizeFromKeyboard} />",
+          "outputExample": "<div role=\"separator\" aria-orientation=\"vertical\" aria-valuenow={width}>…</div>"
+        }
+      ]
+    },
+    {
+      "id": "transparent-scrollbars",
+      "title": "透明滚动条样式",
+      "subtitle": "@021/frontend-engine-ui/transparent-scrollbars.css · CSS",
+      "descriptionMarkdown": "## 描述\nFAE 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。\n\n## 输入\n在宿主应用根入口导入 `@021/frontend-engine-ui/transparent-scrollbars.css`。\n\n## 输出\n对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
+      "operations": [
+        {
+          "name": "transparent-scrollbars.css",
+          "input": "宿主根样式入口导入 FAE CSS 子路径。",
+          "output": "原生滚动区域使用透明滚动槽与可见滑块。",
+          "description": "按需启用的全局视觉样式，不引入自绘滚动轨道或 JavaScript 滚动逻辑。",
+          "inputExample": "import \"@021/frontend-engine-ui/transparent-scrollbars.css\";",
+          "outputExample": "滚动槽背景透明；滑块在 hover/active 时增强对比。"
+        }
+      ]
     }
   ]
 }

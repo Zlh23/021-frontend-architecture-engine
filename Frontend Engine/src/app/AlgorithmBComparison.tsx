@@ -12,11 +12,11 @@ type Run = { exampleId: string; backend: BackendLayout };
 function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: { result: FreePortLayoutResult; elapsed?: number; elapsedLabel?: string; workMeta?: BackendLayout; showGpu?: boolean }) {
   const layout = result.optimized;
   const routerMetrics = workMeta?.routerMetrics?.routeCandidateCalls ? workMeta.routerMetrics : undefined;
-  const widthError = layout.graphBounds.width - 600, heightError = layout.graphBounds.height - 400;
+  const widthError = layout.graphBounds.width - 720, heightError = layout.graphBounds.height - 360;
   return <dl className={styles.algorithmBMetrics}>
     <div><dt>交叉</dt><dd>{layout.crossings}</dd></div>
     <div><dt>占地</dt><dd>{Math.round(layout.graphBounds.width)} × {Math.round(layout.graphBounds.height)}</dd></div>
-    <div><dt>相对 600 × 400 偏差</dt><dd>宽 {widthError >= 0 ? "+" : "−"}{Math.round(Math.abs(widthError))} · 高 {heightError >= 0 ? "+" : "−"}{Math.round(Math.abs(heightError))}</dd></div>
+    <div><dt>相对 720 × 360 偏差</dt><dd>宽 {widthError >= 0 ? "+" : "−"}{Math.round(Math.abs(widthError))} · 高 {heightError >= 0 ? "+" : "−"}{Math.round(Math.abs(heightError))}</dd></div>
     <div><dt>面积</dt><dd>{Math.round(layout.graphBounds.width * layout.graphBounds.height).toLocaleString()}</dd></div>
     <div><dt>总线长</dt><dd>{Math.round(layout.totalLength ?? 0).toLocaleString()}</dd></div>
     <div><dt>转折</dt><dd>{layout.quality?.bends ?? "—"}</dd></div>
@@ -52,33 +52,44 @@ function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: {
   </dl>;
 }
 
-export function AlgorithmBComparison() {
-  const [selected, setSelected] = useState(algorithmBExamples[0].id);
+export function AlgorithmBComparison({ initialExampleId }: { initialExampleId?: string }) {
+  const [selected, setSelected] = useState(() => algorithmBExamples.some(item => item.id === initialExampleId)
+    ? initialExampleId!
+    : algorithmBExamples[0].id);
   const [runResult, setRunResult] = useState<Run | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ exampleId: string; message: string } | null>(null);
+  const [runningExampleId, setRunningExampleId] = useState<string | null>(null);
+  const [progressState, setProgressState] = useState<{ exampleId: string; message: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const example = useMemo(() => algorithmBExamples.find(item => item.id === selected)!, [selected]);
   const snapshotKey = useMemo(() => freePortLayoutSnapshotKey(example.graph), [example]);
-
-  useEffect(() => { setRunResult(null); setError(null); setProgress(null); }, [selected]);
+  const running = runningExampleId === selected;
+  const error = errorState?.exampleId === selected ? errorState.message : null;
+  const progress = progressState?.exampleId === selected ? progressState.message : null;
   const run = useCallback(async () => {
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
-    setRunResult(null); setRunning(true); setError(null); setProgress("Node.js 后端正在执行候选评分与精确正交路由验收…");
+    const exampleId = example.id;
+    setRunningExampleId(exampleId); setErrorState(null); setProgressState({ exampleId, message: "Node.js 后端正在执行候选评分与精确正交路由验收…" });
     try {
       const request = { contractVersion: 1, graph: example.graph, options: ALGORITHM_B_EXAMPLE_SEARCH };
-      const progressHandler = (message: string) => setProgress(message);
+      const progressHandler = (message: string) => setProgressState({ exampleId, message });
       const payload = await requestAlgorithmBLayout(request, controller.signal, progressHandler);
       if (controller.signal.aborted) return;
-      setRunResult({ exampleId: example.id, backend: payload }); setProgress(null);
+      setRunResult({ exampleId, backend: payload }); setProgressState(null);
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setError(reason instanceof Error ? reason.message : String(reason)); setProgress(null);
-    } finally { if (!controller.signal.aborted) setRunning(false); }
+      setErrorState({ exampleId, message: reason instanceof Error ? reason.message : String(reason) }); setProgressState(null);
+    } finally { if (!controller.signal.aborted) setRunningExampleId(current => current === exampleId ? null : current); }
   }, [example]);
 
-  useEffect(() => { void run(); return () => { abortRef.current?.abort(); abortRef.current = null; }; }, [run]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void run(); }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [run]);
   // Do not render the previous environment's snapshot against the newly
   // selected graph during the render before the clearing effect runs.
   const visibleRun = runResult?.exampleId === selected ? runResult : null;

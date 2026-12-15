@@ -130,7 +130,29 @@ function withoutOptionalPeers(graph, labels, measureNodeSize) {
   return { ...graph, nodes, edges };
 }
 
-export function buildAlgorithmBExamples(graph, measureNodeSize) {
+function moducutBackendFixtureGraph(fixture, measureNodeSize) {
+  const localDomains = fixture.domains.map(domain => ({ ...domain, environmentId: fixture.sourceEnvironment.id, accent: domain.color }));
+  const peerDomain = { id: "web-frontend", name: "WebFrontend", environmentId: fixture.peerEnvironment.id, accent: fallbackColor };
+  const interfaces = fixture.interfaces.map(item => ({ interfaceId: item.id, title: item.title, definitionDomainId: item.provider }));
+  const communications = fixture.interfaces.flatMap(item => item.callers.map(callerDomainId => ({
+    id: `${item.id}:${callerDomainId}`,
+    interfaceId: item.id,
+    title: item.title,
+    definitionDomainId: item.provider,
+    callerDomainId,
+  })));
+  const graph = {
+    environments: [fixture.sourceEnvironment, fixture.peerEnvironment],
+    domains: [...localDomains, peerDomain],
+    interfaces,
+    communications,
+    callbackRelations: [],
+    externalEnvironments: [],
+  };
+  return environmentGraph(graph, fixture.sourceEnvironment.id, measureNodeSize);
+}
+
+export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture) {
   const backend = environmentGraph(graph, "backend", measureNodeSize);
   const frontend = environmentGraph(graph, "frontend", measureNodeSize);
   const projectExamples = [
@@ -141,7 +163,12 @@ export function buildAlgorithmBExamples(graph, measureNodeSize) {
     { id: "frontend", label: "Frontend · 019 Superwork", graph: frontend },
     { id: "frontend-core", label: "Frontend 核心关系 · 019 Superwork", graph: withoutOptionalPeers(frontend, ["021 FAE"], measureNodeSize) },
   ];
-  return [...projectExamples, ...buildRandomAlgorithmBExamples(measureNodeSize)];
+  const moducutBackend = moducutBackendFixtureGraph(moducutFixture, measureNodeSize);
+  return [
+    ...projectExamples,
+    { id: "moducut-backend-route-failure", label: "024 ModuCut · Windows Backend 路由复现", graph: moducutBackend },
+    ...buildRandomAlgorithmBExamples(measureNodeSize),
+  ];
 }
 
 function seededRandom(seed) {

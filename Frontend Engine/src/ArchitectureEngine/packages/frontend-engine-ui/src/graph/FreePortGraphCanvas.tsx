@@ -242,8 +242,6 @@ export function FreePortGraphCanvas({
   useEffect(() => {
     if (snapshotMatches || layoutSnapshotLoading) return;
     const controller = new AbortController();
-    setErrorState(previous => previous?.key === requestKey ? null : previous);
-    setProgressState(null);
     // The GPU solver owns Node Edge normalization. Passing the already routed
     // graph here would normalize its private anchor Ports a second time.
     void calculateFreePortLayoutInWorker(graph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 8 }, controller.signal, progress => {

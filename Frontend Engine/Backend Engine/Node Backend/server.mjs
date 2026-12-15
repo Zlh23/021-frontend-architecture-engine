@@ -15,7 +15,7 @@ const cacheFormats = {
   B: "algorithm-b-node-job-v1",
 };
 const algorithmCacheVersions = {
-  B: "algorithm-b-node-typescript-v16",
+  B: "algorithm-b-node-typescript-github-baseline-crossings-v56",
 };
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");
@@ -24,15 +24,20 @@ const pending = [];
 const waitingCommands = new Map();
 let commandSequence = 0;
 let activeCommand = null;
+let queueInitialized = false;
 let executor = null;
 let workerError = null;
 const { buildAlgorithmBExamples, algorithmBExampleSearch } = await import(path.join(frontendRoot, "src", "app", "algorithmBExamples.shared.mjs"));
 const { measureFreePortNodeSize } = await import(path.join(frontendRoot, "src", "ArchitectureEngine", "packages", "frontend-engine-ui", "src", "graph", "freePortCore", "freePortNodeSize.mjs"));
 const projectGraphFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "project-graph-019.json"), "utf8"));
-const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize).map(example => {
+const moducutFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "moducut-backend-route-failure.json"), "utf8"));
+const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize, moducutFixture).map(example => {
   const layoutRequest = { contractVersion: 1, graph: example.graph, options: algorithmBExampleSearch };
   return { id: example.id, label: example.label, graph: example.graph, options: algorithmBExampleSearch, request: layoutRequest, hash: requestHash(layoutRequest) };
 });
+const selectedSeedExampleIds = new Set((process.env.ALGORITHM_B_SEED_EXAMPLES || "").split(",").map(id => id.trim()).filter(Boolean));
+const shouldSeedExample = example => selectedSeedExampleIds.size === 0 || selectedSeedExampleIds.has(example.id);
+const selectedSeedHashes = new Set(exampleCatalog.filter(shouldSeedExample).map(example => example.hash));
 
 const worker = new Worker(new URL("./engine-worker.mjs", import.meta.url), {
   execArgv: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"],
@@ -71,20 +76,29 @@ function snapshot(record, cacheHit = false) {
 
 async function seedExampleJobs() {
   for (const example of exampleCatalog) {
+    if (!shouldSeedExample(example)) continue;
     let record = records.get(example.hash);
     if (!record) {
       try { record = JSON.parse(await readFile(jobPath(example.hash), "utf8")); }
       catch {}
     }
-    if (record) {
+    if (record?.algorithm === "B" && record.hash === example.hash && requestHash(record.request) === example.hash) {
+      if (record.status === "queued" || record.status === "running") {
+        record.status = "queued";
+        delete record.error;
+        await persist(record);
+        if (!pending.some(item => item.kind === "layout" && item.hash === example.hash)) pending.push({ kind: "layout", id: ++commandSequence, hash: example.hash, request: example.request });
+      }
       records.set(example.hash, record);
       continue;
     }
-    record = { hash: example.hash, status: "queued", request: example.request };
+    record = { algorithm: "B", hash: example.hash, status: "queued", request: example.request };
     await persist(record);
     records.set(example.hash, record);
     pending.push({ kind: "layout", id: ++commandSequence, hash: example.hash, request: example.request });
   }
+  const reproductionHash = exampleCatalog.find(example => example.id === "moducut-backend-route-failure")?.hash;
+  if (reproductionHash) pending.sort((a, b) => Number(b.hash === reproductionHash) - Number(a.hash === reproductionHash));
   void pump();
 }
 
@@ -129,7 +143,7 @@ function sendCommand(type, request) {
 }
 
 async function pump() {
-  if (activeCommand || !executor || workerError) return;
+  if (!queueInitialized || activeCommand || !executor || workerError) return;
   const command = pending.shift();
   if (!command) return;
   activeCommand = command;
@@ -206,7 +220,7 @@ async function restoreJobs() {
       if (record.algorithm !== "B" || requestHash(record.request) !== record.hash) continue;
       if (record.status === "queued" || record.status === "running") { record.status = "queued"; delete record.error; await persist(record); }
       records.set(record.hash, record);
-      if (record.status === "queued") pending.push({ kind: "layout", id: ++commandSequence, hash: record.hash, request: record.request });
+      if (record.status === "queued" && (selectedSeedExampleIds.size === 0 || selectedSeedHashes.has(record.hash))) pending.push({ kind: "layout", id: ++commandSequence, hash: record.hash, request: record.request });
     } catch { /* Ignore malformed cache files; a fresh request can regenerate them. */ }
   }
 }
@@ -300,6 +314,8 @@ async function handle(request, response) {
 
 await restoreJobs();
 await seedExampleJobs();
+queueInitialized = true;
+void pump();
 const server = createServer((request, response) => {
   void handle(request, response).catch(error => {
     if (response.headersSent) { response.destroy(error); return; }
