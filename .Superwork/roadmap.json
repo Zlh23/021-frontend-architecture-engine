@@ -12,9 +12,9 @@
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-1.2",
+      "tag": "alpha-1.3",
       "summary": "交点修复与压缩",
-      "overview": "alpha-1.0 已发布，FreePort 布局现在只保留 Algorithm B（Node.js/TypeScript 后端）。当前版本推进到 alpha-1.1，继续处理下列尚未完成的布局与组件任务。",
+      "overview": "alpha-1.2 已发布，完成 024 Backend 多交点计数与布局压缩搜索修复。当前为 alpha-1.3，继续处理下列尚未完成的组件与布局任务。",
       "milestoneIds": [
         "frontend-engine-direction"
       ],
@@ -232,158 +232,23 @@
           ]
         },
         {
-          "id": "share-freeport-layout-cache-identity",
-          "title": "共享 FreePort 布局缓存身份契约",
-          "details": "FreePort 布局缓存键是浏览器请求与 Backend 持久缓存共同使用的契约，必须由 021 的公共引擎包提供。019 只能消费已上传的 021 项目版本，不在 vendor 副本中维护实现。",
+          "id": "fanout-junction-and-shared-trunk-rendering",
+          "title": "准确标记多级分叉点并区分共享主干",
+          "details": "完善 Algorithm B 对一对多关系的路由树渲染。每个真实分叉顶点都应显示 junction 点；共享主干应加粗并保持来源颜色，颜色渐变从分叉点开始，分别过渡到各目标颜色。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "021 frontend-engine-ui 公共导出统一缓存键函数和引擎版本标识；Frontend 与 Backend 对同一图生成完全一致的 cacheKey。",
-            "019 Frontend 不运行时导入 Backend 的 ProjectData 或 ProjectValidation；布局缓存状态仍通过 HTTP 获取。",
-            "021 源项目完成验证并推送到 origin；019 更新 vendored 021 项目到该提交，并移除消费方副本中的本地实现。",
-            "019 的边界测试与两端类型检查通过，布局缓存读取和写入使用同一版本命名空间。"
+            "junction 点按真实路由树中出度大于等于 2 的分叉顶点逐点渲染；不同位置发生的分叉必须各显示一个点，同一顶点汇出多支时只显示一个点。",
+            "多条目标路线共享的主干段以加粗线宽渲染，并保持发送方 Node 的颜色。",
+            "共享主干颜色在首个实际分叉点前不渐变；从每个分叉点起，各分支分别渐变至对应接收方 Node 的颜色。",
+            "单目标连线与无分叉关系的既有渐变、线宽和端点保持不变。",
+            "在 021 前端使用至少一个包含两个不同分叉顶点的多级分支示例验收，确认两个 junction 点、共享主干线宽与渐变起点均正确。"
           ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            },
-            {
-              "kind": "feature",
-              "domainId": "architecture-engine",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "environment",
-              "id": "frontend-engine-env"
-            }
-          ],
-          "acceptanceEvidence": [
-            "021 源项目的 frontend-engine-ui 已公开 FREE_PORT_LAYOUT_ENGINE_VERSION 与 freePortLayoutCacheKey；提交 f6b99bf267bfa659041b492c5e263453ae507910 已推送至 origin/checkpoint/algorithm-b-accepted-2026-12-07。",
-            "019 的 Frontend 与 Backend 均消费同一 021 缓存身份实现；019 子项目引用已更新到上述提交，vendor 中原有未提交工作已保存到 021 子模块 stash。",
-            "验证通过：021 npm run typecheck、共享缓存身份测试；019 Frontend/Backend npm run typecheck；Frontend/Backend HTTP 边界测试 3/3。"
-          ]
-        },
-        {
-          "id": "provide-transparent-scrollbars",
-          "title": "提供可复用的透明滚动条样式组件",
-          "details": "在 @021/frontend-engine-ui 中提供可显式启用的透明滚动条外观能力，并由 019 Superwork 与 024 ModuCut 共用。保留浏览器原生滚动交互与可访问性，不实现自绘滚动轨道；样式需限定滚动槽透明、滑块低对比度并在交互时增强可见度。将消费项目的依赖和启用点指向 FAE 公共导出，移除 019 重复的全局滚动条规则。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "FAE 包根导出可复用的透明滚动条组件或样式入口，宿主显式启用后应用于原生可滚动区域。",
-            "组件保留原生滚动、拖动滚动条、触屏/触控板和键盘滚动行为；滚动槽透明，滑块默认低对比度且悬停/焦点时清晰可见。",
-            "019 移除自身重复的全局滚动条外观定义并使用 FAE 导出；019 现有内容布局滚动行为保持。",
-            "024 通过 FAE 公共包导出启用同一滚动条风格，不复制 CSS 实现。",
-            "FAE 使用文档记录导入和启用方式，公开 API 与文档一致；021、019、024 的生产构建或类型检查通过。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "FAE frontend-engine-ui 暴露 @021/frontend-engine-ui/transparent-scrollbars.css，滚动槽和角落透明，滑块保持可见并在悬停/拖动时增强对比；文档说明原生滚动行为。FAE `npm run typecheck` 通过。019 根布局导入该 FAE 样式并删除重复的全局滚动条 CSS；`SUPERWORK_VERSION=1.9.0-alpha npm run build` 通过。024 通过 FAE 子模块与包依赖导入同一 CSS；`npm run build` 通过，产物已部署至 Windows `E:\\014\\Windows 后端\\dist`，浏览器重载确认页面正常加载。"
-          ]
-        },
-        {
-          "id": "expose-reusable-splitter-control",
-          "title": "暴露可组合的分隔线控件并供 ModuCut 使用",
-          "details": "在 @021/frontend-engine-ui 包根公开独立的 Splitter 控件，供宿主组合自有布局；保留原生 Pointer 与键盘事件处理权给宿主，FAE 提供统一的方向语义、separator ARIA、命中区域、拖动视觉和 CSS 变量。ResizableSplit 应复用同一 Splitter。024 ModuCut 的素材/预览面板分栏和预览/时间线横向分栏迁移到该导出。同步更新 021 的 Interface、Feature、USAGE 及 024 的依赖/接口记录，文档只经 Superwork MCP 更新。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "FAE 包根导出 Splitter 和类型；支持竖/横分隔方向、可访问名称、separator orientation、可选当前/最小/最大值、className/style 与 HTML div 事件。",
-            "Splitter 的默认视觉通过 scoped CSS variables 调整，不强迫宿主采用整体布局；拖动和键盘行为由宿主事件控制。",
-            "ResizableSplit 使用公共 Splitter，原有受控比例、拖动、键盘调整行为保持。",
-            "024 的三条可拖分隔线改为 FAE Splitter；原有鼠标拖动布局尺寸行为保持，并支持键盘调整。",
-            "通过 Superwork MCP 更新 021 的公共 Feature/Interface、024 的 Feature/Interface/跨项目依赖关系和 019 对 FAE 滚动条样式的依赖记录。",
-            "FAE 类型检查、019 和 024 构建通过；024 Windows 部署后的三条分隔线可见且可拖动。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "FAE frontend-engine-ui 包根导出 Splitter，并提供 @021/frontend-engine-ui/splitter 子路径；ResizableSplit 改为复用该组件。FAE npm run typecheck 通过。024 以 npm workspace 接入 FAE 子模块并将素材库/属性面板和监视器/时间线的三条独立分隔线迁移到 Splitter，支持鼠标拖动及方向键/Home/End。Windows 页面部署后通过浏览器验证：素材库宽度键盘 250→262→250、指针拖动 250→266→250；时间线高度 442→454→442。024 npm run build、019 SUPERWORK_VERSION=1.9.0-alpha npm run build 均通过。Superwork MCP 已更新 021 公共 Feature/Interface 与消费关系、019 的透明滚动条 FAE 接口记录、024 的 FAE 依赖/外部接口/布局和 Canvas 描述；三项目结构诊断均无错误（024 保留既有 vendor 目录警告）。"
-          ]
-        },
-        {
-          "id": "center-freeport-node-titles-and-fit-bounds",
-          "title": "居中 FreePort Node 标题并收紧节点宽度",
-          "details": "修正 FreePortGraphCanvas 的 Node 标题排版：长标题应以 Node 几何中心为基准，输出数量圆标固定在标题行右侧靠近节点边缘的位置；节点测量宽度应匹配当前 UI 字体的实际文字尺寸，避免为长标题与圆标预留不必要空白。完成后将 021 更新推送，并让 019 vendored 项目引用此提交。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "FreePort Node 标题本身居中，输出数量圆标与标题不再被拉到节点两端。",
-            "拉丁标题的测量宽度更贴合实际 Geist Sans 字体宽度，Node 宽度紧凑并保留标题、圆标和 Port 所需空间。",
-            "021 源项目实现并推送；019 更新 vendored 021 引用到该提交。",
-            "019 的项目图和 Environment 图中，短标题、长标题、含圆标节点均视觉居中且节点未被撑宽。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "environment",
-              "id": "frontend-engine-env"
-            }
-          ],
-          "acceptanceEvidence": [
-            "已在 021 源项目提交并推送 FreePort 标题居中与长 Latin 标题宽度修正：62f013b、9048c60、b8beb4c，分支 feature/transparent-scrollbars。",
-            "019 现通过 vendored 子模块引用 021 提交 b8beb4c；当前 Plan 采用项目访问时计算布局，避免升级后无关项目进入全局重算队列。",
-            "浏览器人工验收：019 的 024 ModuCut 项目图与 Linux 前端 Environment 图均显示 0 个连线交叉；021 节点标题 anchor=middle，实测标题宽约 220.1 布局像素，标题末端与半径 8 的计数圆标约有 6 像素间距，节点收紧且无重叠。"
-          ]
-        },
-        {
-          "id": "reproduce-moducut-backend-boundary-routing-failure",
-          "title": "基于 024 复现修复多交点计数并提升布局压缩搜索",
-          "details": "以 024 ModuCut 的 Superwork 图作为只读数据源，复现 Windows 后端 Environment：五个本地 Domain、Linux 前端 peer、windows-backend Group，以及当前声明的八条接口关系。将解析后的 FreePortGraph 固定为 021 自有示例输入，不改 024 Superwork。先在 021 页面显示并核对完整输入图、全部 Interface Port 与关系，再用 Algorithm B 复现当前的失败指标；修复 Algorithm B 的候选路由过程，使同一输入得到完整、可见且通过既定硬几何验收的图。不得退回算法 A 或其他算法。只有 021 页面已显示并验收同一输入的成功结果后，才进入 019 接入与验收。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "021 新增一个来源标注为 024 ModuCut Windows 后端 Environment 的固定 FreePortGraph 样本，包含 ProjectCore、ApplicationLogging、MediaLibrary、PlaybackSession、TimelineEngine 五个本地节点、Linux Frontend peer 节点、windows-backend Group，以及按当前 Interface caller/provider 关系推导出的全部 8 条边。",
-            "在 021 前端可选择该样本，能看见所有节点、所有声明 Port 和 8 条关系；其中无路线结果时也清楚显示 Algorithm B 的失败诊断，不静默隐藏输入图或伪造成功布局。",
-            "Crossings are measured as distinct visible intersection points per pair of logical routes: one route crossing several other routes counts once against each route, and two separate intersections between the same pair count twice. Crossings may remain when no better candidate is found, but a crossing point itself is not a lane-spacing violation; parallel/overlapping or too-close route segments still fail spacing validation. Compare candidates by exact crossing count, then compactness and route quality, and render every declared relationship.",
-            "样本运行、错误呈现与最终画布在 021 本地前端中实际检查；记录实测结果后再将相同输入与修复版本接入 019。",
-            "不修改 024 Superwork 文档，不使用 Algorithm A、Rust 后端或其他算法作为回退。"
-          ],
-          "status": "completed",
+          "status": "in_progress",
           "relatedDocuments": [],
           "testTargets": [],
-          "acceptanceEvidence": [
-            "在 021 中用 024 ModuCut Backend 失败数据复现：完整渲染 6 个 Node、20 个 Port 与 8 条关系；交叉按每对逻辑路线的不同交点计分，允许交叉布局作为有效候选，不再误判为线路间距硬失败。实际图得到 2 个交点，范围 924.048×380.135、总线长 3623、转折 20；独立硬几何验收通过。ModuCut 回归测试通过，后续以当前候选提交的完整测试结果为发布门禁。",
-            "验收通过：024 Backend 失败图固定为 021 示例并通过回归；`npm test` 33/33、`npm run typecheck`、`npm run lint`（0 errors；35 warnings）和 `npm run build` 均通过。"
-          ]
+          "acceptanceEvidence": []
         }
       ]
     }
