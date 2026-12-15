@@ -15,7 +15,7 @@ const cacheFormats = {
   B: "algorithm-b-node-job-v1",
 };
 const algorithmCacheVersions = {
-  B: "algorithm-b-node-typescript-github-baseline-crossings-v56",
+  B: "algorithm-b-node-forward-fanout-normalization-v66",
 };
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");

@@ -59,6 +59,201 @@ function routeGrid(start:PortPoint,goal:PortPoint,obstacles:Rect[],spacing:numbe
 function simplify(points:PortPoint[]):PortPoint[]{const out:PortPoint[]=[];for(const p of points){const last=out.at(-1);if(last&&Math.hypot(last.x-p.x,last.y-p.y)<0.01)continue;if(out.length>=2){const a=out[out.length-2],b=out[out.length-1];if((Math.abs(a.x-b.x)<0.01&&Math.abs(b.x-p.x)<0.01)||(Math.abs(a.y-b.y)<0.01&&Math.abs(b.y-p.y)<0.01))out.pop();}out.push(p);}return out;}
 function escapeNode(point:PortPoint,bounds:Rect,side:FreePortSide,spacing:number):PortPoint{switch(side){case"east":return{x:bounds.x+bounds.width+spacing,y:point.y};case"west":return{x:bounds.x-spacing,y:point.y};case"north":return{x:point.x,y:bounds.y-spacing};case"south":return{x:point.x,y:bounds.y+bounds.height+spacing};}}
 function pathFor(source:PortPoint,target:PortPoint,sourceBounds:Rect,targetBounds:Rect,sourceSide:FreePortSide,targetSide:FreePortSide,obstacles:Rect[],spacing:number,blocked:(a:PortPoint,b:PortPoint)=>boolean,variant=0,crossingSegments:CrossingSegment[]=[]):PortPoint[]|null{const start=escapeNode(source,sourceBounds,sourceSide,spacing),end=escapeNode(target,targetBounds,targetSide,spacing);const mid=routeGrid(start,end,obstacles,spacing,blocked,variant,crossingSegments);if(!mid)return null;const compact=simplify(mid);/* Route search starts beyond each endpoint's clearance envelope. The only segments allowed to cross their own Node are the first and last port stubs. */return[source,start,...compact.slice(1,-1),end,target];}
+type FanoutTargetRoute={portId:string;point:PortPoint;bounds:Rect;side:FreePortSide};
+function bestFanoutTree(edgeId:string,source:PortPoint,sourceBounds:Rect,sourceSide:FreePortSide,targets:FanoutTargetRoute[],spacing:number,obstacles:Rect[],blocked:(a:PortPoint,b:PortPoint)=>boolean,variant:number,crossingSegments:CrossingSegment[],baselinePaths:PortPoint[][],baselineJunction:PortPoint,existingRoutes:PortRoute[],graph:FreePortRoutedGraph,positions:Record<string,PortPoint>,portOrders:Record<string,string[]>,sideChoices:Record<string,FreePortSide>,nodeBounds:Record<string,Rect>):{points:PortPoint[];sections:NonNullable<PortRoute["sections"]>;junction:PortPoint}|undefined{
+ const sourceExit=escapeNode(source,sourceBounds,sourceSide,spacing),targetExits=targets.map(target=>escapeNode(target.point,target.bounds,target.side,spacing));
+ const median=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;};
+ const medianX=median(targetExits.map(point=>point.x)),medianY=median(targetExits.map(point=>point.y));
+ const overlaps=(a:PortPoint,b:PortPoint,c:PortPoint,d:PortPoint)=>{
+  const horizontal=Math.abs(a.y-b.y)<0.01&&Math.abs(c.y-d.y)<0.01&&Math.abs(a.y-c.y)<0.01;
+  const vertical=Math.abs(a.x-b.x)<0.01&&Math.abs(c.x-d.x)<0.01&&Math.abs(a.x-c.x)<0.01;
+  return horizontal?Math.min(Math.max(a.x,b.x),Math.max(c.x,d.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,d.x))>0.01
+    :vertical&&Math.min(Math.max(a.y,b.y),Math.max(c.y,d.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,d.y))>0.01;
+ };
+ const overlapsAgainstFlow=(a:PortPoint,b:PortPoint,c:PortPoint,d:PortPoint)=>
+  overlaps(a,b,c,d)&&((b.x-a.x)*(d.x-c.x)+(b.y-a.y)*(d.y-c.y))< -0.01;
+ const distanceOnPolyline=(points:PortPoint[],point:PortPoint):number|undefined=>{
+  let distance=0;
+  for(let index=1;index<points.length;index++){
+   const a=points[index-1],b=points[index],horizontal=Math.abs(a.y-b.y)<0.01,vertical=Math.abs(a.x-b.x)<0.01;
+   const onSegment=horizontal&&Math.abs(point.y-a.y)<0.01&&point.x>=Math.min(a.x,b.x)-0.01&&point.x<=Math.max(a.x,b.x)+0.01
+     ||vertical&&Math.abs(point.x-a.x)<0.01&&point.y>=Math.min(a.y,b.y)-0.01&&point.y<=Math.max(a.y,b.y)+0.01;
+   if(onSegment)return distance+Math.abs(point.x-a.x)+Math.abs(point.y-a.y);
+   distance+=Math.abs(b.x-a.x)+Math.abs(b.y-a.y);
+  }
+  return undefined;
+ };
+ const slicePolyline=(points:PortPoint[],fromDistance:number,toDistance:number):PortPoint[]=>{
+  const pointAt=(distance:number)=>{
+   let remaining=distance;
+   for(let index=1;index<points.length;index++){
+    const a=points[index-1],b=points[index],length=Math.abs(b.x-a.x)+Math.abs(b.y-a.y);
+    if(remaining<=length+0.01){const ratio=length<0.01?0:Math.max(0,Math.min(1,remaining/length));return{x:a.x+(b.x-a.x)*ratio,y:a.y+(b.y-a.y)*ratio};}
+    remaining-=length;
+   }
+   return points.at(-1)!;
+  };
+  const result=[pointAt(fromDistance)];let distance=0;
+  for(let index=1;index<points.length;index++){
+   distance+=Math.abs(points[index].x-points[index-1].x)+Math.abs(points[index].y-points[index-1].y);
+   if(distance>fromDistance+0.01&&distance<toDistance-0.01)result.push(points[index]);
+  }
+  result.push(pointAt(toDistance));return simplify(result);
+ };
+ const removeBranchBacktrack=(sections:NonNullable<PortRoute["sections"]>,fallbackJunction:PortPoint)=>{
+  const trunkIndex=sections.findIndex(section=>section.role==="trunk");
+  if(trunkIndex<0)return{sections,junction:fallbackJunction};
+  const trunk=sections[trunkIndex].points,root=trunk.at(-1)!;
+  const attachments=sections.map((branch,branchIndex)=>{
+   if(branch.role!=="branch")return undefined;
+   for(let index=1;index<branch.points.length-1;index++){
+    const point=branch.points[index],previous=branch.points[index-1],next=branch.points[index+1];
+    const reverseOnTrunk=trunk.slice(1).some((trunkPoint,trunkIndex)=>overlapsAgainstFlow(previous,point,trunk[trunkIndex],trunkPoint));
+    const continuesOnTrunk=trunk.slice(1).some((trunkPoint,trunkIndex)=>overlaps(point,next,trunk[trunkIndex],trunkPoint));
+    if(reverseOnTrunk&&!continuesOnTrunk){const distance=distanceOnPolyline(trunk,point);if(distance!==undefined)return{branchIndex,point,distance,pointIndex:index};}
+   }
+   return undefined;
+  });
+  const backtracks=attachments.filter((item):item is NonNullable<typeof item>=>Boolean(item));
+  if(!backtracks.length)return{sections,junction:fallbackJunction};
+  const rootAttachment=backtracks.reduce((best,item)=>item.distance<best.distance?item:best);
+  const newTrunk=slicePolyline(trunk,0,rootAttachment.distance);
+  const newSections:NonNullable<PortRoute["sections"]>=[{...sections[trunkIndex],points:newTrunk}];
+  for(let index=0;index<sections.length;index++){
+   const section=sections[index];if(section.role!=="branch")continue;
+   const attachment=attachments[index];
+   const endPoint=attachment?.point??root;
+   const endDistance=distanceOnPolyline(trunk,endPoint);
+   if(endDistance===undefined||endDistance+0.01<rootAttachment.distance)return{sections,junction:fallbackJunction};
+   const stem=slicePolyline(trunk,rootAttachment.distance,endDistance);
+   const suffix=attachment?section.points.slice(attachment.pointIndex):section.points;
+   newSections.push({...section,points:simplify([...stem,...suffix.slice(1)])});
+  }
+  return{sections:newSections,junction:rootAttachment.point};
+ };
+ const hasBranchBacktrack=(sections:NonNullable<PortRoute["sections"]>)=>{
+  const trunk=sections.filter(section=>section.role==="trunk").flatMap(section=>section.points.slice(1).map((point,index)=>[section.points[index],point] as const));
+  return sections.filter(section=>section.role==="branch").some(branch=>branch.points.slice(1).some((point,index)=>trunk.some(([a,b])=>overlapsAgainstFlow(branch.points[index],point,a,b))));
+ };
+ const evaluate=(junction:PortPoint,sections:NonNullable<PortRoute["sections"]>)=>{
+  const normalized=removeBranchBacktrack(sections,junction);sections=normalized.sections;junction=normalized.junction;
+  if(hasBranchBacktrack(sections))return undefined;
+  const points=[...sections[0].points,...sections[1].points.slice(1)];
+  const candidate:PortRoute={id:edgeId,points,sections,junctions:[junction]};
+  const completeRoutes=[...existingRoutes,candidate];
+  const hard=layoutSatisfiesHardGeometry(graph,positions,completeRoutes,spacing,nodeBounds,portOrders,sideChoices);
+  const laneViolations=routeIdsWithSubSpacingClearance(completeRoutes,spacing).length;
+  const nodeViolations=routesCrossNodes(graph,completeRoutes,nodeBounds,spacing).length;
+  const crossings=routeCrossings([...existingRoutes,candidate])-routeCrossings(existingRoutes);
+  const length=sections.reduce((sum,section)=>sum+section.points.slice(1).reduce((part,point,index)=>part+Math.abs(point.x-section.points[index].x)+Math.abs(point.y-section.points[index].y),0),0);
+  const bends=sections.reduce((sum,section)=>sum+section.points.slice(1,-1).filter((point,index)=>{
+   const before=section.points[index],after=section.points[index+2];
+   return(Math.abs(point.x-before.x)<0.01)!==(Math.abs(after.x-point.x)<0.01);
+  }).length,0);
+  // Keep a geometrically forward tree available even when this partial route
+  // order has a spacing conflict. The complete route-order evaluator must see
+  // and diagnose that candidate; discarding it here mislabeled ordinary
+  // clearance failures as "no forward fan-out tree" and exhausted the search.
+  const hardPenalty=(hard.ok?0:1)+laneViolations+nodeViolations;
+  const backwardDistance=sections.filter(section=>section.role==="branch").reduce((sum,section)=>{
+   const target=targets.find(item=>item.portId===section.targetPortId)?.point;if(!target)return sum;
+   const flow={x:target.x-source.x,y:target.y-source.y};
+   return sum+section.points.slice(1).reduce((branchSum,point,index)=>{
+    const previous=section.points[index],dx=point.x-previous.x,dy=point.y-previous.y;
+    return branchSum+(dx*flow.x+dy*flow.y< -0.01?Math.hypot(dx,dy):0);
+   },0);
+  },0);
+  const trunk=sections.find(section=>section.role==="trunk")?.points??[];
+  const forkIsAtEscape=Math.hypot(junction.x-sourceExit.x,junction.y-sourceExit.y)<0.01;
+  // Once a real shared trunk extends beyond the source escape, compare each
+  // branch against the net source→fork progress. Looking only at the final
+  // trunk segment misses U-shaped branches after a turn (e.g. a short
+  // eastbound exit, then a southbound trunk, followed by a long westbound
+  // branch). A fork at the escape itself has no shared trunk to reverse.
+  const trunkDirection=forkIsAtEscape?{x:0,y:0}:{x:junction.x-source.x,y:junction.y-source.y};
+  const branchAgainstTrunk=trunkDirection.x||trunkDirection.y
+   ?sections.filter(section=>section.role==="branch").reduce((sum,section)=>sum+section.points.slice(1).reduce((part,point,index)=>{
+     const previous=section.points[index],dx=point.x-previous.x,dy=point.y-previous.y;
+     return part+(dx*trunkDirection.x+dy*trunkDirection.y< -0.01?Math.hypot(dx,dy):0);
+    },0),0)
+   :0;
+  const totalBacktrackDistance=backwardDistance+branchAgainstTrunk;
+  // A route that advances past a target coordinate and then reverses to reach
+  // the port is technically routable, but reads as a loop. Keep such routes
+  // available when obstacles leave no alternative, while making a monotone
+  // branch decisively preferable whenever one exists.
+  const backtrackPenalty=totalBacktrackDistance*1000;
+  return{points,sections,junction,valid:hard.ok&&nodeViolations===0,backwardDistance:totalBacktrackDistance,score:length+bends*18+crossings*spacing*1000+backtrackPenalty+hardPenalty*1e9};
+ };
+ let shared=baselinePaths[0]?.length??0;
+ for(let pathIndex=1;pathIndex<baselinePaths.length;pathIndex++){
+  let index=0;while(index<shared&&index<baselinePaths[pathIndex].length&&Math.abs(baselinePaths[0][index].x-baselinePaths[pathIndex][index].x)<0.01&&Math.abs(baselinePaths[0][index].y-baselinePaths[pathIndex][index].y)<0.01)index++;
+  shared=Math.min(shared,index);
+ }
+ shared=Math.min(shared,Math.min(...baselinePaths.map(path=>path.length-1)));
+ const baselineSections:NonNullable<PortRoute["sections"]>=[{id:`${edgeId}:trunk`,role:"trunk",points:baselinePaths[0].slice(0,shared)},...baselinePaths.map((path,index)=>({id:`${edgeId}:branch:${index}`,role:"branch" as const,targetPortId:targets[index].portId,points:[baselineJunction,...path.slice(shared)]}))];
+ let best=evaluate(baselineJunction,baselineSections);
+ let bestForward=best&&best.backwardDistance<0.01?best:undefined;
+ let bestValid=bestForward?.valid?bestForward:undefined;
+ // When a target's independently routed path reverses against its overall
+ // source→target direction, also try moving the fork upstream to the closest
+ // point on the shared prefix. That can remove the return leg itself.
+ const projectToPolyline=(point:PortPoint,polyline:PortPoint[])=>{
+  let nearest:PortPoint|undefined,bestDistance=Infinity;
+  for(let index=1;index<polyline.length;index++){
+   const a=polyline[index-1],b=polyline[index];
+   const projected=Math.abs(a.y-b.y)<0.01
+    ?{x:Math.max(Math.min(a.x,b.x),Math.min(Math.max(a.x,b.x),point.x)),y:a.y}
+    :{x:a.x,y:Math.max(Math.min(a.y,b.y),Math.min(Math.max(a.y,b.y),point.y))};
+   const distance=Math.abs(projected.x-point.x)+Math.abs(projected.y-point.y);
+   if(distance<bestDistance){nearest=projected;bestDistance=distance;}
+  }
+  return nearest;
+ };
+ const medianJunction={x:medianX,y:medianY};
+ const medianGrid=routeGrid(sourceExit,medianJunction,obstacles,spacing,blocked,variant,crossingSegments);
+ const medianTrunk=medianGrid?simplify([source,sourceExit,...medianGrid.slice(1)]):[];
+ const medianTrunkLength=medianTrunk.slice(1).reduce((sum,point,index)=>sum+Math.abs(point.x-medianTrunk[index].x)+Math.abs(point.y-medianTrunk[index].y),0);
+ const backwardForks=targetExits.flatMap(exit=>{
+  const projected=projectToPolyline(exit,medianTrunk);
+  if(!projected)return[];
+  const distance=distanceOnPolyline(medianTrunk,projected);
+  return distance!==undefined&&distance>0.01&&distance<medianTrunkLength-0.01?[{point:projected,distance}]:[];
+ }).sort((a,b)=>a.distance-b.distance).slice(0,2);
+ // Always consider the earliest legal split just beyond the source escape,
+ // plus every target-projected split on the median trunk. Limiting this list
+ // to two projections silently omitted useful split positions on larger fans.
+ const forkCandidates=[sourceExit,medianJunction,...backwardForks.map(fork=>fork.point)];
+ const seenForks=new Set<string>();
+ for(const junction of forkCandidates){
+  const forkKey=`${Math.round(junction.x*100)},${Math.round(junction.y*100)}`;
+  if(seenForks.has(forkKey))continue;
+  seenForks.add(forkKey);
+  const blockedPoint=obstacles.some(box=>junction.x>box.x+0.01&&junction.x<box.x+box.width-0.01&&junction.y>box.y+0.01&&junction.y<box.y+box.height-0.01);
+  if(blockedPoint||Math.abs(junction.x-baselineJunction.x)<0.01&&Math.abs(junction.y-baselineJunction.y)<0.01)continue;
+  const trunkGrid=routeGrid(sourceExit,junction,obstacles,spacing,blocked,variant,crossingSegments);
+  if(trunkGrid){
+   const trunk=simplify([source,sourceExit,...trunkGrid.slice(1)]);
+   const sections:NonNullable<PortRoute["sections"]>=[{id:`${edgeId}:trunk`,role:"trunk",points:trunk}];
+   let feasible=true;
+   for(let index=0;index<targets.length;index++){
+    const target=targets[index],exit=targetExits[index];
+    // A branch must leave the shared trunk at the junction and keep moving
+    // through free space. Letting the grid reuse a collinear trunk lane makes
+    // a target branch travel backward over the shared wire before it turns,
+    // which creates a fictitious second split and an unreadable return loop.
+    const branchBlocked=(a:PortPoint,b:PortPoint)=>blocked(a,b)||trunk.slice(1).some((point,trunkIndex)=>overlaps(a,b,trunk[trunkIndex],point));
+    const branchGrid=routeGrid(junction,exit,obstacles,spacing,branchBlocked,variant,crossingSegments);
+    if(!branchGrid){feasible=false;break;}
+    const branch=simplify([junction,...branchGrid.slice(1),target.point]);
+    if(branch.length<2){feasible=false;break;}
+    sections.push({id:`${edgeId}:branch:${index}`,role:"branch",targetPortId:target.portId,points:branch});
+   }
+   if(feasible){const candidate=evaluate(junction,sections);if(candidate&&candidate.backwardDistance<0.01&&(!bestForward||candidate.score<bestForward.score))bestForward=candidate;if(candidate?.valid&&candidate.backwardDistance<0.01&&(!bestValid||candidate.score<bestValid.score))bestValid=candidate;if(candidate&&(!best||candidate.score<best.score))best=candidate;}
+  }
+ }
+ return bestValid??bestForward??best;
+}
 function routeCrossingSegments(routes:PortRoute[]):CrossingSegment[]{return routes.flatMap(route=>(route.sections??[{id:route.id,role:"trunk" as const,points:route.points}]).flatMap(section=>section.points.slice(1).map((point,index)=>({routeId:route.id,a:section.points[index],b:point}))));}
 function softCrossingCount(a:PortPoint,b:PortPoint,segments:CrossingSegment[]):number{
  const horizontal=Math.abs(a.y-b.y)<0.01;
@@ -99,7 +294,7 @@ function routeGpuCandidateWithSides(graph:FreePortRoutedGraph,positions:Record<s
  const positionalGroupClear=nodesOutsideGroupFrames(graph,geometry.bounds,groupBounds,spacing);
  if(!nodesPairwiseClearAt(graph,positions,spacing,geometry.bounds)){reject("Node 间距");return null;}if(!positionalGroupClear){reject("Group 外部 Node 留白");return null;}
  const routeItems=graph.edges.map((edge,edgeIndex)=>({edge,edgeIndex}));if(Array.isArray(routeOrder)){const rank=new Map(routeOrder.map((id,index)=>[id,index]));routeItems.sort((a,b)=>(rank.get(a.edge.id)??Number.MAX_SAFE_INTEGER)-(rank.get(b.edge.id)??Number.MAX_SAFE_INTEGER)||a.edgeIndex-b.edgeIndex);}else if(routeOrder==="longest-first"||routeOrder==="shortest-first")routeItems.sort((a,b)=>{const edgeWeight=(edge:typeof a.edge)=>Math.max(...freePortEdgeTargets(edge).map(t=>Math.abs(positions[byPort.get(t)!].x-positions[byPort.get(edge.sourcePortId)!].x)+Math.abs(positions[byPort.get(t)!].y-positions[byPort.get(edge.sourcePortId)!].y)));return(routeOrder==="longest-first"?-1:1)*(edgeWeight(a.edge)-edgeWeight(b.edge))||a.edgeIndex-b.edgeIndex;});else if(routeOrder==="reverse-input-order")routeItems.reverse();
- for(const {edge} of routeItems){const sourceNode=byPort.get(edge.sourcePortId);if(!sourceNode){reject("Source Port 未归属 Node");return null;}const targetIds=freePortEdgeTargets(edge),paths:PortPoint[][]=[],edgePathVariant=pathVariantOverrides[edge.id]??pathVariant;const linkedIds=new Set([graph.nodes.find(n=>n.id===sourceNode)?.containerGroupId,...targetIds.map(id=>graph.nodes.find(n=>n.id===byPort.get(id))?.containerGroupId)].filter((id):id is string=>Boolean(id)));const linkedBounds=[...linkedIds].map(id=>groupBounds[id]).filter((box):box is Rect=>Boolean(box));const blocked=(a:PortPoint,b:PortPoint)=>violatesLinkedGroupFrame(a,b,linkedBounds,spacing);for(const targetId of targetIds){const targetNode=byPort.get(targetId);if(!targetNode){reject("Target Port 未归属 Node");return null;}const targetPathVariant=pathVariantOverrides[`${edge.id}::target:${targetId}`]??edgePathVariant;const routedBounds=routingBoundsForEdge(edge,index,geometry.bounds,groupBounds),sourceBounds=geometry.bounds[sourceNode],targetBounds=geometry.bounds[targetNode];if(!sourceBounds||!targetBounds){reject("Node 几何缺失");return null;}/* Node and unrelated Group bounds are hard obstacles. Previously routed lanes are tried first, then handled by the exact whole-layout spacing check so one greedy lane choice cannot make the remaining graph unrouteable. */const nodeObstacles:Rect[]=Object.values(routedBounds).map(bounds=>expanded(bounds,spacing)),obstacles:Rect[]=[...nodeObstacles,...reserved];const source=geometry.ports[edge.sourcePortId],target=geometry.ports[targetId],sourceSide=geometry.sides[edge.sourcePortId],targetSide=geometry.sides[targetId];let path=pathFor(source,target,sourceBounds,targetBounds,sourceSide,targetSide,obstacles,spacing,blocked,targetPathVariant);if(!path&&reserved.length)path=pathFor(source,target,sourceBounds,targetBounds,sourceSide,targetSide,nodeObstacles,spacing,blocked,targetPathVariant,minimizeCrossings?routeCrossingSegments(routes):[]);/* The exact post-route checker remains authoritative for Group-boundary clearance. If the pruning rule makes the visibility grid disconnected, retry without that single pruning predicate; a route that skims the frame will still be rejected below. */if(!path&&linkedBounds.length)path=pathFor(source,target,sourceBounds,targetBounds,sourceSide,targetSide,[...nodeObstacles,...reserved],spacing,()=>false,targetPathVariant);if(!path){reject("正交路由无可用路径",`${edge.id} → ${targetId}（已布 ${routes.length}/${graph.edges.length} 条）`);return null;}paths.push(path);}
+ for(const {edge} of routeItems){const sourceNode=byPort.get(edge.sourcePortId);if(!sourceNode){reject("Source Port 未归属 Node");return null;}const targetIds=freePortEdgeTargets(edge),paths:PortPoint[][]=[],edgePathVariant=pathVariantOverrides[edge.id]??pathVariant;const linkedIds=new Set([graph.nodes.find(n=>n.id===sourceNode)?.containerGroupId,...targetIds.map(id=>graph.nodes.find(n=>n.id===byPort.get(id))?.containerGroupId)].filter((id):id is string=>Boolean(id)));const linkedBounds=[...linkedIds].map(id=>groupBounds[id]).filter((box):box is Rect=>Boolean(box));const blocked=(a:PortPoint,b:PortPoint)=>violatesLinkedGroupFrame(a,b,linkedBounds,spacing);const edgeSource=geometry.ports[edge.sourcePortId],edgeSourceBounds=geometry.bounds[sourceNode],edgeSourceSide=geometry.sides[edge.sourcePortId];if(!edgeSource||!edgeSourceBounds||!edgeSourceSide){reject("Source Port 几何缺失",edge.id);return null;}const routedBounds=routingBoundsForEdge(edge,index,geometry.bounds,groupBounds),nodeObstacles:Rect[]=Object.values(routedBounds).map(bounds=>expanded(bounds,spacing)),routeObstacles:Rect[]=[...nodeObstacles,...reserved];const fanoutTargets:FanoutTargetRoute[]=[];for(const targetId of targetIds){const targetNode=byPort.get(targetId);if(!targetNode){reject("Target Port 未归属 Node");return null;}const targetPathVariant=pathVariantOverrides[`${edge.id}::target:${targetId}`]??edgePathVariant;const sourceBounds=edgeSourceBounds,targetBounds=geometry.bounds[targetNode];if(!sourceBounds||!targetBounds){reject("Node 几何缺失");return null;}/* Node and unrelated Group bounds are hard obstacles. Previously routed lanes are tried first, then handled by the exact whole-layout spacing check so one greedy lane choice cannot make the remaining graph unrouteable. */const target=geometry.ports[targetId],targetSide=geometry.sides[targetId];if(!target||!targetSide){reject("Target Port 几何缺失",targetId);return null;}fanoutTargets.push({portId:targetId,point:target,bounds:targetBounds,side:targetSide});let path=pathFor(edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,routeObstacles,spacing,blocked,targetPathVariant);if(!path&&reserved.length)path=pathFor(edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,nodeObstacles,spacing,blocked,targetPathVariant,minimizeCrossings?routeCrossingSegments(routes):[]);/* The exact post-route checker remains authoritative for Group-boundary clearance. If the pruning rule makes the visibility grid disconnected, retry without that single pruning predicate; a route that skims the frame will still be rejected below. */if(!path&&linkedBounds.length)path=pathFor(edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,routeObstacles,spacing,()=>false,targetPathVariant);if(!path){reject("正交路由无可用路径",`${edge.id} → ${targetId}（已布 ${routes.length}/${graph.edges.length} 条）`);return null;}paths.push(path);}
    let shared=paths[0].length;for(let pi=1;pi<paths.length;pi++){let i=0;while(i<shared&&i<paths[pi].length&&Math.abs(paths[0][i].x-paths[pi][i].x)<.01&&Math.abs(paths[0][i].y-paths[pi][i].y)<.01)i++;shared=i;}
    if(paths.length>1){
      // The common prefix must end before every target terminal. Otherwise a
@@ -112,15 +307,21 @@ function routeGpuCandidateWithSides(graph:FreePortRoutedGraph,positions:Record<s
      // each target branch must still contain its own complete path.
      if(shared<1){reject("Fanout 无可用分叉点",edge.id);return null;}
    }
-   const junction=paths[0][shared-1];
-   const sections=paths.length>1?[{id:edge.id+":trunk",role:"trunk" as const,points:paths[0].slice(0,shared)},...paths.map((path,i)=>({id:edge.id+":branch:"+i,role:"branch" as const,targetPortId:targetIds[i],points:[junction,...path.slice(shared)]}))]:[{id:edge.id,role:"trunk" as const,targetPortId:targetIds[0],points:paths[0]}];
+   let junction=paths[0][shared-1];
+   let routePoints=paths[0];
+   let sections:NonNullable<PortRoute["sections"]>=paths.length>1?[{id:edge.id+":trunk",role:"trunk" as const,points:paths[0].slice(0,shared)},...paths.map((path,i)=>({id:edge.id+":branch:"+i,role:"branch" as const,targetPortId:targetIds[i],points:[junction,...path.slice(shared)]}))]:[{id:edge.id,role:"trunk" as const,targetPortId:targetIds[0],points:paths[0]}];
+   if(paths.length>1){
+     const tree=bestFanoutTree(edge.id,edgeSource,edgeSourceBounds,edgeSourceSide,fanoutTargets,spacing,routeObstacles,blocked,edgePathVariant,minimizeCrossings?routeCrossingSegments(routes):[],paths,junction,routes,graph,positions,orders,sides,geometry.bounds);
+     if(!tree){reject("Fanout 无可用的正向分叉树",edge.id);return null;}
+     routePoints=tree.points;sections=tree.sections;junction=tree.junction;
+   }
    if(paths.length>1){
      for(let i=0;i<targetIds.length;i++){
        const branch=sections[i+1],terminal=branch.points.at(-1),target=geometry.ports[targetIds[i]];
        if(branch.points.length<2||!terminal||!target||Math.abs(terminal.x-target.x)>=.01||Math.abs(terminal.y-target.y)>=.01){reject("Fanout branch 未到达目标 Port",`${edge.id} → ${targetIds[i]}`);return null;}
      }
    }
-   const route:PortRoute={id:edge.id,points:paths[0],sections:paths.length>1?sections:undefined,junctions:paths.length>1?[junction]:undefined};routes.push(route);for(const path of paths)for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];/* Clearance is measured between route centerlines. Reserve a full spacing radius around each routed segment, matching the exact lane-clearance checker. */reserved.push({x:Math.min(a.x,b.x)-spacing,y:Math.min(a.y,b.y)-spacing,width:Math.max(1,Math.abs(a.x-b.x))+spacing*2,height:Math.max(1,Math.abs(a.y-b.y))+spacing*2});}}
+   const route:PortRoute={id:edge.id,points:routePoints,sections:paths.length>1?sections:undefined,junctions:paths.length>1?[junction]:undefined};routes.push(route);for(const section of route.sections??[{points:route.points}])for(let i=1;i<section.points.length;i++){const a=section.points[i-1],b=section.points[i];/* Clearance is measured between route centerlines. Reserve a full spacing radius around each routed segment, matching the exact lane-clearance checker. */reserved.push({x:Math.min(a.x,b.x)-spacing,y:Math.min(a.y,b.y)-spacing,width:Math.max(1,Math.abs(a.x-b.x))+spacing*2,height:Math.max(1,Math.abs(a.y-b.y))+spacing*2});}}
  const geometryHard=layoutSatisfiesHardGeometry(graph,positions,routes,spacing,geometry.bounds,orders,sides),nodesOutsideGroups=nodesOutsideGroupFrames(graph,geometry.bounds,groupBounds,spacing),hard={...geometryHard,ok:geometryHard.ok&&nodesOutsideGroups};const crossings=routeCrossings(routes),length=routes.reduce((s,r)=>s+(r.sections??[{points:r.points}]).reduce((ss,section)=>ss+section.points.slice(1).reduce((v,p,i)=>v+Math.abs(p.x-section.points[i].x)+Math.abs(p.y-section.points[i].y),0),0),0);const bends=routes.reduce((s,r)=>s+(r.sections??[{points:r.points}]).reduce((ss,section)=>ss+section.points.slice(1,-1).filter((point,i)=>{const before=section.points[i],after=section.points[i+2];return(Math.abs(point.x-before.x)<.01)!==(Math.abs(after.x-point.x)<.01);}).length,0),0);let nodeOverlaps=0;for(let i=0;i<graph.nodes.length;i++)for(let j=i+1;j<graph.nodes.length;j++){const a=geometry.bounds[graph.nodes[i].id],b=geometry.bounds[graph.nodes[j].id];if(a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y)nodeOverlaps++;}const laneViolationRoutes=routeIdsWithSubSpacingClearance(routes,spacing);const nonOrthogonalRoutes=routes.filter(route=>(route.sections??[{points:route.points}]).some(section=>section.points.slice(1).some((point,i)=>Math.abs(point.x-section.points[i].x)>=0.01&&Math.abs(point.y-section.points[i].y)>=0.01))).map(route=>route.id);const nodeViolationRoutes=routesCrossNodes(graph,routes,geometry.bounds,spacing);
  if(!hard.ok||nodeViolationRoutes.length){if(!hard.pairwiseClear)reject("Node 间距验收");if(!hard.laneClean)reject("连线间距验收");if(!hard.portLabelsClean)reject("端口文字验收");if(!hard.orthogonal)reject("正交性验收");if(!hard.groupBoundaryClean)reject("Group 边界验收");if(!nodesOutsideGroups)reject("Group 外部 Node 留白验收");if(nodeViolationRoutes.length)reject("连线穿 Node 验收");}
  return{positions,portOrders:orders,sides,geometry,groupBounds,routes,crossings,length,bends,nodeOverlaps,laneViolationRoutes,nonOrthogonalRoutes,nodeViolationRoutes,nodesOutsideGroups,routesClearOfNodes:nodeViolationRoutes.length===0,hard};

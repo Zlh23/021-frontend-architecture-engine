@@ -96,19 +96,83 @@ export function freePortEdgeTargets(edge: FreePortPortEdge): string[] {
   return edge.targetPortIds ?? (edge.targetPortId ? [edge.targetPortId] : []);
 }
 
-/** Returns one marker per geometric vertex with at least two distinct outgoing route segments. */
+/** Returns markers where a shared fan-out trunk actually separates into branches. */
 export function deriveFreePortJunctions(sections: PortRouteSection[]): PortPoint[] {
-  const outgoing = new Map<string, { point: PortPoint; next: Set<string> }>();
   const key = (point: PortPoint) => `${Math.round(point.x * 1000) / 1000},${Math.round(point.y * 1000) / 1000}`;
+  const targetIds = new Set(sections.filter(section => section.role === "branch").map(section => section.targetPortId || section.id));
+  const vertices = [...new Map(sections.flatMap(section => section.points).map(point => [key(point), point])).values()];
+  const outgoing = new Map<string, { point: PortPoint; edges: Map<string, Set<string>> }>();
+  const incoming = new Map<string, Map<string, Set<string>>>();
+
+  const interiorPoints = (start: PortPoint, end: PortPoint) => vertices.filter(point => {
+    if (Math.abs(start.y - end.y) < 0.01) return Math.abs(point.y - start.y) < 0.01
+      && point.x > Math.min(start.x, end.x) + 0.01 && point.x < Math.max(start.x, end.x) - 0.01;
+    if (Math.abs(start.x - end.x) < 0.01) return Math.abs(point.x - start.x) < 0.01
+      && point.y > Math.min(start.y, end.y) + 0.01 && point.y < Math.max(start.y, end.y) - 0.01;
+    return false;
+  });
+
   for (const section of sections) {
+    const users = section.role === "trunk"
+      ? new Set(section.targetPortId ? [section.targetPortId] : targetIds)
+      : new Set([section.targetPortId || section.id]);
     for (let index = 1; index < section.points.length; index += 1) {
-      const point = section.points[index - 1], next = section.points[index], pointKey = key(point);
-      let vertex = outgoing.get(pointKey);
-      if (!vertex) { vertex = { point, next: new Set() }; outgoing.set(pointKey, vertex); }
-      vertex.next.add(key(next));
+      const start = section.points[index - 1], end = section.points[index];
+      const splitPoints = interiorPoints(start, end).sort((a, b) => Math.abs(start.x - end.x) >= Math.abs(start.y - end.y)
+        ? (start.x <= end.x ? a.x - b.x : b.x - a.x)
+        : (start.y <= end.y ? a.y - b.y : b.y - a.y));
+      const points = [start, ...splitPoints, end];
+      for (let piece = 1; piece < points.length; piece += 1) {
+        const from = points[piece - 1], to = points[piece], fromKey = key(from), toKey = key(to), edgeKey = `${fromKey}>${toKey}`;
+        let vertex = outgoing.get(fromKey);
+        if (!vertex) { vertex = { point: from, edges: new Map() }; outgoing.set(fromKey, vertex); }
+        const edgeUsers = vertex.edges.get(edgeKey) ?? new Set<string>();
+        users.forEach(target => edgeUsers.add(target));
+        vertex.edges.set(edgeKey, edgeUsers);
+        const incomingEdges = incoming.get(toKey) ?? new Map<string, Set<string>>();
+        const incomingUsers = incomingEdges.get(edgeKey) ?? new Set<string>();
+        users.forEach(target => incomingUsers.add(target));
+        incomingEdges.set(edgeKey, incomingUsers);
+        incoming.set(toKey, incomingEdges);
+      }
     }
   }
-  return [...outgoing.values()].filter(vertex => vertex.next.size >= 2).map(vertex => vertex.point);
+
+  return [...outgoing.entries()].flatMap(([vertexKey, vertex]) => {
+    const sharedInputs = [...(incoming.get(vertexKey)?.values() ?? [])].filter(users => users.size > 1);
+    if (!sharedInputs.length) return [];
+    const directions = new Set<string>();
+    const outgoingTargetSets: Set<string>[] = [];
+    for (const [edgeKey, users] of vertex.edges) {
+      const [, toKey] = edgeKey.split(">");
+      const [fromX, fromY] = vertexKey.split(",").map(Number), [toX, toY] = toKey.split(",").map(Number);
+      // Route geometry accepts a 0.01 px orthogonality tolerance. Use the
+      // same tolerance here: solver/grid rounding can leave a near-vertical
+      // segment with a tiny X delta (for example 0.005 px), which must still
+      // count as vertical when identifying a real fan-out split.
+      directions.add(Math.abs(toX - fromX) < 0.01 ? (toY < fromY ? "north" : "south") : (toX < fromX ? "west" : "east"));
+      outgoingTargetSets.push(users);
+    }
+    // A real fork partitions the targets that arrived on a shared trunk into
+    // disjoint outgoing branches. A branch that turns back while the shared
+    // trunk continues carries overlapping target sets; that is a route loop,
+    // not another junction marker.
+    const partitionsSharedFlow = sharedInputs.some(input => {
+      const branches = outgoingTargetSets
+        .map(users => new Set([...users].filter(target => input.has(target))))
+        .filter(users => users.size > 0);
+      if (branches.length < 2) return false;
+      const emitted = new Set<string>();
+      for (const branch of branches) {
+        for (const target of branch) {
+          if (emitted.has(target)) return false;
+          emitted.add(target);
+        }
+      }
+      return emitted.size === input.size && [...input].every(target => emitted.has(target));
+    });
+    return directions.size >= 2 && partitionsSharedFlow ? [vertex.point] : [];
+  });
 }
 
 /** Resolves a Port's UI role from real edge endpoints, then its declared group direction. */

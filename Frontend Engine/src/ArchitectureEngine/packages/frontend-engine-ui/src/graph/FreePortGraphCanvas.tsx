@@ -407,7 +407,12 @@ export function FreePortGraphCanvas({
               if (piece.shared) return <path key={`${piece.id}:shared`} className={`${styles.edge} ${styles.sharedTrunk}`} d={routePath(piece.points)} stroke={colors.from} data-shared-trunk="true" data-route-section-id={piece.id} />;
               return gradientSegments(piece.points, colors.from, colors.to).map((segment, segmentIndex) => <path key={`${piece.id}:${segmentIndex}`} className={styles.edge} d={routePath([segment.start, segment.end])} stroke={`url(#${gradientId(route.id, pieceIndex, segmentIndex)})`} data-port-edge-id={pieceIndex === 0 && segmentIndex === 0 ? route.id : undefined} data-route-section-id={piece.id} data-route-points={pieceIndex === 0 && segmentIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />);
             })}
-            {plan.junctions.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
+            {plan.junctions.map((junction, index) => {
+              const sourceNode = nodeById.get(nodeByPort.get(edge.sourcePortId) || "");
+              return <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" style={{ fill: sourceNode?.color || "#8dd3c7" }} data-free-port-junction="" data-edge-id={route.id} aria-label={`${edge.label || route.id} 分叉点`}>
+                <title>{edge.label || route.id} 分叉点</title>
+              </circle>;
+            })}
           </g>;
         })}
         {routes.flatMap(route => {

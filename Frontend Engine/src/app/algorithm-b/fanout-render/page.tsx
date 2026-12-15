@@ -1,4 +1,4 @@
-import { FanoutRenderingExample } from "../../FanoutRenderingExample";
+import { AlgorithmBComparison } from "../../AlgorithmBComparison";
 import styles from "../../page.module.css";
 
 export default function FanoutRenderAcceptancePage() {
@@ -8,10 +8,10 @@ export default function FanoutRenderAcceptancePage() {
       <div className={styles.headerMeta}>Algorithm B · 分叉渲染验收</div>
     </header>
     <section className={styles.algorithmBPageIntro}>
-      <span className={styles.sectionIndex}>FREEPORT / FAN-OUT RENDERING</span>
-      <h1>Shared trunks. <em>Real branch points.</em></h1>
-      <p>这是固定几何的渲染验收样本，不触发耗时布局搜索。查看源颜色主干、两处分叉圆点，以及每条分支从分叉点开始的渐变。</p>
+      <span className={styles.sectionIndex}>FREEPORT / REAL FAN-OUT SCENARIO</span>
+      <h1>真实 Environment 图。<em>真实分叉关系。</em></h1>
+      <p>使用 024 ModuCut 的 Windows Backend Environment 作为真实场景，展示多个 Interface 一对多连接在完整布局中的分叉点、共享主干和颜色渐变。页面读取 Algorithm B 后端保存的布局；如需重新计算，可以使用下方按钮。</p>
     </section>
-    <FanoutRenderingExample />
+    <AlgorithmBComparison initialExampleId="moducut-backend-route-failure" />
   </main>;
 }
