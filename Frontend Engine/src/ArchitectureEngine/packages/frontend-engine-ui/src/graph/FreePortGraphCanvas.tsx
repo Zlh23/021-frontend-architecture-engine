@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import type { PortPoint, PortRouteSection } from "./freePortCore/routeGeometry.ts";
+import type { PortPoint } from "./freePortCore/routeGeometry.ts";
 import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
+import { buildFreePortRouteRenderPlan } from "./freePortCore/routeTreeRendering.ts";
 import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
 import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
 import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry.ts";
@@ -154,25 +155,15 @@ function colorMix(from: string, to: string, amount: number): string {
   return `color-mix(in srgb, ${from} ${100 - toPercent}%, ${to} ${toPercent}%)`;
 }
 
-function averageColor(colors: string[]): string {
-  return colors.slice(1).reduce((average, color, index) => colorMix(average, color, 1 / (index + 2)), colors[0] || "#8dd3c7");
-}
-
-function routeSectionColors(
-  edge: FreePortPortEdge, section: PortRouteSection,
+function routePieceColors(
+  edge: FreePortPortEdge, piece: { shared: boolean; targetPortId?: string },
   nodeById: Map<string, FreePortGraph["nodes"][number]>, nodeByPort: Map<string, string>,
 ): { from: string; to: string } {
   const sourceId = nodeByPort.get(edge.sourcePortId) || "";
   const sourceColor = nodeById.get(sourceId)?.color || "#8dd3c7";
   const targets = freePortEdgeTargets(edge);
   const targetColor = (portId: string | undefined) => nodeById.get(nodeByPort.get(portId || "") || "")?.color || "#8dd3c7";
-  if (targets.length > 1) {
-    const junctionColor = averageColor(targets.map(targetColor));
-    return section.role === "trunk"
-      ? { from: sourceColor, to: junctionColor }
-      : { from: junctionColor, to: targetColor(section.targetPortId || targets[0]) };
-  }
-  return { from: sourceColor, to: targetColor(section.targetPortId || targets[0]) };
+  return { from: sourceColor, to: piece.shared ? sourceColor : targetColor(piece.targetPortId || targets[0]) };
 }
 
 function gradientSegments(points: PortPoint[], from: string, to: string) {
@@ -305,9 +296,27 @@ export function FreePortGraphCanvas({
   const nodeById = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes]);
   const nodeByPort = useMemo(() => new Map(layoutGraph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node.id] as const)))), [layoutGraph.nodes]);
   const groupByPort = useMemo(() => new Map(layoutGraph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, { node, group }] as const)))), [layoutGraph.nodes]);
-  const routes = layout?.routes ?? [];
+  const routes = useMemo(() => layout?.routes ?? [], [layout]);
   const routeEdge = useMemo(() => new Map(layoutGraph.edges.map(edge => [edge.id, edge])), [layoutGraph.edges]);
   const nodeEdgeIds = useMemo(() => new Set(graph.edges.filter(isFreePortNodeEdge).map(edge => edge.id)), [graph.edges]);
+  const routeRenderPlans = useMemo(() => new Map(routes.flatMap(route => {
+    const edge = routeEdge.get(route.id);
+    if (!edge || !layout) return [];
+    const sourceId = nodeByPort.get(edge.sourcePortId) || "";
+    const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
+    const source = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
+      : sourceId && layout.bounds[sourceId] && layout.ports[edge.sourcePortId]
+        ? roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip
+        : undefined;
+    if (!source) return [];
+    let adjusted = false;
+    const sections = routeSections(route).map(section => {
+      if (adjusted || section.role !== "trunk") return section;
+      adjusted = true;
+      return { ...section, points: [source, ...section.points.slice(1)] };
+    });
+    return [[route.id, buildFreePortRouteRenderPlan({ ...route, sections }, freePortEdgeTargets(edge))] as const];
+  })), [routes, routeEdge, layout, nodeByPort, groupByPort, nodeEdgeIds, visibleGridSize]);
   const groupKnockouts = graph.containerGroups?.flatMap(group => {
     const bounds = layout?.containerGroupBounds[group.id];
     return bounds ? boundaryKnockouts(bounds, routes, 8).map(item => ({ groupId: group.id, ...item })) : [];
@@ -374,18 +383,11 @@ export function FreePortGraphCanvas({
           </g>;
         })}
         <defs>{routes.flatMap(route => {
-          const edge = routeEdge.get(route.id); if (!edge) return [];
-          const sourceId = nodeByPort.get(edge.sourcePortId)!;
-          const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
-          const source = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip;
-          let adjustedSource = false;
-          return routeSections(route).flatMap((section, sectionIndex) => {
-            const isFirstTrunk = !adjustedSource && section.role === "trunk";
-            if (isFirstTrunk) adjustedSource = true;
-            const points = isFirstTrunk ? [source, ...section.points.slice(1)] : section.points;
-            const colors = routeSectionColors(edge, section, nodeById, nodeByPort);
-            return gradientSegments(points, colors.from, colors.to).map((segment, segmentIndex) => <linearGradient key={`${route.id}:${section.id}:${segmentIndex}`} id={gradientId(route.id, sectionIndex, segmentIndex)} gradientUnits="userSpaceOnUse" x1={segment.start.x} y1={segment.start.y} x2={segment.end.x} y2={segment.end.y}>
+          const edge = routeEdge.get(route.id), plan = routeRenderPlans.get(route.id); if (!edge || !plan) return [];
+          return plan.pieces.flatMap((piece, pieceIndex) => {
+            if (piece.shared) return [];
+            const colors = routePieceColors(edge, piece, nodeById, nodeByPort);
+            return gradientSegments(piece.points, colors.from, colors.to).map((segment, segmentIndex) => <linearGradient key={`${route.id}:${piece.id}:${segmentIndex}`} id={gradientId(route.id, pieceIndex, segmentIndex)} gradientUnits="userSpaceOnUse" x1={segment.start.x} y1={segment.start.y} x2={segment.end.x} y2={segment.end.y}>
               <stop offset="0%" stopColor={segment.fromColor} /><stop offset="100%" stopColor={segment.toColor} />
             </linearGradient>);
           });
@@ -397,22 +399,15 @@ export function FreePortGraphCanvas({
         {groupKnockouts.map(item => <rect key={`group-cut:${item.groupId}:${item.key}`} data-frame-border-knockout={item.groupId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {nodeKnockouts.map(item => <rect key={`node-cut:${item.nodeId}:${item.key}`} data-node-border-knockout={item.nodeId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {routes.map(route => {
-          const edge = routeEdge.get(route.id); if (!edge) return null;
-          const sourceId = nodeByPort.get(edge.sourcePortId)!, sourcePortLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
-          const sourceTip = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourcePortLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip;
-          let sourceTrunkAdjusted = false;
-          const sections = routeSections(route).map(section => {
-            if (sourceTrunkAdjusted || section.role !== "trunk") return section;
-            sourceTrunkAdjusted = true;
-            return { ...section, points: [sourceTip, ...section.points.slice(1)] };
-          });
-          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-bidirectional={edge.bidirectional ? "true" : undefined} data-route-section-count={sections.length}>
-            {sections.flatMap((section, sectionIndex) => {
-              const colors = routeSectionColors(edge, section, nodeById, nodeByPort);
-              return gradientSegments(section.points, colors.from, colors.to).map((segment, segmentIndex) => <path key={`${section.id}:${sectionIndex}:${segmentIndex}`} className={styles.edge} d={routePath([segment.start, segment.end])} stroke={`url(#${gradientId(route.id, sectionIndex, segmentIndex)})`} data-port-edge-id={sectionIndex === 0 && segmentIndex === 0 ? route.id : undefined} data-route-section-id={section.id} data-route-points={sectionIndex === 0 && segmentIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />);
+          const edge = routeEdge.get(route.id), plan = routeRenderPlans.get(route.id); if (!edge || !plan) return null;
+          const sections = routeSections(route);
+          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-bidirectional={edge.bidirectional ? "true" : undefined} data-route-section-count={sections.length} data-route-junction-count={plan.junctions.length}>
+            {plan.pieces.flatMap((piece, pieceIndex) => {
+              const colors = routePieceColors(edge, piece, nodeById, nodeByPort);
+              if (piece.shared) return <path key={`${piece.id}:shared`} className={`${styles.edge} ${styles.sharedTrunk}`} d={routePath(piece.points)} stroke={colors.from} data-shared-trunk="true" data-route-section-id={piece.id} />;
+              return gradientSegments(piece.points, colors.from, colors.to).map((segment, segmentIndex) => <path key={`${piece.id}:${segmentIndex}`} className={styles.edge} d={routePath([segment.start, segment.end])} stroke={`url(#${gradientId(route.id, pieceIndex, segmentIndex)})`} data-port-edge-id={pieceIndex === 0 && segmentIndex === 0 ? route.id : undefined} data-route-section-id={piece.id} data-route-points={pieceIndex === 0 && segmentIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />);
             })}
-            {route.junctions?.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
+            {plan.junctions.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
           </g>;
         })}
         {routes.flatMap(route => {

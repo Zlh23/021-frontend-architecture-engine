@@ -15,6 +15,7 @@
 .port { cursor: pointer; }
 .port:focus-visible, .node:focus-visible { outline: 2px solid #8dc6dc; outline-offset: 2px; }
 .edge { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sharedTrunk { stroke-width: 3px; }
 .junction { fill: #e5f1f5; stroke: #18242c; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .groupLabel { fill: #a9c1ce; font: 650 12px system-ui, sans-serif; }
 .copyMenu { position: absolute; z-index: 5; display: grid; min-width: 224px; gap: 3px; padding: 5px; border: 1px solid #405563; border-radius: 7px; background: #17232c; box-shadow: 0 8px 24px #0009; }
