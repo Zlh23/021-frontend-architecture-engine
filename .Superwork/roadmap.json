@@ -78,7 +78,7 @@
             "021 Algorithm B 页面在 720×360 固定视口加载复现图，显示修复后的端口次序和新布局指标。",
             "021 类型检查通过。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [
             {
               "kind": "feature",
@@ -92,7 +92,9 @@
               "id": "architecture-engine"
             }
           ],
-          "acceptanceEvidence": []
+          "acceptanceEvidence": [
+            "2026-12-17，021 本机工作区提交 9ea8c6029606d3743f5815af0cd208dd0bf898d8。复现示例 moducut-windows-backend（7 节点、9 条关系）在 021 Node 服务 v80 中从 4 处交叉降至 3 处；PlaybackSession 的素材目录与时间线渲染输入端口已换序，目标分支不交叉。总线长 4,387 px、折弯 19、图边界 837.683×556.546，与硬约束验收全通过；9 条关系均保留。Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，固定视口 720×360。npm run typecheck 通过；自动化测试未运行。"
+          ]
         }
       ]
     }
