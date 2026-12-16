@@ -10,7 +10,8 @@ import { buildAlgorithmBExamples } from "../src/app/algorithmBExamples.shared.mj
 test("024 ModuCut Windows Backend failure fixture preserves the full 021 topology", async () => {
   const project = JSON.parse(await readFile(new URL("./fixtures/project-graph-019.json", import.meta.url), "utf8"));
   const fixture = JSON.parse(await readFile(new URL("./fixtures/moducut-backend-route-failure.json", import.meta.url), "utf8"));
-  const sample = buildAlgorithmBExamples(project, measureFreePortNodeSize, fixture)
+  const capturedBackend = JSON.parse(await readFile(new URL("./fixtures/superwork-backend-019.json", import.meta.url), "utf8"));
+  const sample = buildAlgorithmBExamples(project, measureFreePortNodeSize, fixture, capturedBackend)
     .find(item => item.id === "moducut-backend-route-failure");
 
   assert.ok(sample, "the exact failure fixture appears in the Algorithm B selector");

@@ -25,8 +25,8 @@ function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: {
       <div><dt>节点间距</dt><dd>{layout.geometryChecks.pairwiseClear ? "通过" : "失败"}</dd></div>
       <div><dt>连线避开 Node</dt><dd>{layout.geometryChecks.routesClearOfNodes === false ? "失败" : "通过"}</dd></div>
       <div><dt>连线间距</dt><dd>{layout.geometryChecks.laneClean ? "通过" : "失败"}</dd></div>
-      <div><dt>平行路线重叠</dt><dd>{layout.geometryChecks.noParallelRouteOverlap === false ? "失败" : "无"}</dd></div>
-      <div><dt>每对路线交点</dt><dd>{layout.geometryChecks.atMostOneIntersectionPerPair === false ? "超过一个" : "至多一个"}</dd></div>
+      <div><dt>平行路线重叠</dt><dd>{layout.geometryChecks.noParallelRouteOverlap === undefined ? "—" : layout.geometryChecks.noParallelRouteOverlap ? "无" : "失败"}</dd></div>
+      <div><dt>每对路线交点</dt><dd>{layout.geometryChecks.atMostOneIntersectionPerPair === undefined ? "—" : layout.geometryChecks.atMostOneIntersectionPerPair ? "至多一个" : "超过一个"}</dd></div>
       <div><dt>端口文字 / 正交</dt><dd>{layout.geometryChecks.portLabelsClean ? "通过" : "失败"} / {layout.geometryChecks.orthogonal ? "通过" : "失败"}</dd></div>
       <div><dt>Group 边界</dt><dd>{layout.geometryChecks.groupBoundaryClean === false ? "失败" : "通过"}</dd></div>
       <div><dt>外部 Node 留在 Group 外</dt><dd>{layout.geometryChecks.nodesOutsideGroups === false ? "失败" : "通过"}</dd></div>
@@ -93,33 +93,49 @@ export function AlgorithmBComparison({ initialExampleId }: { initialExampleId?: 
   // Do not render the previous environment's snapshot against the newly
   // selected graph during the render before the clearing effect runs.
   const visibleRun = runResult?.exampleId === selected ? runResult : null;
+  const index = algorithmBExamples.indexOf(example);
+  const count = algorithmBExamples.length;
+  const layout = visibleRun?.backend.result.optimized;
+  function choose(id: string) {
+    if (id === selected) return;
+    abortRef.current?.abort();
+    setSelected(id);
+    if (window.location.pathname === "/algorithm-b") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("example", id);
+      window.history.replaceState(null, "", url);
+    }
+  }
   const backendSnapshot = visibleRun ? { key: snapshotKey, result: visibleRun.backend.result } : null;
   return <article className={`${styles.graphCard} ${styles.algorithmBCard}`}>
     <header className={styles.algorithmBHeader}>
-      <div><span>FREEPORT LAYOUT / ALGORITHM B</span><h3>Node.js 候选搜索与精确路由</h3>
-        <p>Algorithm B 在 Node.js Worker 中生成和筛选节点位置候选，再由共享的 TypeScript 精确路由器检查完整布局。</p>
-      </div>
+      <div><span>示例 {index + 1} / {count}</span><h3>{example.label}</h3></div>
       <div className={styles.algorithmBControls}>
-        <label>019 环境<select value={selected} onChange={event => setSelected(event.target.value as typeof selected)} disabled={running}>{algorithmBExamples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <button type="button" onClick={run} disabled={running}>{running ? "Algorithm B 正在搜索…" : "重新计算布局"}</button>
+        <button type="button" onClick={() => choose(algorithmBExamples[(index + count - 1) % count].id)}>上一张</button>
+        <select aria-label="布局示例" value={selected} onChange={event => choose(event.target.value)}>
+          {algorithmBExamples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+        <button type="button" onClick={() => choose(algorithmBExamples[(index + 1) % count].id)}>下一张</button>
+        <button type="button" onClick={run} disabled={running}>{running ? "计算中…" : "重新加载"}</button>
       </div>
     </header>
     {running && progress ? <p className={styles.algorithmBNotice}>{progress}</p> : null}
     {error ? <p className={styles.algorithmBError} role="alert">{error}</p> : null}
-    {visibleRun ? <div className={styles.algorithmBResults}>
-      <section className={styles.algorithmBCandidate}>
-        <header><strong>Algorithm B · Node.js 后端布局</strong><span>{visibleRun.backend.gpuCandidates.toLocaleString()} 候选</span></header>
-        <p className={styles.algorithmBNotice}>候选评分：{visibleRun.backend.gpuDevice} · Node.js 服务端负责任务、队列与缓存；候选评分和精确路由均在后台 Worker 中执行，前端只读取布局快照。</p>
+    {visibleRun && layout ? <section className={styles.algorithmBCandidate}>
+      <div className={styles.algorithmBGraph}>
+        <FreePortGraphCanvas key={selected} graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} Algorithm B layout`} />
+      </div>
+      <div className={styles.layoutSummary}>
+        <span>{example.graph.nodes.length} 个节点</span><span>{example.graph.edges.length} 条关系</span>
+        <span>{layout.crossings} 处交叉</span><span>{layout.quality?.bends} 个折弯</span>
+        <span>总线长 {layout.totalLength?.toLocaleString()} px</span>
+        <strong>{visibleRun.backend.hardValid ? "几何验收通过" : "几何验收失败"}</strong>
+      </div>
+      <details className={styles.layoutDetails}>
+        <summary>查看验收明细与计算耗时</summary>
         <Metrics result={visibleRun.backend.result} elapsed={visibleRun.backend.elapsedMs} workMeta={visibleRun.backend} showGpu />
-        <div className={styles.algorithmBDetailGrid}>
-          <div className={styles.algorithmBGraph}>
-            <FreePortGraphCanvas graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} Algorithm B layout`} />
-          </div>
-          <aside className={styles.algorithmBTimings} aria-label="布局计算步骤与耗时">
-            <AlgorithmStageTimings stages={visibleRun.backend.stageTimings} />
-          </aside>
-        </div>
-      </section>
-    </div> : null}
+        {visibleRun.backend.stageTimings?.length ? <AlgorithmStageTimings stages={visibleRun.backend.stageTimings} /> : null}
+      </details>
+    </section> : null}
   </article>;
 }

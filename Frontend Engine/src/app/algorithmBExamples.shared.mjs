@@ -152,11 +152,11 @@ function moducutBackendFixtureGraph(fixture, measureNodeSize) {
   return environmentGraph(graph, fixture.sourceEnvironment.id, measureNodeSize);
 }
 
-export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture) {
+export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture, capturedBackend) {
   const backend = environmentGraph(graph, "backend", measureNodeSize);
   const frontend = environmentGraph(graph, "frontend", measureNodeSize);
   const projectExamples = [
-    { id: "backend", label: "Backend · 019 Superwork", graph: backend },
+    { id: "backend", label: "Backend · 019 历史样例（9 条关系）", graph: backend },
     { id: "backend-core", label: "Backend 核心关系 · 019 Superwork", graph: withoutOptionalPeers(backend, ["GitHub 历史版本服务", "可选 Embedding 服务"], measureNodeSize) },
     { id: "backend-github-only", label: "Backend · 仅 GitHub 服务", graph: withoutOptionalPeers(backend, ["可选 Embedding 服务"], measureNodeSize) },
     { id: "backend-embedding-only", label: "Backend · 仅 Embedding 服务", graph: withoutOptionalPeers(backend, ["GitHub 历史版本服务"], measureNodeSize) },
@@ -165,6 +165,7 @@ export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture) 
   ];
   const moducutBackend = moducutBackendFixtureGraph(moducutFixture, measureNodeSize);
   return [
+    { id: "superwork-backend-live", label: "019 Superwork · Backend 实际输入（10 条关系）", graph: capturedBackend },
     ...projectExamples,
     { id: "moducut-backend-route-failure", label: "024 ModuCut · Windows Backend 路由复现", graph: moducutBackend },
     ...buildRandomAlgorithmBExamples(measureNodeSize),

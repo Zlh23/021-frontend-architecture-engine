@@ -15,7 +15,7 @@ const cacheFormats = {
   B: "algorithm-b-node-job-v1",
 };
 const algorithmCacheVersions = {
-  B: "algorithm-b-node-forward-fanout-normalization-v66",
+  B: "algorithm-b-node-components-v69",
 };
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");
@@ -31,7 +31,8 @@ const { buildAlgorithmBExamples, algorithmBExampleSearch } = await import(path.j
 const { measureFreePortNodeSize } = await import(path.join(frontendRoot, "src", "ArchitectureEngine", "packages", "frontend-engine-ui", "src", "graph", "freePortCore", "freePortNodeSize.mjs"));
 const projectGraphFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "project-graph-019.json"), "utf8"));
 const moducutFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "moducut-backend-route-failure.json"), "utf8"));
-const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize, moducutFixture).map(example => {
+const capturedBackend = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "superwork-backend-019.json"), "utf8"));
+const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize, moducutFixture, capturedBackend).map(example => {
   const layoutRequest = { contractVersion: 1, graph: example.graph, options: algorithmBExampleSearch };
   return { id: example.id, label: example.label, graph: example.graph, options: algorithmBExampleSearch, request: layoutRequest, hash: requestHash(layoutRequest) };
 });
