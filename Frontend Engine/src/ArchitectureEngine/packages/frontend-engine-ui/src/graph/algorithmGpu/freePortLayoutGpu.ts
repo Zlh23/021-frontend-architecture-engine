@@ -1,3 +1,4 @@
+import { tighten } from "./constraintPacking.ts";
 import { topologyPlacements } from "./topologySearch.ts";
 import { refinePortAlignment } from "./portAlignment.ts";
 import { DEFAULT_FREE_PORT_SPACING, MIN_NODE_GAP_FOR_ROUTING, freePortEdgeTargets, isFreePortNodeEdge, isFreePortNodeEdgeAnchorGroup, resolveFreePortGraph } from "../freePortCore/freePortGraph.ts";
@@ -333,7 +334,10 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    const finalRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));checked+=finalRoutes.evaluated;if(valid(finalRoutes.candidate)&&rank(finalRoutes.candidate,spacing)<rank(best,spacing))best=finalRoutes.candidate;
    if(rank(best,spacing)<lastPublishedScore)publish(best,"最终交叉冲突复查");
  }
- const remaining = Math.max(0, (options.maxCompactionEvaluations ?? Infinity) - compacted.evaluated);
+ const packed = tighten(graph, best, spacing, rank, Math.max(0, (options.maxCompactionEvaluations ?? 192) - compacted.evaluated), deadlineReached);
+ checked += packed.evaluated;
+ publish(packed.candidate, "约束收缩");
+ const remaining = Math.max(0, (options.maxCompactionEvaluations ?? Infinity) - compacted.evaluated - packed.evaluated);
  const aligned = refinePortAlignment(graph, best, spacing, c => rank(c, spacing), Math.min(96, remaining), deadlineReached);
  checked += aligned.evaluated;
  if (aligned.candidate !== best) publish(aligned.candidate, "端口对齐");

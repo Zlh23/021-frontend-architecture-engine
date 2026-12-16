@@ -15,7 +15,7 @@ const cacheFormats = {
   B: "algorithm-b-node-job-v1",
 };
 const algorithmCacheVersions = {
-  B: "algorithm-b-node-components-v69",
+  B: "algorithm-b-node-packing-v70",
 };
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");
@@ -32,7 +32,8 @@ const { measureFreePortNodeSize } = await import(path.join(frontendRoot, "src", 
 const projectGraphFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "project-graph-019.json"), "utf8"));
 const moducutFixture = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "moducut-backend-route-failure.json"), "utf8"));
 const capturedBackend = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "superwork-backend-019.json"), "utf8"));
-const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize, moducutFixture, capturedBackend).map(example => {
+const denseBackend = JSON.parse(await readFile(path.join(frontendRoot, "Test", "fixtures", "moducut-windows-backend.json"), "utf8"));
+const exampleCatalog = buildAlgorithmBExamples(projectGraphFixture, measureFreePortNodeSize, moducutFixture, capturedBackend, denseBackend).map(example => {
   const layoutRequest = { contractVersion: 1, graph: example.graph, options: algorithmBExampleSearch };
   return { id: example.id, label: example.label, graph: example.graph, options: algorithmBExampleSearch, request: layoutRequest, hash: requestHash(layoutRequest) };
 });
@@ -98,7 +99,7 @@ async function seedExampleJobs() {
     records.set(example.hash, record);
     pending.push({ kind: "layout", id: ++commandSequence, hash: example.hash, request: example.request });
   }
-  const reproductionHash = exampleCatalog.find(example => example.id === "moducut-backend-route-failure")?.hash;
+  const reproductionHash = exampleCatalog.find(example => example.id === "moducut-windows-backend")?.hash;
   if (reproductionHash) pending.sort((a, b) => Number(b.hash === reproductionHash) - Number(a.hash === reproductionHash));
   void pump();
 }

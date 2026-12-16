@@ -24,9 +24,9 @@
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-1.3",
-      "summary": "分叉线样式",
-      "overview": "alpha-1.2 已发布，完成 024 Backend 多交点计数与布局压缩搜索修复。当前为 alpha-1.3，继续处理下列尚未完成的组件与布局任务。",
+      "tag": "alpha-1.5",
+      "summary": "持续改进节点图布局",
+      "overview": "alpha-1.4 已发布，完成全图拓扑优先布局搜索、真实 019 Backend 失败图复现与可行解验证。下一版本继续处理未完成的前端架构任务。",
       "milestoneIds": [
         "frontend-engine-direction",
         "readable-free-port-layout",
@@ -34,71 +34,15 @@
       ],
       "tasks": [
         {
-          "id": "fanout-junction-and-shared-trunk-rendering",
-          "title": "准确标记多级分叉点并区分共享主干",
-          "details": "修正 Algorithm B 一对多关系的完整路线树选点与渲染。布局阶段联合评估源主干和各目标分支；不得让分支沿主干反向重走，遇到障碍需比较可行绕行及节点布局，而不能无条件接受回头路线。标记只对应同一关系中真实的分流顶点：两个目标分出一条支路时一个点，多处分流时每处一个点。共享主干保持来源颜色并加粗，渐变从每个真实分叉点开始。使用 024 ModuCut Windows Backend 真实图通过新算法缓存版本重新计算并在 021 前端验收。",
-          "milestoneIds": [
-            "frontend-engine-direction"
-          ],
-          "acceptanceCriteria": [
-            "Algorithm B 对每个一对多关系联合评估候选分叉位置与完整分支树；独立目标路径的共同前缀只作为基准候选，不能作为唯一选点规则。",
-            "选点按整棵树的总路线长度、转折和交叉代价比较，任何候选均通过既有 Node、Group、端口和线距硬约束。",
-            "真实路由树中每个出度至少为 2 的分叉顶点各显示一个 junction 点；不同位置分叉必须分别标记。",
-            "共享主干以加粗线宽绘制并保持发送方颜色；颜色只从各自分叉点开始渐变到目标 Node。",
-            "后端 Algorithm B 缓存版本随路由算法变更更新；024 ModuCut Windows Backend 输入使用新版本重新计算，页面不显示旧布局缓存。",
-            "在 021 实际前端查看 024 ModuCut 真实 Environment 图，确认分叉点位置、共享主干样式、路线转折以及完整布线均正确。",
-            "同一 fan-out route 的 marker 数量严格等于真实分流顶点数；两个目标的一处分流只显示一个 marker，不得把同一支路的方向反转或重复覆盖误判成第二处分流。",
-            "真实 Environment 页面检查每个 fan-out 路由的源、目标、marker 坐标和路径方向；当固定节点位置造成回头绕行时，评分必须优先选择不回头的可行树，若障碍确实迫使绕行则选总回退距离最小的路线。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [],
-          "testTargets": [],
-          "acceptanceEvidence": [
-            "在 021 Algorithm B 分叉验收页重算并目视确认：应用日志写入操作的三目标关系显示两个独立真实分叉点；时间线渲染操作的两目标关系仍显示一个分叉点。新布局硬几何验收通过，交叉数 2，总耗时 471.81 秒。npm run typecheck 与 git diff --check 通过。"
-          ]
-        },
-        {
-          "id": "align-connected-nodes-and-ports",
-          "title": "让 Algorithm B 按真实端口和邻接关系优化排列",
-          "details": "在共享 TypeScript 引擎中增加基于拓扑或实际端口的对齐候选，经精确路由与硬几何复核后择优，更新缓存标识。以现有 Node.js 示例对照原版。",
-          "milestoneIds": [
-            "readable-free-port-layout"
-          ],
-          "acceptanceCriteria": [
-            "保留 18px 基准、正交避障、组边界和分叉语义，新增自动化回归并通过类型检查。",
-            "同图同参数比较至少两个示例，交叉不增加，至少一例减少转折或线长，浏览器核查实际画布。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "architecture-engine",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "2026-12-16T11:04:34.172Z · Linux Node 24.20.0，HEAD 09cb895 加工作区改动，源码快照 f0423f2f5848b333f42321d1b83d7c44137875ef7f7469d42072f2227c53f860。本地 npm test 38/38、独立 ModuCut 回归 6/6、类型检查及新增模块/测试和示例页 ESLint 通过。项目测试目录为空，Superwork 自动状态仍为 untested。",
-            "同输入 seed 90210、18px、512×6、每轮 8 个入围，原版共享引擎对比新版 Node.js Worker。019 Frontend 折弯 18→9、总长 1128→828，Frontend 核心图 7→7、750→750。四个结果均 0 交叉、硬几何通过，分叉均保留主干及两条分支。",
-            "浏览器 Chromium 1660×1150，/algorithm-b?example=frontend 和 frontend-core 真实服务已显示结果，Frontend 原版以同图旧引擎快照回放。截图 /home/zlh/.codex/visualizations/2026/12/16/01a27e7e-fb95-7112-9865-03852ad35549/ 下 before.png、after.png、core.png。ModuCut 既有快照单独试算对齐阶段未改善，不计入两图全流程对比。"
-          ]
-        },
-        {
-          "id": "optimize-graph-wide-placement",
-          "title": "重构 Algorithm B 的全图搜索并验收完整示例库",
-          "details": "在共享引擎中联合搜索拓扑排列、端口次序和正交路径，用精确布线择优，控制重复计算。保持 Node.js 服务与硬约束，预热并打开示例页。",
+          "id": "compact-to-constraints",
+          "title": "按节点避让约束直接收紧全图",
+          "details": "按轴计算节点可移动边界，联合压缩多个空隙，精确重布线验收。",
           "milestoneIds": [
             "graph-layout-quality"
           ],
           "acceptanceCriteria": [
-            "全部 13 个内置样例在实际后端生成完整布局，检查硬几何、分叉、交叉、折弯和占地。",
-            "用真实图对照上一轮，改善整体可读性，自动测试与类型检查通过。",
-            "浏览器实际切换示例并保留可查看的页面。"
+            "024 Windows Backend 附件同输入占地和总线长下降，交叉不增加，分叉与硬约束通过。",
+            "019 Backend 保持零交叉。"
           ],
           "status": "completed",
           "relatedDocuments": [
@@ -115,40 +59,7 @@
             }
           ],
           "acceptanceEvidence": [
-            "2026-12-16T12:49:53.611Z Linux Node 24.20.0，021 HEAD 09cb895 加工作区修改，源码快照 4b4ca2ca2ec12458c4e6ba4e119600472d15c308ab045bb75bab290d112762d6。本地 npm test 42/42、ModuCut 独立回归 6/6、typecheck 和所改算法及页面 ESLint 通过。Superwork 目录未登记自动测试。",
-            "021 Node.js 后端生成全部 14 个样例。Chromium 1360×890 逐张核对节点、完整关系、分叉目标和硬几何，13 张零交叉，ModuCut 2 处。上一张、下一张、选择和刷新通过。与上一轮对比，Frontend 核心图总长 750→469，完整 Frontend 总长 828→1014、折弯 9→8。Chrome 保留真实输入预览。"
-          ]
-        },
-        {
-          "id": "reproduce-live-superwork-backend",
-          "title": "捕获并解决 019 Backend 十条关系的全图布局失败",
-          "details": "通过 019 实际项目 API 和生产适配器取得 Worker 输入，核对失败任务身份。将图作为 021 独立回归示例，优化双向依赖、分组与外部节点的可行布局搜索。",
-          "milestoneIds": [
-            "graph-layout-quality"
-          ],
-          "acceptanceCriteria": [
-            "原输入与失败缓存键一致，复现原算法无完整路由。",
-            "021 真实后端按原参数完成全部 10 条关系，硬几何通过，保持图输入不变。",
-            "在 021 页面可直接查看和切换，加入自动化回归。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "architecture-engine",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "architecture-engine"
-            }
-          ],
-          "acceptanceEvidence": [
-            "2026-12-16T12:49:53.611Z Linux Node 24.20.0，021 HEAD 09cb895 加工作区修改，源码快照 4b4ca2ca2ec12458c4e6ba4e119600472d15c308ab045bb75bab290d112762d6。本地 npm test 42/42、ModuCut 独立回归 6/6、typecheck 和所改算法及页面 ESLint 通过。Superwork 目录未登记自动测试。",
-            "019 项目 API 加生产适配器导出的图与失败状态缓存键匹配。021 原版完整错误字符串与 019 一致，108 个位置可行候选、38 次精确路由、0 个完整解。输入保存至 Test/fixtures/superwork-backend-019.json。",
-            "同参数 021 后端 ba80adabdac4e1e98698930bbb4ed76925c1b0993ffeeee61989b2309d6bbf1a，3.82 秒、8 节点、10 条关系、0 交叉、硬几何全部通过。Test/topology-search.test.mjs 验证随机评分前已获得可行解。Chrome 实际打开 /algorithm-b?example=superwork-backend-live。未更新 019 内置依赖。"
+            "2026-12-16 本机 021 工作区 d92153692471，Node 服务示例 896af1c0b807，Chrome /algorithm-b?example=moducut-windows-backend。原图输入逐项一致，面积 1193390→606716，线长 8979→6090，交叉 4，折弯 28，9 条关系源和全部分支端点及硬约束通过。typecheck、缓存与拓扑测试 5/5 通过，019 Backend 保持零交叉。"
           ]
         }
       ]

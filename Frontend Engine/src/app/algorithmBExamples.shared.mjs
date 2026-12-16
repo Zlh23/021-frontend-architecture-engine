@@ -152,7 +152,7 @@ function moducutBackendFixtureGraph(fixture, measureNodeSize) {
   return environmentGraph(graph, fixture.sourceEnvironment.id, measureNodeSize);
 }
 
-export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture, capturedBackend) {
+export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture, capturedBackend, denseBackend) {
   const backend = environmentGraph(graph, "backend", measureNodeSize);
   const frontend = environmentGraph(graph, "frontend", measureNodeSize);
   const projectExamples = [
@@ -167,6 +167,7 @@ export function buildAlgorithmBExamples(graph, measureNodeSize, moducutFixture, 
   return [
     { id: "superwork-backend-live", label: "019 Superwork · Backend 实际输入（10 条关系）", graph: capturedBackend },
     ...projectExamples,
+    ...(denseBackend ? [{ id: "moducut-windows-backend", label: "024 ModuCut · Windows Backend（7 节点收缩）", graph: denseBackend }] : []),
     { id: "moducut-backend-route-failure", label: "024 ModuCut · Windows Backend 路由复现", graph: moducutBackend },
     ...buildRandomAlgorithmBExamples(measureNodeSize),
   ];

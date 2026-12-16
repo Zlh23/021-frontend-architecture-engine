@@ -1,0 +1,261 @@
+{
+  "nodes": [
+    {
+      "id": "domain:application-logging",
+      "label": "ApplicationLogging",
+      "color": "#c6f36b",
+      "width": 160,
+      "height": 70,
+      "groups": [
+        {
+          "id": "outputs:domain%3Aapplication-logging",
+          "portIds": [
+            "out:domain%3Aapplication-logging:interface%3Aapplication-log-http-api",
+            "out:domain%3Aapplication-logging:interface%3Aapplication-log-write"
+          ],
+          "portLabels": {
+            "out:domain%3Aapplication-logging:interface%3Aapplication-log-http-api": "日志API",
+            "out:domain%3Aapplication-logging:interface%3Aapplication-log-write": "日志写入"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ],
+      "containerGroupId": "windows-backend"
+    },
+    {
+      "id": "domain:media-library",
+      "label": "MediaLibrary",
+      "color": "#3b82f6",
+      "width": 126,
+      "height": 92,
+      "groups": [
+        {
+          "id": "outputs:domain%3Amedia-library",
+          "portIds": [
+            "out:domain%3Amedia-library:interface%3Amedia-library-http-api",
+            "out:domain%3Amedia-library:interface%3Amedia-catalog-operations",
+            "out:domain%3Amedia-library:interface%3Asubtitle-document-operations"
+          ],
+          "portLabels": {
+            "out:domain%3Amedia-library:interface%3Amedia-library-http-api": "素材选择",
+            "out:domain%3Amedia-library:interface%3Amedia-catalog-operations": "素材目录",
+            "out:domain%3Amedia-library:interface%3Asubtitle-document-operations": "字幕处理"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ],
+      "containerGroupId": "windows-backend"
+    },
+    {
+      "id": "domain:playback-session",
+      "label": "PlaybackSession",
+      "color": "#8b5cf6",
+      "width": 143,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:domain%3Aplayback-session",
+          "portIds": [
+            "out:domain%3Aplayback-session:interface%3Aplayback-session-http-api"
+          ],
+          "portLabels": {
+            "out:domain%3Aplayback-session:interface%3Aplayback-session-http-api": "播放会话"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Aplayback-session",
+          "portIds": [
+            "in:domain%3Aplayback-session:call%3Amedia-catalog-operations%3Aplayback-session",
+            "in:domain%3Aplayback-session:call%3Aapplication-log-write%3Aplayback-session",
+            "in:domain%3Aplayback-session:call%3Amedia-engine-operations%3Aplayback-session"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "windows-backend"
+    },
+    {
+      "id": "domain:project-core",
+      "label": "ProjectCore",
+      "color": "#4e9cfa",
+      "width": 118,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:domain%3Aproject-core",
+          "portIds": [
+            "out:domain%3Aproject-core:interface%3Aproject-http-api"
+          ],
+          "portLabels": {
+            "out:domain%3Aproject-core:interface%3Aproject-http-api": "项目API"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Aproject-core",
+          "portIds": [
+            "in:domain%3Aproject-core:call%3Amedia-catalog-operations%3Aproject-core",
+            "in:domain%3Aproject-core:call%3Aapplication-log-write%3Aproject-core",
+            "in:domain%3Aproject-core:call%3Amedia-engine-operations%3Aproject-core",
+            "in:domain%3Aproject-core:call%3Aeffect-provider-operations%3Aproject-core"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "windows-backend"
+    },
+    {
+      "id": "domain:timeline-engine",
+      "label": "TimelineEngine",
+      "color": "#f97316",
+      "width": 132,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:domain%3Atimeline-engine",
+          "portIds": [
+            "out:domain%3Atimeline-engine:interface%3Amedia-engine-operations"
+          ],
+          "portLabels": {
+            "out:domain%3Atimeline-engine:interface%3Amedia-engine-operations": "时间线渲染"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Atimeline-engine",
+          "portIds": [
+            "in:domain%3Atimeline-engine:call%3Asubtitle-document-operations%3Atimeline-engine",
+            "in:domain%3Atimeline-engine:call%3Aapplication-log-write%3Atimeline-engine",
+            "in:domain%3Atimeline-engine:call%3Aeffect-provider-operations%3Atimeline-engine"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "windows-backend"
+    },
+    {
+      "id": "peer-environment:linux-frontend",
+      "label": "Linux 前端",
+      "color": "var(--color-distribution-1)",
+      "width": 108,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-environment%3Alinux-frontend",
+          "portIds": [
+            "in:peer-environment%3Alinux-frontend:boundary%3Aproject-http-api",
+            "in:peer-environment%3Alinux-frontend:boundary%3Aapplication-log-http-api",
+            "in:peer-environment%3Alinux-frontend:boundary%3Amedia-library-http-api",
+            "in:peer-environment%3Alinux-frontend:boundary%3Aplayback-session-http-api"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-environment:windows-effects",
+      "label": "Windows 效果环境",
+      "color": "var(--color-distribution-3)",
+      "width": 154,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:peer-environment%3Awindows-effects",
+          "portIds": [
+            "out:peer-environment%3Awindows-effects:provided%3Aeffect-provider-operations"
+          ],
+          "portLabels": {
+            "out:peer-environment%3Awindows-effects:provided%3Aeffect-provider-operations": "效果适配"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "domain-call:project-http-api:web-frontend",
+      "label": "项目API",
+      "sourcePortId": "out:domain%3Aproject-core:interface%3Aproject-http-api",
+      "targetPortId": "in:peer-environment%3Alinux-frontend:boundary%3Aproject-http-api"
+    },
+    {
+      "id": "domain-call:application-log-http-api:web-frontend",
+      "label": "日志API",
+      "sourcePortId": "out:domain%3Aapplication-logging:interface%3Aapplication-log-http-api",
+      "targetPortId": "in:peer-environment%3Alinux-frontend:boundary%3Aapplication-log-http-api"
+    },
+    {
+      "id": "domain-call:media-library-http-api:web-frontend",
+      "label": "素材选择",
+      "sourcePortId": "out:domain%3Amedia-library:interface%3Amedia-library-http-api",
+      "targetPortId": "in:peer-environment%3Alinux-frontend:boundary%3Amedia-library-http-api"
+    },
+    {
+      "id": "domain-call:playback-session-http-api:web-frontend",
+      "label": "播放会话",
+      "sourcePortId": "out:domain%3Aplayback-session:interface%3Aplayback-session-http-api",
+      "targetPortId": "in:peer-environment%3Alinux-frontend:boundary%3Aplayback-session-http-api"
+    },
+    {
+      "id": "fanout:domain-call:media-catalog-operations:project-core",
+      "label": "素材目录",
+      "sourcePortId": "out:domain%3Amedia-library:interface%3Amedia-catalog-operations",
+      "targetPortIds": [
+        "in:domain%3Aproject-core:call%3Amedia-catalog-operations%3Aproject-core",
+        "in:domain%3Aplayback-session:call%3Amedia-catalog-operations%3Aplayback-session"
+      ]
+    },
+    {
+      "id": "domain-call:subtitle-document-operations:timeline-engine",
+      "label": "字幕处理",
+      "sourcePortId": "out:domain%3Amedia-library:interface%3Asubtitle-document-operations",
+      "targetPortId": "in:domain%3Atimeline-engine:call%3Asubtitle-document-operations%3Atimeline-engine"
+    },
+    {
+      "id": "fanout:domain-call:application-log-write:project-core",
+      "label": "日志写入",
+      "sourcePortId": "out:domain%3Aapplication-logging:interface%3Aapplication-log-write",
+      "targetPortIds": [
+        "in:domain%3Aproject-core:call%3Aapplication-log-write%3Aproject-core",
+        "in:domain%3Aplayback-session:call%3Aapplication-log-write%3Aplayback-session",
+        "in:domain%3Atimeline-engine:call%3Aapplication-log-write%3Atimeline-engine"
+      ]
+    },
+    {
+      "id": "fanout:domain-call:media-engine-operations:project-core",
+      "label": "时间线渲染",
+      "sourcePortId": "out:domain%3Atimeline-engine:interface%3Amedia-engine-operations",
+      "targetPortIds": [
+        "in:domain%3Aproject-core:call%3Amedia-engine-operations%3Aproject-core",
+        "in:domain%3Aplayback-session:call%3Amedia-engine-operations%3Aplayback-session"
+      ]
+    },
+    {
+      "id": "fanout:boundary-call:effect-provider-operations:project-core",
+      "label": "效果适配",
+      "sourcePortId": "out:peer-environment%3Awindows-effects:provided%3Aeffect-provider-operations",
+      "targetPortIds": [
+        "in:domain%3Aproject-core:call%3Aeffect-provider-operations%3Aproject-core",
+        "in:domain%3Atimeline-engine:call%3Aeffect-provider-operations%3Atimeline-engine"
+      ]
+    }
+  ],
+  "containerGroups": [
+    {
+      "id": "windows-backend",
+      "label": "Windows 后端"
+    }
+  ]
+}
