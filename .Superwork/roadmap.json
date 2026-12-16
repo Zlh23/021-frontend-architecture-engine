@@ -36,13 +36,15 @@
         {
           "id": "compact-to-constraints",
           "title": "按节点避让约束直接收紧全图",
-          "details": "按轴计算节点可移动边界，联合压缩多个空隙，精确重布线验收。",
+          "details": "继续针对 024 Windows Backend 精确输入压缩布局；扩展联合状态搜索，突破严格贪心与单轴投影造成的停滞。",
           "milestoneIds": [
             "graph-layout-quality"
           ],
           "acceptanceCriteria": [
-            "024 Windows Backend 附件同输入占地和总线长下降，交叉不增加，分叉与硬约束通过。",
-            "019 Backend 保持零交叉。"
+            "同一 024 Windows Backend 输入、间距和硬约束下，占地面积低于 606,716；九条关系源及全部分叉终点保留。",
+            "交叉数不高于 4，节点与 Group 边界硬约束通过。",
+            "在 720×360 固定前端视口实际展示新布局。",
+            "021 类型检查通过；在 019 Backend 输入上保持零交叉。"
           ],
           "status": "completed",
           "relatedDocuments": [
@@ -59,7 +61,8 @@
             }
           ],
           "acceptanceEvidence": [
-            "2026-12-16 本机 021 工作区 d92153692471，Node 服务示例 896af1c0b807，Chrome /algorithm-b?example=moducut-windows-backend。原图输入逐项一致，面积 1193390→606716，线长 8979→6090，交叉 4，折弯 28，9 条关系源和全部分支端点及硬约束通过。typecheck、缓存与拓扑测试 5/5 通过，019 Backend 保持零交叉。"
+            "2026-12-16 本机 021 工作区 d92153692471，Node 服务示例 896af1c0b807，Chrome /algorithm-b?example=moducut-windows-backend。原图输入逐项一致，面积 1193390→606716，线长 8979→6090，交叉 4，折弯 28，9 条关系源和全部分支端点及硬约束通过。typecheck、缓存与拓扑测试 5/5 通过，019 Backend 保持零交叉。",
+            "2026-12-16 本机 021 当前源码（Algorithm B cache v78），024 ModuCut Windows Backend 精确输入，经 Node.js 候选评分与精确路由：图 bounds 837.683×556.546，占地 466,209（此前 606,716，下降约 23.2%）；总线长 4,309（此前 6,090）；折弯 19（此前 28）；交叉保持 4；9 条关系全部存在，分叉共享路由完整；hardValid=true。浏览器 Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，画布固定 720×360，几何验收通过。021 `npm run typecheck` 通过。019 `superwork-backend-live` 同 Node 评分器直接运行：8 节点、10 关系、0 交叉，hardValid=true（2026-12-16）。"
           ]
         }
       ]

@@ -138,8 +138,8 @@
 @media (max-width: 1100px) { .algorithmBDetailGrid { grid-template-columns: minmax(0,1fr); } .algorithmBTimings { position: static; } }
 
 .layoutGallery { gap: 18px; padding-inline: clamp(12px, 3vw, 48px); }
-.algorithmBGraph { width: 100%; }
-.algorithmBGraph > section { height: clamp(360px, calc(100svh - 300px), 860px); max-height: none; }
+.algorithmBGraph { width: 720px; min-width: 720px; }
+.algorithmBGraph > section { box-sizing: border-box; width: 720px; height: 360px; min-height: 360px; max-height: 360px; flex: 0 0 360px; }
 .algorithmBControls button,.algorithmBControls select { font-size: 12px; min-height: 36px; }
 .algorithmBControls button:hover { background: #284052; }
 .algorithmBControls select { min-width: 0; max-width: 100%; }

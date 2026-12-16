@@ -15,7 +15,7 @@ const cacheFormats = {
   B: "algorithm-b-node-job-v1",
 };
 const algorithmCacheVersions = {
-  B: "algorithm-b-node-packing-v70",
+  B: "algorithm-b-node-packing-v78",
 };
 const cacheRoot = path.resolve(process.env.ALGORITHM_B_CACHE_DIR || path.join(backendRoot, "data", "layout-cache"));
 const jobsRoot = path.join(cacheRoot, "jobs");

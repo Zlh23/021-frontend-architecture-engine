@@ -83,7 +83,14 @@ function footprint(c:Candidate,spacing:number):{width:number;height:number;area:
  const width=Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))+2*spacing,height=Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))+2*spacing;
  return{width,height,area:width*height,ratioError:Math.abs(width/Math.max(1,height)-2)};
 }
-function objective(c:Candidate,spacing:number):number{const f=footprint(c,spacing);return c.crossings*100_000+f.area*0.008+c.length+Math.pow((f.width-720)/720,2)*180+Math.pow((f.height-360)/360,2)*180+c.bends*52;}
+function objective(c:Candidate,spacing:number):number{
+ const f=footprint(c,spacing);
+ // Crossing reduction remains dominant until the layout reaches the accepted
+ // four-crossing ceiling. Below that ceiling, compaction and route length lead
+ // the score; a crossing reduction must not expand the whole graph.
+ const crossingCost=c.crossings<=4?c.crossings*2_000:400_000+(c.crossings-4)*100_000;
+ return crossingCost+f.area+c.length*0.1+Math.pow((f.width-720)/720,2)*18+Math.pow((f.height-360)/360,2)*18+c.bends*5.2;
+}
 function rank(c:Candidate,spacing:number):number{return !(c.hard.ok&&c.routesClearOfNodes)?1e12+c.crossings*1e9+(c.hard.pairwiseClear?0:1e8)+(c.routesClearOfNodes?0:1e7)+(c.hard.laneClean?0:1e6):objective(c,spacing);}
 function orderKey(orders:Record<string,string[]>):string{return JSON.stringify(Object.keys(orders).sort().map(key=>[key,orders[key]]));}
 /** Build legal one-Port relocations; only groups explicitly marked variable may move. */
@@ -334,9 +341,24 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    const finalRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));checked+=finalRoutes.evaluated;if(valid(finalRoutes.candidate)&&rank(finalRoutes.candidate,spacing)<rank(best,spacing))best=finalRoutes.candidate;
    if(rank(best,spacing)<lastPublishedScore)publish(best,"最终交叉冲突复查");
  }
- const packed = tighten(graph, best, spacing, rank, Math.max(0, (options.maxCompactionEvaluations ?? 192) - compacted.evaluated), deadlineReached);
+ // Give exact compaction its own search room after the initial band sweeps.
+ // Previously the 192-evaluation shared cap was routinely consumed by early
+ // proposals, leaving no budget for multi-step contraction of the remaining
+ // whitespace.
+ const packed = tighten(graph, best, spacing, rank, Math.max(0, (options.maxCompactionEvaluations ?? 512) - compacted.evaluated), deadlineReached);
  checked += packed.evaluated;
  publish(packed.candidate, "约束收缩");
+ // A compact beam state can temporarily have more crossings than the
+ // incumbent. Reconsider its conflicting endpoint sides before discarding it;
+ // the final publication still passes the unchanged strict whole-layout rank.
+ if(!deadlineReached()&&packed.candidate.crossings>0){
+   const packedSides=improveCrossingPortSides(graph,packed.candidate,spacing,Math.max(8,Math.min(48,maxPortOrderEvaluations)));
+   checked+=packedSides.evaluated;
+   if(valid(packedSides.candidate)&&rank(packedSides.candidate,spacing)<rank(best,spacing)){best=packedSides.candidate;publish(best,"收缩后交叉修复");}
+   const packedRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));
+   checked+=packedRoutes.evaluated;
+   if(valid(packedRoutes.candidate)&&rank(packedRoutes.candidate,spacing)<rank(best,spacing)){best=packedRoutes.candidate;publish(best,"收缩后连线重排");}
+ }
  const remaining = Math.max(0, (options.maxCompactionEvaluations ?? Infinity) - compacted.evaluated - packed.evaluated);
  const aligned = refinePortAlignment(graph, best, spacing, c => rank(c, spacing), Math.min(96, remaining), deadlineReached);
  checked += aligned.evaluated;
