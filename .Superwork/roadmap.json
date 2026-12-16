@@ -64,6 +64,35 @@
             "2026-12-16 本机 021 工作区 d92153692471，Node 服务示例 896af1c0b807，Chrome /algorithm-b?example=moducut-windows-backend。原图输入逐项一致，面积 1193390→606716，线长 8979→6090，交叉 4，折弯 28，9 条关系源和全部分支端点及硬约束通过。typecheck、缓存与拓扑测试 5/5 通过，019 Backend 保持零交叉。",
             "2026-12-16 本机 021 当前源码（Algorithm B cache v78），024 ModuCut Windows Backend 精确输入，经 Node.js 候选评分与精确路由：图 bounds 837.683×556.546，占地 466,209（此前 606,716，下降约 23.2%）；总线长 4,309（此前 6,090）；折弯 19（此前 28）；交叉保持 4；9 条关系全部存在，分叉共享路由完整；hardValid=true。浏览器 Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，画布固定 720×360，几何验收通过。021 `npm run typecheck` 通过。019 `superwork-backend-live` 同 Node 评分器直接运行：8 节点、10 关系、0 交叉，hardValid=true（2026-12-16）。"
           ]
+        },
+        {
+          "id": "search-crossing-reducing-port-swaps",
+          "title": "在交叉处联合搜索目标端口顺序交换",
+          "details": "Algorithm B 需要把冲突连线在共享接收节点上的目标端口换序作为明确的布局候选。对完整正交路由重新评分，保留硬几何约束，并在接受候选时比较交叉数与全图占地，避免局部顺序搜索因预算或单调性漏掉可行的端口交换。以 024 ModuCut Windows Backend 中 MediaLibrary 素材目录与 TimelineEngine 时间线渲染进入 PlaybackSession 的交叉作为复现输入，并确保搜索适用于其他共享接收节点的冲突关系。",
+          "milestoneIds": [
+            "graph-layout-quality"
+          ],
+          "acceptanceCriteria": [
+            "同一 024 ModuCut Windows Backend 输入上，搜索并评估 PlaybackSession 中素材目录与时间线渲染目标端口的交换候选；几何硬约束通过且该交叉消失。",
+            "布局搜索对共享接收节点上的交叉关系枚举目标端口换序，不依赖固定关系 ID；候选通过完整路由与硬几何验收后再按现有全图目标接受。",
+            "021 Algorithm B 页面在 720×360 固定视口加载复现图，显示修复后的端口次序和新布局指标。",
+            "021 类型检查通过。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": []
         }
       ]
     }
