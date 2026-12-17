@@ -19,6 +19,12 @@
         "title": "提升全图布局质量并支持连续浏览示例",
         "details": "统一优化节点层次、端口走向、分叉和空白分布，覆盖真实关系图与随机拓扑。",
         "status": "completed"
+      },
+      {
+        "id": "structural-layout-v25",
+        "title": "按窗口可读性联合优化排列与正交路由",
+        "details": "保留硬约束和 720×360 软参考，搜索多种相对结构和布线通道。",
+        "status": "completed"
       }
     ]
   },
@@ -30,7 +36,8 @@
       "milestoneIds": [
         "frontend-engine-direction",
         "readable-free-port-layout",
-        "graph-layout-quality"
+        "graph-layout-quality",
+        "structural-layout-v25"
       ],
       "tasks": [
         {
@@ -94,6 +101,35 @@
           ],
           "acceptanceEvidence": [
             "2026-12-17，021 本机工作区提交 9ea8c6029606d3743f5815af0cd208dd0bf898d8。复现示例 moducut-windows-backend（7 节点、9 条关系）在 021 Node 服务 v80 中从 4 处交叉降至 3 处；PlaybackSession 的素材目录与时间线渲染输入端口已换序，目标分支不交叉。总线长 4,387 px、折弯 19、图边界 837.683×556.546，与硬约束验收全通过；9 条关系均保留。Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，固定视口 720×360。npm run typecheck 通过；自动化测试未运行。"
+          ]
+        },
+        {
+          "id": "structural-layout-v25",
+          "title": "实现 Algorithm B v25 多候选结构搜索",
+          "details": "结合 Pareto 前沿、冲突邻域重排、通道差分约束和端口联合布线，保留原有精确几何验收。",
+          "milestoneIds": [
+            "structural-layout-v25"
+          ],
+          "acceptanceCriteria": [
+            "以窗口适配比例、交叉和面积选择完整可行布局，允许超窗。",
+            "在 021 预览 ModuCut 和 Superwork 后端图，比较布局尺寸、交叉及硬约束。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "021 09d4cdb，Node.js Algorithm B 预览服务 /v1/algorithm-b/examples。ModuCut 4063e9d→12d3b34，837.683×556.546、3 交叉变为 796.5×507.5、2 交叉，9 路由，折弯 19→20。Superwork b98940e→759cac4，677×340→659×349，10 路由、0 交叉。两图 geometryChecks.ok=true。npm run typecheck 通过。"
           ]
         }
       ]
