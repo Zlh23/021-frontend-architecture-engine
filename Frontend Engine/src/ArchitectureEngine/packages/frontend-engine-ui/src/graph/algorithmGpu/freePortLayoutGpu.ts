@@ -337,7 +337,7 @@ function serialize(_graph:FreePortRoutedGraph,orders:Record<string,string[]>,c:C
 /** Compare structured placements and population finalists with the same exact router. */
 export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Options={}):Promise<AlgorithmGpuResult>{
  const started=performance.now(),spacing=options.spacing??DEFAULT_FREE_PORT_SPACING,population=Math.max(64,Math.min(2048,options.population??512)),generations=Math.max(1,Math.min(12,options.generations??6)),finalists=Math.max(1,Math.min(24,options.finalists??8)),maxRuntimeMs=Math.max(1000,options.maxRuntimeMs??600000),searchBudgetMs=maxRuntimeMs*0.65;
- const graph=resolveFreePortGraph(inputGraph);if(!graph.edges.length)throw new Error("布局至少需要一条连线。");if(graph.nodes.length>64||graph.edges.length>256)throw new Error("Algorithm B 容量为 64 Nodes / 256 Edges。");
+ const graph=resolveFreePortGraph(inputGraph,spacing);if(!graph.edges.length)throw new Error("布局至少需要一条连线。");if(graph.nodes.length>64||graph.edges.length>256)throw new Error("Algorithm B 容量为 64 Nodes / 256 Edges。");
  // Cover the complete one-group port-order neighborhood at least once. A
  // fixed budget of eight inspected only whichever output groups happened to
  // appear first in the graph, leaving later receiving-side port orders unseen.

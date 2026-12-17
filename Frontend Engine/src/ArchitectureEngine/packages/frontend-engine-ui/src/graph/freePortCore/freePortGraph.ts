@@ -33,7 +33,7 @@ export function isFreePortNodeEdgeAnchorGroup(group: FreePortGroup): boolean {
 }
 
 /** Materialize invisible boundary anchors so Node Edges use the same router as Port Edges. */
-export function resolveFreePortGraph(graph: FreePortGraph): FreePortRoutedGraph {
+export function resolveFreePortGraph(graph: FreePortGraph, spacing = DEFAULT_FREE_PORT_SPACING): FreePortRoutedGraph {
   const nodeIds = new Set(graph.nodes.map(node => node.id));
   if (nodeIds.size !== graph.nodes.length) throw new Error("Free-port Node IDs must be unique.");
   const groupIds = new Set<string>();
@@ -86,8 +86,16 @@ export function resolveFreePortGraph(graph: FreePortGraph): FreePortRoutedGraph 
         else if (role === "input") inputPortCount += 1;
       }
     }
-    const measured = measureFreePortNodeSize(node.label || node.id, outputPortLabels, inputPortCount, DEFAULT_FREE_PORT_SPACING);
-    return measured.width > node.width ? { ...node, width: measured.width } : node;
+    const measured = measureFreePortNodeSize(node.label || node.id, outputPortLabels, inputPortCount, spacing);
+    const anchorCount = node.groups.filter(isFreePortNodeEdgeAnchorGroup).reduce((sum, group) => sum + group.portIds.length, 0);
+    // Node Edges use invisible boundary anchors, but each anchor still starts
+    // an independent route that must leave enough clearance for its neighbors.
+    // Space for the worst case (all anchors assigned to one side) before the
+    // position search so GPU feasibility and exact routing use the same box.
+    const anchorLaneExtent = anchorCount ? spacing * (anchorCount + 1) : 0;
+    const width = Math.max(node.width, measured.width, anchorLaneExtent);
+    const height = Math.max(node.height, anchorLaneExtent);
+    return width !== node.width || height !== node.height ? { ...node, width, height } : node;
   });
   return { ...routedGraph, nodes };
 }

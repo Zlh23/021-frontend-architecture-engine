@@ -1,0 +1,111 @@
+{
+  "nodes": [
+    {
+      "id": "environment:agent",
+      "label": "Agent",
+      "color": "var(--color-distribution-1)",
+      "width": 104,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "environment:backend",
+      "label": "Backend",
+      "color": "var(--color-distribution-2)",
+      "width": 104,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "external-environment:external-agent",
+      "label": "外部 Agent",
+      "color": "#a95ab8",
+      "width": 110,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "external-environment:project-test-runner",
+      "label": "被测项目测试进程",
+      "color": "#a95ab8",
+      "width": 153,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "environment:frontend",
+      "label": "Frontend",
+      "color": "var(--color-distribution-3)",
+      "width": 104,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "external-environment:github-history-provider",
+      "label": "GitHub 历史版本服务",
+      "color": "#a95ab8",
+      "width": 171,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "external-environment:project-embedding-provider",
+      "label": "可选 Embedding 服务",
+      "color": "#a95ab8",
+      "width": 169,
+      "height": 34,
+      "groups": []
+    },
+    {
+      "id": "external-environment:021-fae",
+      "label": "021 FAE",
+      "color": "#a95ab8",
+      "width": 104,
+      "height": 34,
+      "groups": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "project-relation:environment%3Abackend:environment%3Aagent",
+      "sourceNodeId": "environment:backend",
+      "targetNodeId": "environment:agent"
+    },
+    {
+      "id": "project-relation:environment%3Abackend:external-environment%3Aexternal-agent",
+      "sourceNodeId": "environment:backend",
+      "targetNodeId": "external-environment:external-agent"
+    },
+    {
+      "id": "project-relation:environment%3Abackend:external-environment%3Aproject-test-runner",
+      "sourceNodeId": "environment:backend",
+      "targetNodeId": "external-environment:project-test-runner"
+    },
+    {
+      "id": "project-relation:environment%3Abackend:environment%3Afrontend",
+      "sourceNodeId": "environment:backend",
+      "targetNodeId": "environment:frontend"
+    },
+    {
+      "id": "project-relation:external-environment%3Agithub-history-provider:environment%3Abackend",
+      "sourceNodeId": "external-environment:github-history-provider",
+      "targetNodeId": "environment:backend"
+    },
+    {
+      "id": "project-relation:external-environment%3Aproject-embedding-provider:environment%3Abackend",
+      "sourceNodeId": "external-environment:project-embedding-provider",
+      "targetNodeId": "environment:backend"
+    },
+    {
+      "id": "project-relation:external-environment%3A021-fae:environment%3Abackend",
+      "sourceNodeId": "external-environment:021-fae",
+      "targetNodeId": "environment:backend"
+    },
+    {
+      "id": "project-relation:external-environment%3A021-fae:environment%3Afrontend",
+      "sourceNodeId": "external-environment:021-fae",
+      "targetNodeId": "environment:frontend"
+    }
+  ],
+  "containerGroups": []
+}
