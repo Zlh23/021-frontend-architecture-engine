@@ -38,7 +38,11 @@ export function layoutArchive(measure: (layout: Layout) => Metrics, score: (layo
     const signature=JSON.stringify((["x","y"] as const).map(axis=>
        Object.keys(layout.positions).sort((a,b)=>layout.positions[a][axis]-layout.positions[b][axis])));
     if((distinct.get(signature)?.score??Infinity)>item.score)distinct.set(signature,item);
-    if(distinct.size>8)distinct.delete([...distinct].sort((a,b)=>b[1].score-a[1].score)[0][0]);
+    // Keep a broad structural beam, including temporarily worse crossing
+    // layouts. A compact, low-crossing arrangement may require several
+    // coordinated moves, so pruning every state dominated on today's score
+    // recreates the same local optimum the beam is meant to escape.
+    if(distinct.size>128)distinct.delete(distinct.keys().next().value!);
     if (entries.some((e) => dominates(e, item))) return;
     entries = [...entries.filter((e) => !dominates(item, e)), item].sort((a, b) => a.score - b.score);
     if (entries.length > 8) {

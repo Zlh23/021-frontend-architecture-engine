@@ -258,11 +258,22 @@ function bestFanoutTree(edgeId:string,source:PortPoint,sourceBounds:Rect,sourceS
   if(!projected)return[];
   const distance=distanceOnPolyline(medianTrunk,projected);
   return distance!==undefined&&distance>0.01&&distance<medianTrunkLength-0.01?[{point:projected,distance}]:[];
- }).sort((a,b)=>a.distance-b.distance).slice(0,2);
- // Always consider the earliest legal split just beyond the source escape,
- // plus every target-projected split on the median trunk. Limiting this list
- // to two projections silently omitted useful split positions on larger fans.
- const forkCandidates=[sourceExit,medianJunction,...backwardForks.map(fork=>fork.point)];
+ }).sort((a,b)=>a.distance-b.distance);
+ // Consider every distinct target-projected split on the median trunk. A
+ // fixed top-two cutoff made the fanout tree topology depend on target order:
+ // a later projection could be the only split that lets branches pass around
+ // another route without crossing it.
+ const corridorForks=[
+  {x:medianJunction.x-spacing,y:medianJunction.y},
+  {x:medianJunction.x+spacing,y:medianJunction.y},
+  {x:medianJunction.x,y:medianJunction.y-spacing},
+  {x:medianJunction.x,y:medianJunction.y+spacing},
+ ];
+ // A split constrained to the exact target median or an existing-trunk
+ // projection can sit directly on the only useful crossing corridor. Probe
+ // its four adjacent routing lanes so branches can pass above, below, or
+ // beside an already reserved route without changing the node placement.
+ const forkCandidates=[sourceExit,medianJunction,...corridorForks,...backwardForks.map(fork=>fork.point)];
  const seenForks=new Set<string>();
  for(const junction of forkCandidates){
   const forkKey=`${Math.round(junction.x*100)},${Math.round(junction.y*100)}`;
@@ -367,7 +378,17 @@ export function routeGpuCandidateWithSides(graph:FreePortRoutedGraph,positions:R
  }
  for(const {edge} of routeItems){const sourceNode=byPort.get(edge.sourcePortId);if(!sourceNode){reject("Source Port 未归属 Node");return null;}const targetIds=freePortEdgeTargets(edge),paths:PortPoint[][]=[],edgePathVariant=pathVariantOverrides[edge.id]??pathVariant;const linkedIds=new Set([graph.nodes.find(n=>n.id===sourceNode)?.containerGroupId,...targetIds.map(id=>graph.nodes.find(n=>n.id===byPort.get(id))?.containerGroupId)].filter((id):id is string=>Boolean(id)));const linkedBounds=[...linkedIds].map(id=>groupBounds[id]).filter((box):box is Rect=>Boolean(box));const blocked=(a:PortPoint,b:PortPoint)=>violatesLinkedGroupFrame(a,b,linkedBounds,spacing);const edgeSource=geometry.ports[edge.sourcePortId],edgeSourceBounds=geometry.bounds[sourceNode],edgeSourceSide=geometry.sides[edge.sourcePortId];if(!edgeSource||!edgeSourceBounds||!edgeSourceSide){reject("Source Port 几何缺失",edge.id);return null;}const routedBounds=routingBoundsForEdge(edge,index,geometry.bounds,groupBounds),nodeObstacles:Rect[]=Object.values(routedBounds).map(bounds=>expanded(bounds,spacing)),routeObstacles:Rect[]=[...nodeObstacles,...reserved];const fanoutTargets:FanoutTargetRoute[]=[];for(const targetId of targetIds){const targetNode=byPort.get(targetId);if(!targetNode){reject("Target Port 未归属 Node");return null;}const targetPathVariant=pathVariantOverrides[`${edge.id}::target:${targetId}`]??edgePathVariant;const sourceBounds=edgeSourceBounds,targetBounds=geometry.bounds[targetNode];if(!sourceBounds||!targetBounds){reject("Node 几何缺失");return null;}/* Node and unrelated Group bounds are hard obstacles. Previously routed lanes are tried first, then handled by the exact whole-layout spacing check so one greedy lane choice cannot make the remaining graph unrouteable. */const target=geometry.ports[targetId],targetSide=geometry.sides[targetId];if(!target||!targetSide){reject("Target Port 几何缺失",targetId);return null;}fanoutTargets.push({portId:targetId,point:target,bounds:targetBounds,side:targetSide});let path=context?.history.length
        ?pathFor(edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,routeObstacles,spacing,blocked,targetPathVariant,[],context.history)
-       :cachedPath(graph,linkedBounds,edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,routeObstacles,spacing,blocked,targetPathVariant);if (!path && reserved.length) {
+       :cachedPath(graph,linkedBounds,edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,routeObstacles,spacing,blocked,targetPathVariant);
+       if(path&&reserved.length&&minimizeCrossings){
+         const lanes=routeCrossingSegments(routes);
+         const pathCrossings=(points:PortPoint[])=>points.slice(1).reduce((sum,point,index)=>sum+softCrossingCount(points[index],point,lanes),0);
+         if(lanes.length&&pathCrossings(path)>0){
+           const keepLanes=(a:PortPoint,b:PortPoint)=>blocked(a,b)||parallelConflict(a,b,lanes,spacing);
+           const detour=pathFor(edgeSource,target,sourceBounds,targetBounds,edgeSourceSide,targetSide,nodeObstacles,spacing,keepLanes,targetPathVariant,lanes);
+           if(detour&&pathCrossings(detour)<pathCrossings(path))path=detour;
+         }
+       }
+       if (!path && reserved.length) {
        const lanes = routeCrossingSegments(routes);
        const keepLanes = (a: PortPoint, b: PortPoint) => blocked(a, b) || parallelConflict(a, b, lanes, spacing);
        path = pathFor(edgeSource, target, sourceBounds, targetBounds, edgeSourceSide, targetSide, nodeObstacles,

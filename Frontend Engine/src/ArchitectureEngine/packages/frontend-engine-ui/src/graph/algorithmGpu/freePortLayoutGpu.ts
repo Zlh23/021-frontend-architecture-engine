@@ -88,7 +88,11 @@ function footprint(c:Candidate,spacing:number):{width:number;height:number;area:
 function objective(c:Candidate,spacing:number):number{
  const f=footprint(c,spacing);
  // One crossing trades against 15% of a viewport dimension at full scale.
- return c.crossings*0.15+viewportCost(f.width,f.height)+0.12*f.area/(720*360)
+ // Crossing count is a hard ordering objective for feasible layouts: no amount
+ // of footprint savings should make the solver keep a known avoidable
+ // intersection. Height is the dominant geometric cost because tall DAGs were
+ // previously preserved by the much weaker 10/360 linear term.
+ return c.crossings*1_000_000+viewportCost(f.width,f.height)+0.12*f.area/(720*360)+360*f.height/360
    +(c.length+52*c.bends)/100000;
 }
 function rank(c:Candidate,spacing:number):number{return !(c.hard.ok&&c.routesClearOfNodes)?1e12+c.crossings*1e9+(c.hard.pairwiseClear?0:1e8)+(c.routesClearOfNodes?0:1e7)+(c.hard.laneClean?0:1e6):objective(c,spacing);}
@@ -132,7 +136,7 @@ function crossingPathKeys(routeA:Candidate["routes"][number],routeB:Candidate["r
  return [...keys];
 }
 /** Find every logical route pair participating in one or more actual intersections. */
-function crossingPortPairs(graph:FreePortRoutedGraph,candidate:Candidate):CrossingPair[]{
+export function crossingPortPairs(graph:FreePortRoutedGraph,candidate:Candidate):CrossingPair[]{
  const edgeById=new Map(graph.edges.map(edge=>[edge.id,edge])),pairs:CrossingPair[]=[];
  for(let i=0;i<candidate.routes.length;i++)for(let j=i+1;j<candidate.routes.length;j++){
    const a=candidate.routes[i],b=candidate.routes[j];
@@ -143,7 +147,7 @@ function crossingPortPairs(graph:FreePortRoutedGraph,candidate:Candidate):Crossi
  return pairs;
 }
 /** Enumerate input-port swaps at a shared receiver identified by real route crossings. */
-function crossingInputPortSwaps(graph:FreePortRoutedGraph,candidate:Candidate):Array<[string,string,string]>{
+export function crossingInputPortSwaps(graph:FreePortRoutedGraph,candidate:Candidate):Array<[string,string,string]>{
  const edgeById=new Map(graph.edges.map(edge=>[edge.id,edge])),owner=new Map<string,FreePortRoutedGraph["nodes"][number]>(),groupByPort=new Map<string,FreePortRoutedGraph["nodes"][number]["groups"][number]>();
  for(const node of graph.nodes)for(const group of node.groups)for(const portId of group.portIds){owner.set(portId,node);groupByPort.set(portId,group);}
  const result:Array<[string,string,string]>=[],seen=new Set<string>();
@@ -158,7 +162,7 @@ function crossingInputPortSwaps(graph:FreePortRoutedGraph,candidate:Candidate):A
  }
  return result;
 }
-function swapInputPortOrder(graph:FreePortRoutedGraph,orders:Record<string,string[]>,nodeId:string,portA:string,portB:string):Record<string,string[]>|null{
+export function swapInputPortOrder(graph:FreePortRoutedGraph,orders:Record<string,string[]>,nodeId:string,portA:string,portB:string):Record<string,string[]>|null{
  const node=graph.nodes.find(item=>item.id===nodeId),group=node?.groups.find(item=>item.portIds.includes(portA)&&item.portIds.includes(portB));
  if(!node||!group||group.direction!=="input"||group.order!=="variable")return null;
  const current=orders[group.id]??group.portIds,from=current.indexOf(portA),to=current.indexOf(portB);if(from<0||to<0||from===to)return null;
@@ -167,21 +171,41 @@ function swapInputPortOrder(graph:FreePortRoutedGraph,orders:Record<string,strin
  if(shared){const groupPorts=new Set(group.portIds),indices:number[]=[];shared.forEach((id,index)=>{if(groupPorts.has(id))indices.push(index);});if(indices.length===moved.length){const nextShared=[...shared];indices.forEach((index,i)=>nextShared[index]=moved[i]);candidate[sharedKey]=nextShared;}}
  return candidate;
 }
-/** Spend a dedicated, crossing-directed budget on swaps the generic order walk may not reach. */
-function improveCrossingInputPortOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=64):{candidate:Candidate;evaluated:number}{
- let current=seed,evaluated=0;const visited=new Set<string>();
- for(let round=0;round<4&&evaluated<maxEvaluations;round++){
-   let best=current;
-   for(const [nodeId,portA,portB] of crossingInputPortSwaps(graph,current)){
-     if(evaluated>=maxEvaluations)break;
-     const orders=swapInputPortOrder(graph,current.portOrders,nodeId,portA,portB);if(!orders)continue;
-     const key=orderKey(orders);if(visited.has(key))continue;visited.add(key);
-     const candidate=routeGpuCandidateWithPortSides(graph,current.positions,spacing,orders,current.sides,undefined,2);evaluated++;
-     if(candidate&&candidate.hard.ok&&candidate.routesClearOfNodes&&candidate.nodesOutsideGroups&&rank(candidate,spacing)<rank(best,spacing))best=candidate;
+/** Jointly enumerate the variable input orders involved in active crossings.
+ * A crossing can require two receiver groups to change together; a greedy
+ * one-swap walk rejects the neutral intermediate and gets trapped forever. */
+function improveCrossingInputPortOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=128):{candidate:Candidate;evaluated:number}{
+ const owner=new Map<string,{node:FreePortRoutedGraph["nodes"][number];group:FreePortRoutedGraph["nodes"][number]["groups"][number]}>();
+ for(const node of graph.nodes)for(const group of node.groups)for(const portId of group.portIds)owner.set(portId,{node,group});
+ const involved=new Map<string,{node:FreePortRoutedGraph["nodes"][number];group:FreePortRoutedGraph["nodes"][number]["groups"][number]}>();
+ const edges=new Map(graph.edges.map(edge=>[edge.id,edge]));
+ for(const pair of crossingPortPairs(graph,seed))for(const edgeId of [pair.edgeA,pair.edgeB]){
+   const edge=edges.get(edgeId);if(!edge)continue;
+   for(const portId of freePortEdgeTargets(edge)){
+     const item=owner.get(portId);if(item?.group.direction==="input"&&item.group.order==="variable"&&item.group.portIds.length>1)involved.set(item.group.id,item);
    }
-   if(best===current)break;current=best;
  }
- return{candidate:current,evaluated};
+ const groups=[...involved.values()];if(!groups.length)return{candidate:seed,evaluated:0};
+ const permutations=(values:string[]):string[][]=>{
+   const result:string[][]=[],visit=(prefix:string[],rest:string[])=>{if(!rest.length){result.push(prefix);return;}for(let i=0;i<rest.length;i++)visit([...prefix,rest[i]],[...rest.slice(0,i),...rest.slice(i+1)]);};visit([],values);return result;
+ };
+ const alternatives=groups.map(({node,group})=>({node,group,orders:permutations(seed.portOrders[group.id]??group.portIds)}));
+ let best=seed,evaluated=0;const selected=new Map<string,string[]>(),visited=new Set<string>([orderKey(seed.portOrders)]);
+ const evaluate=(index:number)=>{
+   if(evaluated>=maxEvaluations)return;
+   if(index<alternatives.length){const alternative=alternatives[index];for(const order of alternative.orders){selected.set(alternative.group.id,order);evaluate(index+1);if(evaluated>=maxEvaluations)break;}selected.delete(alternative.group.id);return;}
+   const orders={...seed.portOrders};
+   for(const alternative of alternatives){
+     const order=selected.get(alternative.group.id)!;orders[alternative.group.id]=order;
+     const sharedKey="$node:"+alternative.node.id+":ports",shared=orders[sharedKey];
+     if(shared){const members=new Set(alternative.group.portIds),indices:number[]=[];shared.forEach((id,index)=>{if(members.has(id))indices.push(index);});if(indices.length===order.length){const next=[...shared];indices.forEach((index,i)=>next[index]=order[i]);orders[sharedKey]=next;}}
+   }
+   const key=orderKey(orders);if(visited.has(key))return;visited.add(key);
+   const candidate=routeGpuCandidateWithPortSides(graph,seed.positions,spacing,orders,seed.sides,undefined,1,{},undefined,true);evaluated++;
+   if(candidate&&candidate.hard.ok&&candidate.routesClearOfNodes&&candidate.nodesOutsideGroups&&rank(candidate,spacing)<rank(best,spacing))best=candidate;
+ };
+ evaluate(0);
+ return{candidate:best,evaluated};
 }
 /**
  * Positions and endpoint sides are separate search variables. Route crossings
@@ -190,49 +214,62 @@ function improveCrossingInputPortOrders(graph:FreePortRoutedGraph,seed:Candidate
  * every side from Node centers after each positional move.
  */
 function improveCrossingPortSides(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=128):{candidate:Candidate;evaluated:number}{
- let current=seed,evaluated=0;
+ let evaluated=0,best=seed,beam=[seed];
+ const sideSignature=(candidate:Candidate)=>JSON.stringify(Object.keys(candidate.sides).sort().map(key=>[key,candidate.sides[key]]));
+ // A single conflict can need a neutral side change before another conflict
+ // becomes routable. Keep a small beam of equally crossing-clean assignments
+ // and apply the next observed conflict to each one instead of greedily
+ // discarding every non-improving intermediate.
  for(let round=0;round<3&&evaluated<maxEvaluations;round++){
-   let best=current;const visited=new Set<string>(),pairs=crossingPortPairs(graph,current);
-   for(let pairIndex=0;pairIndex<pairs.length;pairIndex++){
-     const {portsA:edgePortsA,portsB:edgePortsB}=pairs[pairIndex];
-     // Share the bounded budget across all conflicting route pairs. Without
-     // this, the first pair could consume all 128 checks and later crossings
-     // would never get a side-assignment attempt.
-     const remainingPairs=pairs.length-pairIndex,pairBudget=Math.ceil((maxEvaluations-evaluated)/remainingPairs),pairStart=evaluated;
-     const portsA=[...new Set(edgePortsA)],portsB=[...new Set(edgePortsB)];
-     for(const portA of portsA)for(const portB of portsB){
-       if(evaluated-pairStart>=pairBudget||evaluated>=maxEvaluations)break;
-       const groupA=graph.nodes.flatMap(node=>node.groups.map(group=>({node,group}))).find(({group})=>group.portIds.includes(portA))?.group;
-       const groupB=graph.nodes.flatMap(node=>node.groups.map(group=>({node,group}))).find(({group})=>group.portIds.includes(portB))?.group;
-       if(!groupA||!groupB)continue;
-       const choices=(group:FreePortRoutedGraph["nodes"][number]["groups"][number]):FreePortSide[]=>group.direction==="output"&&!isFreePortNodeEdgeAnchorGroup(group)?["east","west"]:["north","east","south","west"];
-       for(const sideA of choices(groupA))for(const sideB of choices(groupB)){
-         if(sideA===current.sides[portA]&&sideB===current.sides[portB])continue;
-         const key=`${portA}:${sideA}|${portB}:${sideB}`;if(visited.has(key))continue;visited.add(key);
-         const overrides={...current.sides,[portA]:sideA,[portB]:sideB};
-         const candidate=routeGpuCandidateWithPortSides(graph,current.positions,spacing,current.portOrders,overrides,undefined,4,{},undefined,true);evaluated++;
-         if(candidate&&candidate.hard.ok&&candidate.routesClearOfNodes&&candidate.nodesOutsideGroups&&rank(candidate,spacing)<rank(best,spacing))best=candidate;
-         if(evaluated-pairStart>=pairBudget||evaluated>=maxEvaluations)break;
+   const next:Candidate[]=[],visited=new Set<string>();
+   const work=beam.reduce((sum,state)=>sum+Math.max(1,crossingPortPairs(graph,state).length),0);
+   let remainingWork=work;
+   for(const current of beam){
+     const pairs=crossingPortPairs(graph,current);
+     for(const pair of pairs){
+       const pairBudget=Math.ceil((maxEvaluations-evaluated)/Math.max(1,remainingWork--)),pairStart=evaluated;
+       const crossedTargets=(edgeId:string,keys:string[],fallback:string[])=>{const prefix=edgeId+"::target:",targets=keys.filter(key=>key.startsWith(prefix)).map(key=>key.slice(prefix.length));return [...new Set(targets.length?targets:fallback)];};
+       const portsA=crossedTargets(pair.edgeA,pair.pathKeysA,pair.portsA),portsB=crossedTargets(pair.edgeB,pair.pathKeysB,pair.portsB);
+       const edgeA=graph.edges.find(edge=>edge.id===pair.edgeA),edgeB=graph.edges.find(edge=>edge.id===pair.edgeB);if(!edgeA||!edgeB)continue;
+       const groupFor=(portId:string)=>graph.nodes.flatMap(node=>node.groups).find(group=>group.portIds.includes(portId));
+       const choices=(portId:string):FreePortSide[]=>{const group=groupFor(portId);return group&&isFreePortNodeEdgeAnchorGroup(group)?[current.sides[portId]]:["north","east","south","west"];};
+       for(const portA of portsA)for(const portB of portsB){
+         const sourceA=edgeA.sourcePortId,sourceB=edgeB.sourcePortId,variantsA=[choices(sourceA),choices(portA)],variantsB=[choices(sourceB),choices(portB)];
+         for(const sourceSideA of variantsA[0])for(const targetSideA of variantsA[1])for(const sourceSideB of variantsB[0])for(const targetSideB of variantsB[1]){
+           if(evaluated-pairStart>=pairBudget||evaluated>=maxEvaluations)break;
+           const overrides={...current.sides,[sourceA]:sourceSideA,[portA]:targetSideA,[sourceB]:sourceSideB,[portB]:targetSideB};
+           const key=JSON.stringify([current.positions,current.portOrders,overrides]);if(visited.has(key))continue;visited.add(key);
+           const candidate=routeGpuCandidateWithPortSides(graph,current.positions,spacing,current.portOrders,overrides,undefined,4,{},undefined,true);evaluated++;
+           if(!candidate?.hard.ok||!candidate.routesClearOfNodes||!candidate.nodesOutsideGroups||candidate.crossings>seed.crossings)continue;
+           if(rank(candidate,spacing)<rank(best,spacing))best=candidate;
+           next.push(candidate);
+         }
        }
      }
    }
-   if(best===current)break;
-   current=best;
+   const unique=new Map<string,Candidate>();
+   for(const candidate of next.sort((a,b)=>a.crossings-b.crossings||rank(a,spacing)-rank(b,spacing)))if(!unique.has(sideSignature(candidate)))unique.set(sideSignature(candidate),candidate);
+   beam=[...unique.values()].slice(0,4);
+   if(!beam.length||best.crossings===0)break;
  }
- return{candidate:current,evaluated};
+ return{candidate:best,evaluated};
 }
 /** Reorder exact routing around the currently observed conflict edges. The
  * conflict pair is placed at the end in both orders so each route is searched
  * with the rest of the graph already reserved; this gives the router a chance
  * to detour around several other lines instead of accepting its first greedy
  * route. */
-function improveCrossingRouteOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=32):{candidate:Candidate;evaluated:number}{
+function improveCrossingRouteOrders(graph:FreePortRoutedGraph,seed:Candidate,spacing:number,maxEvaluations=128):{candidate:Candidate;evaluated:number}{
  let current=seed,evaluated=0;
  for(let round=0;round<2&&evaluated<maxEvaluations;round++){
    let best=current;const pairs=crossingPortPairs(graph,current),visited=new Set<string>();
    for(const pair of pairs){
      const rest=graph.edges.map(edge=>edge.id).filter(id=>id!==pair.edgeA&&id!==pair.edgeB);
-     const orders:string[][]=[[...rest,pair.edgeA,pair.edgeB],[...rest,pair.edgeB,pair.edgeA]];
+     const orders:string[][]=[
+       [...rest,pair.edgeA,pair.edgeB],[...rest,pair.edgeB,pair.edgeA],
+       [pair.edgeA,pair.edgeB,...rest],[pair.edgeB,pair.edgeA,...rest],
+       [pair.edgeA,...rest,pair.edgeB],[pair.edgeB,...rest,pair.edgeA],
+     ];
      // A route-order permutation alone often reproduces the same shortest path.
      // Vary the path-search tie/turn policy for the actual conflicting pair too;
      // each completed graph is still judged by the exact whole-layout scorer.
@@ -328,6 +365,26 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  const searchBudgetReached=()=>performance.now()-started>=searchBudgetMs;
  const report=diagnostics();
  let repairBudget = 6;
+ // Structural seeds encode global axis choices directly. Run them before the
+ // much slower topology neighborhood; otherwise a dense graph can exhaust the
+ // shared search budget before the DAG layering proposals are ever evaluated.
+ let seedIndex=0;
+ for(const positions of sequenceSeeds(graph,spacing)){
+   if(searchBudgetReached()||report.structures>=12)break;
+   report.structures++;checked++;
+   let trial=routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics,4,{},undefined,true);
+   if(trial&&(!trial.hard.ok||!trial.nodesOutsideGroups||!trial.routesClearOfNodes)&&trial.laneViolationRoutes.length>0&&repairBudget>0){
+     repairBudget--;checked++;
+     const repaired=routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics,trial.sides);
+     if(valid(repaired))trial=repaired;
+     else{const before=report.rounds,negotiated=negotiate(graph,trial,spacing,report,searchBudgetReached);checked+=report.rounds-before;if(valid(negotiated))trial=negotiated;}
+   }
+   if(trial){const f=footprint(trial,spacing);report.seedCandidates.push({index:seedIndex,valid:valid(trial),width:f.width,height:f.height,crossings:trial.crossings});}
+   else report.seedCandidates.push({index:seedIndex,valid:false,width:0,height:0,crossings:-1});
+   seedIndex++;
+   if(valid(trial))archive.add(trial);
+   if(valid(trial)&&(!best||rank(trial,spacing)<rank(best,spacing)))publish(trial,"序列对结构压缩");
+ }
  for (const placement of topologyPlacements(graph, spacing)) {
    if (searchBudgetReached()) break;
    checked++;
@@ -358,13 +415,6 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    if (valid(trial)) publish(trial,"依赖折叠与通道分配");
  }
 
- for(const positions of sequenceSeeds(graph,spacing)){
-   if(searchBudgetReached()||report.structures>=12)break;
-   report.structures++;checked++;
-   const trial=routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics,1);
-   if(valid(trial))archive.add(trial);
-   if(valid(trial)&&!best)publish(trial,"序列对可行解");
- }
  const structuredBest = best as Candidate | null;
  if (structuredBest) {
    base = new Float32Array(graph.nodes.flatMap(n => [structuredBest.positions[n.id].x, structuredBest.positions[n.id].y]));
@@ -394,9 +444,9 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  const ordered = improvePortOrders(graph, best, spacing, deadlineReached() ? 0 : maxPortOrderEvaluations);
  checked += ordered.evaluated;
  if (valid(ordered.candidate)) publish(ordered.candidate, "端口次序");
- const sideRepaired=improveCrossingPortSides(graph,best,spacing,deadlineReached() ? 0 : maxPortOrderEvaluations);checked+=sideRepaired.evaluated;
+ const sideRepaired=improveCrossingPortSides(graph,best,spacing,deadlineReached() ? 0 : Math.max(256,maxPortOrderEvaluations));checked+=sideRepaired.evaluated;
  if(valid(sideRepaired.candidate)&&rank(sideRepaired.candidate,spacing)<rank(best,spacing)){best=sideRepaired.candidate;publish(best,"交叉端口联合搜索");}
- const routeRepaired=improveCrossingRouteOrders(graph,best,spacing,deadlineReached() ? 0 : Math.max(8,Math.min(32,maxPortOrderEvaluations)));checked+=routeRepaired.evaluated;
+ const routeRepaired=improveCrossingRouteOrders(graph,best,spacing,deadlineReached() ? 0 : Math.max(32,Math.min(128,maxPortOrderEvaluations)));checked+=routeRepaired.evaluated;
  if(valid(routeRepaired.candidate)&&rank(routeRepaired.candidate,spacing)<rank(best,spacing)){best=routeRepaired.candidate;publish(best,"冲突连线重排");}
  const compacted = compactBands(graph, best, spacing, options.maxCompactionEvaluations ?? 64, deadlineReached);
  checked += compacted.evaluated;
@@ -404,8 +454,8 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  // Compaction may change which alternate route is cheapest. Revisit crossing
  // pairs at the final positions; a route that intersects two distinct lines is
  // evaluated against both conflicts, rather than treated as one binary event.
- if(!deadlineReached()&&best.crossings>0){const finalSides=improveCrossingPortSides(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));checked+=finalSides.evaluated;if(valid(finalSides.candidate)&&rank(finalSides.candidate,spacing)<rank(best,spacing))best=finalSides.candidate;
-   const finalRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));checked+=finalRoutes.evaluated;if(valid(finalRoutes.candidate)&&rank(finalRoutes.candidate,spacing)<rank(best,spacing))best=finalRoutes.candidate;
+ if(!deadlineReached()&&best.crossings>0){const finalSides=improveCrossingPortSides(graph,best,spacing,Math.max(512,Math.min(1024,maxPortOrderEvaluations*8)));checked+=finalSides.evaluated;if(valid(finalSides.candidate)&&rank(finalSides.candidate,spacing)<rank(best,spacing))best=finalSides.candidate;
+   const finalRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(32,Math.min(128,maxPortOrderEvaluations)));checked+=finalRoutes.evaluated;if(valid(finalRoutes.candidate)&&rank(finalRoutes.candidate,spacing)<rank(best,spacing))best=finalRoutes.candidate;
    if(rank(best,spacing)<lastPublishedScore)publish(best,"最终交叉冲突复查");
  }
  // Give exact compaction its own search room after the initial band sweeps.
@@ -419,10 +469,10 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  // incumbent. Reconsider its conflicting endpoint sides before discarding it;
  // the final publication still passes the unchanged strict whole-layout rank.
  if(!deadlineReached()&&packed.candidate.crossings>0){
-   const packedSides=improveCrossingPortSides(graph,packed.candidate,spacing,Math.max(8,Math.min(48,maxPortOrderEvaluations)));
+   const packedSides=improveCrossingPortSides(graph,packed.candidate,spacing,Math.max(512,Math.min(1024,maxPortOrderEvaluations*8)));
    checked+=packedSides.evaluated;
    if(valid(packedSides.candidate)&&rank(packedSides.candidate,spacing)<rank(best,spacing)){best=packedSides.candidate;publish(best,"收缩后交叉修复");}
-   const packedRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(8,Math.min(32,maxPortOrderEvaluations)));
+   const packedRoutes=improveCrossingRouteOrders(graph,best,spacing,Math.max(32,Math.min(128,maxPortOrderEvaluations)));
    checked+=packedRoutes.evaluated;
    if(valid(packedRoutes.candidate)&&rank(packedRoutes.candidate,spacing)<rank(best,spacing)){best=packedRoutes.candidate;publish(best,"收缩后连线重排");}
  }
@@ -435,7 +485,33 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  if (aligned.candidate !== best) publish(aligned.candidate, "端口对齐");
  for(const state of archive.states())publish(state,"多结构候选复核");
  checked+=optimizeJoint(graph,spacing,archive,()=>best!,c=>crossingPortPairs(graph,c),c=>rank(c,spacing),publish,deadlineReached,report);
+ // Repair crossings from structurally different beam states too. Repairs on
+ // the incumbent alone cannot recover a short, wider layout that needs a
+ // different route-order basin before it can beat the incumbent.
+ if(!deadlineReached()&&best.crossings>0){
+   const diverse=archive.diverse(),byHeight=[...diverse].sort((a,b)=>footprint(a,spacing).height-footprint(b,spacing).height),byCross=[...diverse].sort((a,b)=>a.crossings-b.crossings||rank(a,spacing)-rank(b,spacing)),selected=[...new Set([...byCross.slice(0,3),...byHeight.slice(0,5)])].filter(state=>state!==best).slice(0,8);
+   let beamChanged=false;
+   for(const source of selected){
+     let state=source,evaluations=0;
+     for(let pass=0;pass<3&&state.crossings>0;pass++){
+       const before=state;
+       const side=improveCrossingPortSides(graph,state,spacing,128);evaluations+=side.evaluated;if(valid(side.candidate)&&rank(side.candidate,spacing)<rank(state,spacing))state=side.candidate;
+       const routes=improveCrossingRouteOrders(graph,state,spacing,128);evaluations+=routes.evaluated;if(valid(routes.candidate)&&rank(routes.candidate,spacing)<rank(state,spacing))state=routes.candidate;
+       const orders=improveCrossingInputPortOrders(graph,state,spacing,128);evaluations+=orders.evaluated;if(valid(orders.candidate)&&rank(orders.candidate,spacing)<rank(state,spacing))state=orders.candidate;
+       if(state===before)break;
+     }
+     report.beamRepairs.push({sourceCrossings:source.crossings,sourceHeight:footprint(source,spacing).height,bestCrossings:state.crossings,bestHeight:footprint(state,spacing).height,evaluations});
+     checked+=evaluations;
+     if(state!==source){archive.add(state);if(state.crossings<source.crossings)beamChanged=true;}
+     if(rank(state,spacing)<rank(best,spacing))publish(state,"结构候选交叉修复");
+   }
+   // Feed any repaired intermediate back through structural moves. A route
+   // repair that drops 13 crossings to 4 is not the end state: positional
+   // moves around that repaired routing may remove the remaining crossings.
+   if(beamChanged&&!deadlineReached())checked+=optimizeJoint(graph,spacing,archive,()=>best!,c=>crossingPortPairs(graph,c),c=>rank(c,spacing),publish,deadlineReached,report);
+ }
  if (deadlineReached()) optimizationStopped = true;
+ report.routerRejects = { ...routeDiagnostics.rejections };
  if(!best||!initial){const rejects=Object.entries(routeDiagnostics.rejections).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([reason,count])=>`${reason} ${count}${routeDiagnostics.examples[reason]?.length?`（${routeDiagnostics.examples[reason].join("、")}）`:""}`).join("；")||"精确路由未返回候选";throw new Error(`在 ${Math.round(performance.now()-started)} ms 内没有生成通过全部硬约束的布局；这不是图无解的证明。主要拒绝原因：${rejects}。`);}
  return{diagnostics:report,result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},elapsedMs:performance.now()-started,gpuElapsedMs,gpuDevice,gpuCandidates:evaluated,exactCandidates:checked,generations,hardValid:best.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups,optimizationStopped};
 }

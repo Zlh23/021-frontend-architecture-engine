@@ -10,16 +10,20 @@ import styles from "./page.module.css";
 type Run = { exampleId: string; backend: BackendLayout };
 
 function SearchDetails({ report }: { report: BackendLayout["diagnostics"] }) {
-  const labels = { swap:"交换", insert:"插入", reverse:"反转", negotiate:"协商布线", compress:"联合压缩" };
+  const labels = { swap:"交换", insert:"插入", reverse:"反转", negotiate:"协商布线", compress:"联合压缩", portOrder:"共享接收端同时换序", portSide:"冲突端口换边", height:"关键高度链重排", routeConflict:"全图冲突重布" };
   return <section style={{overflowWrap:"anywhere",lineHeight:1.7}}>
     <h4>v26 联合搜索</h4>
     <p>{report.stop} · 尝试 {report.structures} 种排列 · 协商 {report.rounds} 轮 · 累计复用 {report.reused} 次路由</p>
     <p>当前排列中已收紧的间距约束　横向 {report.tight.x} 组 · 纵向 {report.tight.y} 组</p>
+    <p>节点高度 {report.height.current}px；相邻垂直节点约束：</p>
+    <ul>{report.height.chain.map((item,index)=><li key={`${item}-${index}`}>{item}</li>)}</ul>
     <p>改善次数 / 尝试次数　{Object.entries(report.operators).map(([key,v]) =>
       labels[key as keyof typeof labels]+" "+v.wins+"/"+v.attempts).join("　")}</p>
     <p>邻域候选未采用原因　{Object.entries(report.blocked).map(([key,v])=>key+" "+v).join("　") || "无"}</p>
+    <p>精确路由拒绝　{Object.entries(report.routerRejects).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([key,v])=>key+" "+v).join("　") || "无"}</p>
+    <p>结构种子候选　{report.seedCandidates.map(item=>`#${item.index} ${item.valid?"可行":"拒绝"} ${item.width.toFixed(0)}×${item.height.toFixed(0)} / ${item.crossings} 交叉`).join("；") || "无完整候选"}</p>
     {report.remaining.length>0 && <details><summary>剩余交叉涉及的连线</summary>
-      <ul>{report.remaining.map(pair=><li key={pair}>{pair}</li>)}</ul></details>}
+      <ul>{report.remaining.map((pair,index)=><li key={`${pair}-${index}`}>{pair}</li>)}</ul></details>}
   </section>;
 }
 
