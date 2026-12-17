@@ -25,6 +25,12 @@
         "title": "按窗口可读性联合优化排列与正交路由",
         "details": "保留硬约束和 720×360 软参考，搜索多种相对结构和布线通道。",
         "status": "completed"
+      },
+      {
+        "id": "joint-layout-v26",
+        "title": "v26 节点排列与布线联合求解",
+        "details": "用序列对和自适应邻域搜索探索结构，联合收紧节点、线段与分叉。",
+        "status": "completed"
       }
     ]
   },
@@ -37,7 +43,8 @@
         "frontend-engine-direction",
         "readable-free-port-layout",
         "graph-layout-quality",
-        "structural-layout-v25"
+        "structural-layout-v25",
+        "joint-layout-v26"
       ],
       "tasks": [
         {
@@ -130,6 +137,36 @@
           ],
           "acceptanceEvidence": [
             "021 09d4cdb，Node.js Algorithm B 预览服务 /v1/algorithm-b/examples。ModuCut 4063e9d→12d3b34，837.683×556.546、3 交叉变为 796.5×507.5、2 交叉，9 路由，折弯 19→20。Superwork b98940e→759cac4，677×340→659×349，10 路由、0 交叉。两图 geometryChecks.ok=true。npm run typecheck 通过。"
+          ]
+        },
+        {
+          "id": "joint-layout-v26",
+          "title": "重构 Algorithm B v26 核心布局与诊断",
+          "details": "序列对约束、协商拥塞、增量重布、几何联合压缩、结构多样性和自适应搜索，保留 720×360 参考与硬验收。",
+          "milestoneIds": [
+            "joint-layout-v26"
+          ],
+          "acceptanceCriteria": [
+            "实现上述模块，展示阻塞信息与停止原因。",
+            "用 019 后端和两张 ModuCut 实图核对完整路由、硬约束、交叉、尺寸及耗时。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "021 121c691，Node.js v24.20.0，npm run typecheck 通过，node --experimental-strip-types --test Test/free-port-cache-identity.test.mjs Test/moducut-backend-route-failure.test.mjs Test/topology-search.test.mjs 共 13 项通过。",
+            "021 /v1/algorithm-b/examples 同输入、同参数，v25→v26。019 后端 759cac4→b36a31bc 659×349、零交叉、1667→1645 px、7.47→7.98s。ModuCut 七节点 12d3b34→4a45ea2d 796.5→763.5 宽、高 507.5、2 交叉、4118→3996 px、58.37→48.64s。六节点路由失败样例 c87c461→defea365 732→726 宽、高 518、2 交叉、3917→3926 px、34.04→29.34s。三图 geometryChecks.ok=true，27 条路由和 36 个目标端点及分叉连接通过逐项断言。"
           ]
         }
       ]
