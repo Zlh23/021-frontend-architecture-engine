@@ -23,6 +23,9 @@ export function viewportCost(width: number, height: number) {
 // enter the archive, including states which were never published to the UI.
 export function layoutArchive(measure: (layout: Layout) => Metrics, score: (layout: Layout) => number) {
   let entries: Entry[] = [];
+  // Keep one representative per pair of axis orders even when its current
+  // routing is dominated. These are independent restart points for ALNS.
+  const distinct=new Map<string,Entry>();
   const dominates = (a: Entry, b: Entry) => a.costs.every((v, i) => v <= b.costs[i]);
   function add(layout: Layout | null) {
     if (!layout?.hard.ok || !layout.nodesOutsideGroups || !layout.routesClearOfNodes) return;
@@ -32,6 +35,10 @@ export function layoutArchive(measure: (layout: Layout) => Metrics, score: (layo
       score: score(layout),
       costs: [layout.crossings, viewportCost(f.width, f.height), f.area, layout.length + 52 * layout.bends],
     };
+    const signature=JSON.stringify((["x","y"] as const).map(axis=>
+       Object.keys(layout.positions).sort((a,b)=>layout.positions[a][axis]-layout.positions[b][axis])));
+    if((distinct.get(signature)?.score??Infinity)>item.score)distinct.set(signature,item);
+    if(distinct.size>8)distinct.delete([...distinct].sort((a,b)=>b[1].score-a[1].score)[0][0]);
     if (entries.some((e) => dominates(e, item))) return;
     entries = [...entries.filter((e) => !dominates(item, e)), item].sort((a, b) => a.score - b.score);
     if (entries.length > 8) {
@@ -41,7 +48,7 @@ export function layoutArchive(measure: (layout: Layout) => Metrics, score: (layo
       entries = [...new Set([...keep, ...entries])].slice(0, 8);
     }
   }
-  return { add, states: () => entries.map((e) => e.layout) };
+  return { add, states: () => entries.map((e) => e.layout), diverse:()=>[...distinct.values()].map(e=>e.layout) };
 }
 
 // Fix a relative separation axis for each pair, then solve the resulting two

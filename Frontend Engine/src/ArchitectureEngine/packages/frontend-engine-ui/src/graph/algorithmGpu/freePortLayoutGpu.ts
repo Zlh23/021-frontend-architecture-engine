@@ -1,3 +1,4 @@
+import { diagnostics, negotiate, optimizeJoint, sequenceSeeds } from "./adaptiveLayout.ts";
 import { fanoutBanks, layoutArchive, searchNeighborhoods, viewportCost } from "./structuralSearch.ts";
 import { tighten } from "./constraintPacking.ts";
 import { topologyPlacements } from "./topologySearch.ts";
@@ -10,7 +11,7 @@ import { analyzeOrthogonalRouteSet, type PortPoint } from "../freePortCore/route
 import type { FreePortGraph, FreePortLayout, FreePortLayoutResult, FreePortRoutedGraph, FreePortSide } from "../freePortCore/freePortTypes.ts";
 
 export type GpuLayoutProgress = { stage?:string; generation:number; generations:number; evaluated:number; checked:number; proxyScore:number; exactCrossings:number|null; elapsedMs?:number; bestScore?:number };
-export type AlgorithmGpuResult = { result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean; optimizationStopped:boolean };
+export type AlgorithmGpuResult = { diagnostics: ReturnType<typeof diagnostics>; result:FreePortLayoutResult; elapsedMs:number; gpuElapsedMs:number; gpuDevice:string; gpuCandidates:number; exactCandidates:number; generations:number; hardValid:boolean; optimizationStopped:boolean };
 export type CandidateScorerInput = { nodeData:Float32Array; groupMembers:Float32Array; edgePairs:Uint32Array; nodeCount:number; seed:number; sigma:number; spacing:number; population:number; center:PortPoint };
 export type CandidateScorerOutput = { scores:Float32Array; valid:Uint8Array; renderer:string; elapsedMs:number };
 export type Options = { spacing?:number; seed?:number; population?:number; generations?:number; finalists?:number; maxCompactionEvaluations?:number; maxPortOrderEvaluations?:number; maxRuntimeMs?:number; onProgress?:(p:GpuLayoutProgress)=>void; onIncumbent?:(p:{result:FreePortLayoutResult;score:number;stage:string;elapsedMs:number;gpuCandidates:number;exactCandidates:number;generation:number;generations:number})=>void; candidateScorer?:(input:CandidateScorerInput)=>CandidateScorerOutput };
@@ -325,6 +326,7 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  // Population scoring only starts after this independent routing pass.
  const deadlineReached=()=>performance.now()-started>=maxRuntimeMs;
  const searchBudgetReached=()=>performance.now()-started>=searchBudgetMs;
+ const report=diagnostics();
  let repairBudget = 6;
  for (const placement of topologyPlacements(graph, spacing)) {
    if (searchBudgetReached()) break;
@@ -336,6 +338,12 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
      checked++;
      const repaired = routeGpuCandidate(graph, placement.positions, spacing, placement.orders, routeDiagnostics, placement.sides);
      if (valid(repaired)) publish(repaired, "通道冲突修复");
+     else {
+       const before=report.rounds;
+       const negotiated=negotiate(graph,candidate,spacing,report,searchBudgetReached);
+       checked+=report.rounds-before;
+       if(valid(negotiated))publish(negotiated,"拥塞通道协商");
+     }
    }
  }
  if (!searchBudgetReached() || !best) {
@@ -348,6 +356,14 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    checked++;
    const trial = routeGpuCandidateWithPortSides(graph,positions,spacing,orders,sides,routeDiagnostics,1,{},undefined,true);
    if (valid(trial)) publish(trial,"依赖折叠与通道分配");
+ }
+
+ for(const positions of sequenceSeeds(graph,spacing)){
+   if(searchBudgetReached()||report.structures>=12)break;
+   report.structures++;checked++;
+   const trial=routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics,1);
+   if(valid(trial))archive.add(trial);
+   if(valid(trial)&&!best)publish(trial,"序列对可行解");
  }
  const structuredBest = best as Candidate | null;
  if (structuredBest) {
@@ -417,7 +433,9 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  const aligned = refinePortAlignment(graph, best, spacing, c => rank(c, spacing), Math.min(96, remaining), deadlineReached);
  checked += aligned.evaluated;
  if (aligned.candidate !== best) publish(aligned.candidate, "端口对齐");
+ for(const state of archive.states())publish(state,"多结构候选复核");
+ checked+=optimizeJoint(graph,spacing,archive,()=>best!,c=>crossingPortPairs(graph,c),c=>rank(c,spacing),publish,deadlineReached,report);
  if (deadlineReached()) optimizationStopped = true;
  if(!best||!initial){const rejects=Object.entries(routeDiagnostics.rejections).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([reason,count])=>`${reason} ${count}${routeDiagnostics.examples[reason]?.length?`（${routeDiagnostics.examples[reason].join("、")}）`:""}`).join("；")||"精确路由未返回候选";throw new Error(`在 ${Math.round(performance.now()-started)} ms 内没有生成通过全部硬约束的布局；这不是图无解的证明。主要拒绝原因：${rejects}。`);}
- return{result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},elapsedMs:performance.now()-started,gpuElapsedMs,gpuDevice,gpuCandidates:evaluated,exactCandidates:checked,generations,hardValid:best.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups,optimizationStopped};
+ return{diagnostics:report,result:{initial:serialize(graph,initial.portOrders,initial,spacing),optimized:serialize(graph,best.portOrders,best,spacing)},elapsedMs:performance.now()-started,gpuElapsedMs,gpuDevice,gpuCandidates:evaluated,exactCandidates:checked,generations,hardValid:best.hard.ok&&best.routesClearOfNodes&&best.nodesOutsideGroups,optimizationStopped};
 }
