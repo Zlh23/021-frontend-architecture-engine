@@ -1,3 +1,4 @@
+import { fanoutBanks, layoutArchive, searchNeighborhoods, viewportCost } from "./structuralSearch.ts";
 import { tighten } from "./constraintPacking.ts";
 import { topologyPlacements } from "./topologySearch.ts";
 import { refinePortAlignment } from "./portAlignment.ts";
@@ -44,7 +45,7 @@ float groupLeft=1e20,groupRight=-1e20,groupTop=1e20,groupBottom=-1e20;bool hasGr
 for(int i=0;i<64;i++){if(i>=nodeCount)break;if(texelFetch(groupMembersTex,ivec2(i,0),0).x<.5)continue;vec4 n=texelFetch(nodesTex,ivec2(i,0),0);vec2 p=pointAt(ci,i),h=n.zw*.5;groupLeft=min(groupLeft,p.x-h.x);groupRight=max(groupRight,p.x+h.x);groupTop=min(groupTop,p.y-h.y);groupBottom=max(groupBottom,p.y+h.y);hasGroup=true;}
 if(hasGroup){float clearLeft=groupLeft-2.0*spacing,clearRight=groupRight+2.0*spacing,clearTop=groupTop-2.0*spacing-26.0,clearBottom=groupBottom+2.0*spacing;for(int i=0;i<64;i++){if(i>=nodeCount)break;if(texelFetch(groupMembersTex,ivec2(i,0),0).x>.5)continue;vec4 n=texelFetch(nodesTex,ivec2(i,0),0);vec2 p=pointAt(ci,i),h=n.zw*.5;if(p.x+h.x>clearLeft&&p.x-h.x<clearRight&&p.y+h.y>clearTop&&p.y-h.y<clearBottom)feasible=false;}}
 for(int i=0;i<256;i++){if(i>=edgeCount)break;vec2 e=texelFetch(edgesTex,ivec2(i,0),0).xy;int s=int(e.x),d=int(e.y);vec2 a=pointAt(ci,s),z=pointAt(ci,d);len+=abs(a.x-z.x)+abs(a.y-z.y);for(int j=i+1;j<256;j++){if(j>=edgeCount)break;vec2 f=texelFetch(edgesTex,ivec2(j,0),0).xy;if(s!=int(f.x)&&s!=int(f.y)&&d!=int(f.x)&&d!=int(f.y)&&segmentsCross(a,z,pointAt(ci,int(f.x)),pointAt(ci,int(f.y))))crossing+=1.0;}}
-float w=max(1.0,r-l+2.0*spacing),h=max(1.0,b-t+2.0*spacing);/* This shader only ranks positions that already satisfy Node separation and external-Node/Group clearance. Exact route construction then enforces path constraints. */float score=feasible?len/1000.0+w*h/20000.0+.18*(pow((w-720.0)/720.0,2.0)+pow((h-360.0)/360.0,2.0))+overlap*1200.0+crossing*50000.0:1000.0;uint q=uint(clamp(score,0.0,1000.0)*10000.0);result=vec4(float((q>>16u)&255u),float((q>>8u)&255u),float(q&255u),feasible?1.0:0.0);}`;
+float w=max(1.0,r-l+2.0*spacing),h=max(1.0,b-t+2.0*spacing);/* This shader only ranks positions that already satisfy Node separation and external-Node/Group clearance. Exact route construction then enforces path constraints. */float score=feasible?len/100000.0+.12*w*h/259200.0+max(1.0,max(w/720.0,h/360.0))-1.0+overlap*1200.0+crossing*.03:1000.0;uint q=uint(clamp(score,0.0,1000.0)*10000.0);result=vec4(float((q>>16u)&255u),float((q>>8u)&255u),float(q&255u),feasible?1.0:0.0);}`;
 
 function gpuHash(value:number):number{let x=value>>>0;x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;x=Math.imul(x,0x846ca68b);return (x^(x>>>16))>>>0;}
 function gpuRandom(seed:number,candidate:number,node:number,channel:number):number{const value=(seed+Math.imul(candidate,747796405)+Math.imul(node,2891336453)+Math.imul(channel,277803737))>>>0;return gpuHash(value)/4294967295;}
@@ -85,11 +86,9 @@ function footprint(c:Candidate,spacing:number):{width:number;height:number;area:
 }
 function objective(c:Candidate,spacing:number):number{
  const f=footprint(c,spacing);
- // Crossing reduction remains dominant until the layout reaches the accepted
- // four-crossing ceiling. Below that ceiling, compaction and route length lead
- // the score; a crossing reduction must not expand the whole graph.
- const crossingCost=c.crossings<=4?c.crossings*2_000:400_000+(c.crossings-4)*100_000;
- return crossingCost+f.area+c.length*0.1+Math.pow((f.width-720)/720,2)*18+Math.pow((f.height-360)/360,2)*18+c.bends*5.2;
+ // One crossing trades against 15% of a viewport dimension at full scale.
+ return c.crossings*0.15+viewportCost(f.width,f.height)+0.12*f.area/(720*360)
+   +(c.length+52*c.bends)/100000;
 }
 function rank(c:Candidate,spacing:number):number{return !(c.hard.ok&&c.routesClearOfNodes)?1e12+c.crossings*1e9+(c.hard.pairwiseClear?0:1e8)+(c.routesClearOfNodes?0:1e7)+(c.hard.laneClean?0:1e6):objective(c,spacing);}
 function orderKey(orders:Record<string,string[]>):string{return JSON.stringify(Object.keys(orders).sort().map(key=>[key,orders[key]]));}
@@ -312,8 +311,10 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
  const groupMembers=new Float32Array(graph.nodes.map(node=>node.containerGroupId?1:0));
  let base=basePos,baseOrders=initialPortOrders(graph),best:Candidate|null=null,initial:Candidate|null=null,checked=0,evaluated=0,gpuFeasibleCandidates=0,exactRoutedCandidates=0,gpuElapsedMs=0,gpuDevice="",optimizationStopped=false,lastPublishedScore=Number.POSITIVE_INFINITY,currentGeneration=0;const routeDiagnostics:GpuRouteDiagnostics={rejections:{},examples:{}};
  const valid=(candidate:Candidate|null):candidate is Candidate=>Boolean(candidate&&candidate.hard.ok&&candidate.routesClearOfNodes&&candidate.nodesOutsideGroups);
+ const archive=layoutArchive(c=>footprint(c,spacing),c=>rank(c,spacing));
  const publish=(candidate:Candidate,stage:string)=>{
    if(!valid(candidate))return;
+   archive.add(candidate);
    if(!initial)initial=candidate;
    const score=rank(candidate,spacing);
    if(score>=lastPublishedScore)return;
@@ -342,6 +343,12 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    const seedCandidate = routeGpuCandidate(graph, base0, spacing, baseOrders, routeDiagnostics);
    if (valid(seedCandidate)) publish(seedCandidate, "依赖分层");
  }
+ for (const {positions,sides,orders} of fanoutBanks(graph,spacing)) {
+   if (searchBudgetReached() || (best && (best as Candidate).crossings === 0)) break;
+   checked++;
+   const trial = routeGpuCandidateWithPortSides(graph,positions,spacing,orders,sides,routeDiagnostics,1,{},undefined,true);
+   if (valid(trial)) publish(trial,"依赖折叠与通道分配");
+ }
  const structuredBest = best as Candidate | null;
  if (structuredBest) {
    base = new Float32Array(graph.nodes.flatMap(n => [structuredBest.positions[n.id].x, structuredBest.positions[n.id].y]));
@@ -357,7 +364,7 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    // Hard position constraints are enforced inside the GPU scorer. Only
    // feasible candidates consume the expensive exact-route budget.
    const feasibleIndices=Array.from({length:population},(_,i)=>i).filter(i=>batch.valid[i]===1).sort((a,b)=>batch.scores[a]-batch.scores[b]);gpuFeasibleCandidates+=feasibleIndices.length;const top=feasibleIndices.slice(0,finalists);if(batch.valid[0]===1&&!top.includes(0)){if(top.length>=finalists)top[top.length-1]=0;else top.push(0);}top.sort((a,b)=>batch.scores[a]-batch.scores[b]);let generationBest:Candidate|null=null;
-   for(const ci of top){if(searchBudgetReached()){optimizationStopped=true;break;}const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;const candidate:Candidate|null=best ? routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics) : routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
+   for(const ci of top){if(searchBudgetReached()){optimizationStopped=true;break;}const positions=candidatePositions(base,graph.nodes.length,ci,seed,sigma,nodeIds,center);checked++;const candidate:Candidate|null=best ? routeGpuCandidateWithPortSides(graph,positions,spacing,baseOrders,{},routeDiagnostics) : routeGpuCandidate(graph,positions,spacing,baseOrders,routeDiagnostics);if(!candidate)continue;exactRoutedCandidates++;archive.add(candidate);if(!generationBest||rank(candidate,spacing)<rank(generationBest,spacing))generationBest=candidate;}
    // Search movable ports once on the best routed arrangement, instead of
    // repeating the same neighborhood for every retained generation.
    if(valid(generationBest)&&(!best||rank(generationBest,spacing)<rank(best,spacing))){best=generationBest;publish(generationBest,"位置搜索");}
@@ -365,6 +372,9 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    if(optimizationStopped)break;
  }
  if(!best||!best.hard.ok||!best.routesClearOfNodes||!best.nodesOutsideGroups){const rejects=Object.entries(routeDiagnostics.rejections).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([reason,count])=>`${reason} ${count}${routeDiagnostics.examples[reason]?.length?`（${routeDiagnostics.examples[reason].join("、")}）`:""}`).join("；")||"精确路由未返回候选";throw new Error(`布局搜索预算内没有生成通过全部硬约束的候选；这不是图无解的证明。位置可行候选 ${gpuFeasibleCandidates}，送入精确路由 ${checked}，获得完整路由 ${exactRoutedCandidates}。主要拒绝原因：${rejects}。`);}
+ const explore = (limit:number) => best && best.crossings===0 && footprint(best,spacing).width<=720 && footprint(best,spacing).height<=360 ? 0 : searchNeighborhoods(graph,spacing,archive,
+   c=>crossingPortPairs(graph,c),c=>publish(c,"通道与排列联合搜索"),deadlineReached,limit);
+ checked += explore(32);
  const ordered = improvePortOrders(graph, best, spacing, deadlineReached() ? 0 : maxPortOrderEvaluations);
  checked += ordered.evaluated;
  if (valid(ordered.candidate)) publish(ordered.candidate, "端口次序");
@@ -400,6 +410,7 @@ export async function layoutFreePortGraphGpu(inputGraph:FreePortGraph,options:Op
    checked+=packedRoutes.evaluated;
    if(valid(packedRoutes.candidate)&&rank(packedRoutes.candidate,spacing)<rank(best,spacing)){best=packedRoutes.candidate;publish(best,"收缩后连线重排");}
  }
+ checked += explore(80);
  const crossingPortOrders=improveCrossingInputPortOrders(graph,best,spacing,Math.max(16,Math.min(128,maxPortOrderEvaluations)));checked+=crossingPortOrders.evaluated;
  if(valid(crossingPortOrders.candidate)&&rank(crossingPortOrders.candidate,spacing)<rank(best,spacing)){best=crossingPortOrders.candidate;publish(best,"交叉目标端口交换");}
  const remaining = Math.max(0, (options.maxCompactionEvaluations ?? Infinity) - compacted.evaluated - packed.evaluated);
