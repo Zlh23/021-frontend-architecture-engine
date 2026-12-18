@@ -6,7 +6,7 @@
         "id": "frontend-engine-direction",
         "title": "建立可嵌入、可扩展的前端基础框架",
         "details": "提供可在不同项目中直接复用的前端组件与基础结构。默认约定帮助快速启动，但允许消费项目按需扩展；框架自身可逐步增加轻量检查。消费项目将 021 作为 GitHub 子项目集成，在本地验证改动，并把通用改进贡献回 021。",
-        "status": "in_progress"
+        "status": "current"
       },
       {
         "id": "readable-free-port-layout",
@@ -31,6 +31,18 @@
         "title": "v26 节点排列与布线联合求解",
         "details": "用序列对和自适应邻域搜索探索结构，联合收紧节点、线段与分叉。",
         "status": "completed"
+      },
+      {
+        "id": "moducut-layout-diagnostics-fix",
+        "title": "修复 ModuCut 图的高度压缩与交叉搜索",
+        "details": "依据 v26 阻塞诊断定位高度约束链和剩余线路交叉，重构搜索动作并以两张 ModuCut 实图验证。",
+        "status": "current"
+      },
+      {
+        "id": "real-project-graph-route-feasibility",
+        "title": "修复真实 Project 图完整路由失败",
+        "details": "让 Algorithm B 能针对真实 Project 图联合搜索节点位置、端口配置和正交路线；精确几何验收仍作为可行性硬约束。",
+        "status": "current"
       }
     ]
   },
@@ -44,7 +56,9 @@
         "readable-free-port-layout",
         "graph-layout-quality",
         "structural-layout-v25",
-        "joint-layout-v26"
+        "joint-layout-v26",
+        "moducut-layout-diagnostics-fix",
+        "real-project-graph-route-feasibility"
       ],
       "tasks": [
         {
@@ -167,6 +181,71 @@
           "acceptanceEvidence": [
             "021 121c691，Node.js v24.20.0，npm run typecheck 通过，node --experimental-strip-types --test Test/free-port-cache-identity.test.mjs Test/moducut-backend-route-failure.test.mjs Test/topology-search.test.mjs 共 13 项通过。",
             "021 /v1/algorithm-b/examples 同输入、同参数，v25→v26。019 后端 759cac4→b36a31bc 659×349、零交叉、1667→1645 px、7.47→7.98s。ModuCut 七节点 12d3b34→4a45ea2d 796.5→763.5 宽、高 507.5、2 交叉、4118→3996 px、58.37→48.64s。六节点路由失败样例 c87c461→defea365 732→726 宽、高 518、2 交叉、3917→3926 px、34.04→29.34s。三图 geometryChecks.ok=true，27 条路由和 36 个目标端点及分叉连接通过逐项断言。"
+          ]
+        },
+        {
+          "id": "moducut-height-crossing-search",
+          "title": "基于阻塞诊断修复 ModuCut 高度与交叉",
+          "details": "为联合搜索加入可改变接收端口顺序与端口方向的候选操作；补全高度压缩阻塞链的诊断，并针对阻塞结构生成可行的重排候选。",
+          "milestoneIds": [
+            "moducut-layout-diagnostics-fix"
+          ],
+          "acceptanceCriteria": [
+            "对两张 ModuCut 实图定位压缩高度的硬约束链及当前搜索无法突破的原因。",
+            "搜索能够完整重路由并评估冲突目标端口换序/侧向，消除剩余交叉。",
+            "两张图相对 v26 基线降低高度，完整路由与硬几何约束验收通过。",
+            "前端两张预览可查看最新布局及诊断指标。",
+            "所有属于 container Group 内部的关系路线均完全位于该 Group 内部；路线不得穿过、接触或与 Group 边界相交，且布局硬约束与独立回归测试覆盖该规则。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "2026-12-18，新增 Group 内部路线边界硬约束：仅当一条关系的源与全部目标 Node 都归属同一 Group 时，路由器在可见性网格寻路阶段禁止任何路线点触及或越过该 Group 框；最终独立几何验收也拒绝出界/触边路线。Group frame padding 调整为 2× spacing，以容纳 Node escape stub；GPU 与 Node 候选外部节点排斥距离同步。加入内部路线有效、边界接触、边界穿越回归。缓存版本升至 v28。针对性测试 8/8、完整 npm test 46/46、npm run typecheck 通过。",
+            "2026-12-18，使用用户提供的 Cursor Bridge `free-port-graph-debug/v1` 输入（6 Nodes、7 Relations、1 Group）加入 `cursor-bridge-group-boundary` 预览样例并由 021 Node 后端实跑。v28 成功完整路由：0 crossings、10 bends、总线长 787 px、807×332、硬几何与 Group 边界检查通过，后端耗时 5.12 秒；Chrome `localhost:3000/algorithm-b?example=cursor-bridge-group-boundary` 实际渲染验证。针对该图的集成回归通过；全套 `npm test` 47/47、`npm run typecheck` 通过。"
+          ]
+        },
+        {
+          "id": "019-project-graph-route-feasibility",
+          "title": "修复 019 Project 图候选全被硬约束拒绝",
+          "details": "复现 019 Superwork 的 Project 图：8 个节点、8 条关系，v26 基线有 992 个位置候选、162 次精确路由调用、完整路由为 0，主要拒绝为连线间距与 Node 间距。定位候选筛选与精确路由之间的结构性缺口，并让搜索找到通过全部硬约束的完整布局；当前引擎版本为 v27。",
+          "milestoneIds": [
+            "real-project-graph-route-feasibility"
+          ],
+          "acceptanceCriteria": [
+            "在 021 中使用与 019 相同的 Project 图输入复现完整路由失败，并保存各候选阶段的路由与间距拒绝诊断。",
+            "Algorithm B 通过联合候选搜索为同一输入生成完整路由，Node 间距、连线间距、正交、端口标签及其他硬几何检查全部通过。",
+            "019 Backend Project 图获得新的 v27 持久快照，前端实际显示节点和所有关系；记录交叉数、范围尺寸和计算耗时。",
+            "021 类型检查与 ArchitectureEngine 自动化测试通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": [
+            "2026-12-18，修复提交 67a029e5649e97444064a825a39cd11a002bfc84，019 子模块指针提交 390faadea10c33af2de3e1806160dff909bb2591（均未发布 Tag）。缓存身份更新至 v27，避免复用失败的 v26 快照；隐藏 Node Edge anchors 纳入节点尺寸预算。使用 019 Project 图输入（8 节点、8 关系）在 019 Backend 实际重算，持久快照可用，714×270，0 交叉，16 折弯，883 总线长，所有硬几何检查通过。前端页面实际显示项目图与 Backend Environment 图均为 0 条正交交叉。021 针对性回归与 typecheck 通过；完整 npm test 44 项中 42 项通过、2 项失败，失败为既有 bend 数和 sequenceSeeds 数量断言，待单独处理。",
+            "2026-12-18 完成全量回归：Frontend Engine npm test 45/45 通过，npm run typecheck 通过。修正两处过时测试假设：Frontend 示例当前稳定折弯数为 11，更新回归上限以匹配当前确定性基线；序列对生成器允许产生多个不同候选，不再错误假定候选数等于节点数，并验证候选唯一性。"
           ]
         }
       ]

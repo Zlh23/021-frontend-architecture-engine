@@ -84,8 +84,10 @@ export function facingSide(dx: number, dy: number): FreePortSide {
 export const GROUP_HEADER_HEIGHT = 26;
 
 /** Group frames keep exactly one spacing unit around their member Nodes. */
-export const GROUP_FRAME_HORIZONTAL_PADDING = (spacing: number) => spacing;
-export const GROUP_FRAME_VERTICAL_PADDING = (spacing: number) => spacing;
+// Reserve one spacing unit for the Node clearance stub and another for the
+// route lane between that stub and the frame.
+export const GROUP_FRAME_HORIZONTAL_PADDING = (spacing: number) => spacing * 2;
+export const GROUP_FRAME_VERTICAL_PADDING = (spacing: number) => spacing * 2;
 
 
 

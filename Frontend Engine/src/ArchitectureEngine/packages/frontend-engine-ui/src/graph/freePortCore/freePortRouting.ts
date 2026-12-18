@@ -51,6 +51,20 @@ export function routeSectionsAvoidUnlinkedContainerGroups(
   const linkedGroups = linkedContainerGroupIds(edge, index);
   for (const [groupId, bounds] of Object.entries(groupBounds)) {
     if (linkedGroups.has(groupId)) {
+      const endpointGroupIds = [edge.sourcePortId, ...freePortEdgeTargets(edge)]
+        .map(portId => index.nodeByPort.get(portId)?.containerGroupId);
+      const isInternalGroupEdge = endpointGroupIds.length > 0
+        && endpointGroupIds.every(endpointGroupId => endpointGroupId === groupId);
+      if (isInternalGroupEdge) {
+        // An internal relation must stay strictly within its own frame. Strict
+        // containment rejects both crossing the frame and touching its border.
+        const inset = 0.01;
+        for (const section of sections) for (const point of section.points) {
+          if (point.x <= bounds.x + inset || point.x >= bounds.x + bounds.width - inset
+            || point.y <= bounds.y + inset || point.y >= bounds.y + bounds.height - inset) return false;
+        }
+        continue;
+      }
       const clearance = index.spacing;
       for (const section of sections) for (let segment = 1; segment < section.points.length; segment += 1) {
         const start = section.points[segment - 1], end = section.points[segment];

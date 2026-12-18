@@ -5,5 +5,6 @@ import "./free-port-cache-identity.test.mjs";
 import "./route-tree-rendering.test.mjs";
 import "./environment-layout.test.mjs";
 import "./port-alignment.test.mjs";
+import "./group-internal-route-boundary.test.mjs";
 import "./project-graph-019-route.test.mjs";
 import "./topology-search.test.mjs";

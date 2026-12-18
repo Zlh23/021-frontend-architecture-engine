@@ -8,7 +8,7 @@ test("FreePort cache identity is public and uses the backend engine namespace", 
     nodes: [{ id: "node-a", label: "Node A", width: 120, height: 64, groups: [] }],
     edges: [],
   };
-  assert.equal(FREE_PORT_LAYOUT_ENGINE_VERSION, "algorithm-b-node-typescript-v27");
+  assert.equal(FREE_PORT_LAYOUT_ENGINE_VERSION, "algorithm-b-node-typescript-v28");
   assert.equal(freePortLayoutCacheKey(graph), `${FREE_PORT_LAYOUT_ENGINE_VERSION}:${freePortLayoutSnapshotKey(graph)}`);
   assert.equal(freePortLayoutCacheKey(graph), freePortLayoutCacheKey(graph));
 });

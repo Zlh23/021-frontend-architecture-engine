@@ -76,10 +76,10 @@ export function scoreFreePortCandidatesOnNode(input: CandidateScorerInput): Cand
       hasGroup = true;
     }
     if (hasGroup) {
-      const clearLeft = groupLeft - 2 * spacing;
-      const clearRight = groupRight + 2 * spacing;
-      const clearTop = groupTop - 2 * spacing - 26;
-      const clearBottom = groupBottom + 2 * spacing;
+      const clearLeft = groupLeft - 3 * spacing;
+      const clearRight = groupRight + 3 * spacing;
+      const clearTop = groupTop - 3 * spacing - 26;
+      const clearBottom = groupBottom + 3 * spacing;
       for (let node = 0; node < nodeCount; node++) {
         if (groupMembers[node] > 0.5) continue;
         const offset = node * 4;
