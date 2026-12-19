@@ -16,6 +16,10 @@
         {
           "title": "公共组件演示",
           "contentMarkdown": "`src/app/page.tsx` 从 `@021/frontend-engine-ui` 导入组件包并展示可拖动分栏、标签页、滚动渐隐和带详情的选择菜单，作为组件的实际消费页面。"
+        },
+        {
+          "title": "项目目录与实现约定",
+          "contentMarkdown": "前端源码、包配置、测试和运行说明均放在 `Frontend Engine/`。浏览器 UI、React 组件及同源 API 代理也位于该目录。可复用的公开 React 组件放在 `Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui`，并从该包的 `src/index.ts` 导出受支持的组件。Superwork 项目文档通过配置的 Core MCP 更新。Algorithm B 的唯一活动执行架构、Node.js 服务和 Worker 约束记录在「通用图布局与 Worker 引擎」Feature 中。"
         }
       ]
     },
