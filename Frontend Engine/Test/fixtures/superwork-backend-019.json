@@ -1,0 +1,256 @@
+{
+  "nodes": [
+    {
+      "id": "domain:project-data",
+      "label": "ProjectData",
+      "color": "#8b79d6",
+      "width": 118,
+      "height": 92,
+      "groups": [
+        {
+          "id": "outputs:domain%3Aproject-data",
+          "portIds": [
+            "out:domain%3Aproject-data:interface%3Asuperwork-mcp-api",
+            "out:domain%3Aproject-data:interface%3Aproject-data-runtime-services",
+            "out:domain%3Aproject-data:interface%3Afrontend-backend-http-api"
+          ],
+          "portLabels": {
+            "out:domain%3Aproject-data:interface%3Asuperwork-mcp-api": "文档 MCP",
+            "out:domain%3Aproject-data:interface%3Aproject-data-runtime-services": "本地数据服务",
+            "out:domain%3Aproject-data:interface%3Afrontend-backend-http-api": "前后端 API"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Aproject-data",
+          "portIds": [
+            "in:domain%3Aproject-data:call%3Atask-test-status%3Aproject-data",
+            "in:domain%3Aproject-data:call%3Agithub-history-access%3Aproject-data",
+            "in:domain%3Aproject-data:call%3Aoptional-embedding-http-api%3Aproject-data",
+            "in:domain%3Aproject-data:call%3Afree-port-layout-engine%3Aproject-data",
+            "in:domain%3Aproject-data:call%3Afree-port-node-sizing%3Aproject-data"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "backend"
+    },
+    {
+      "id": "domain:project-validation",
+      "label": "ProjectValidation",
+      "color": "#c45f81",
+      "width": 155,
+      "height": 92,
+      "groups": [
+        {
+          "id": "outputs:domain%3Aproject-validation",
+          "portIds": [
+            "out:domain%3Aproject-validation:interface%3Aproject-validation-test-runs",
+            "out:domain%3Aproject-validation:interface%3Atest-report-ingress",
+            "out:domain%3Aproject-validation:interface%3Atask-test-status"
+          ],
+          "portLabels": {
+            "out:domain%3Aproject-validation:interface%3Aproject-validation-test-runs": "测试查询",
+            "out:domain%3Aproject-validation:interface%3Atest-report-ingress": "报告接收",
+            "out:domain%3Aproject-validation:interface%3Atask-test-status": "任务测试状态"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Aproject-validation",
+          "portIds": [
+            "in:domain%3Aproject-validation:call%3Aproject-data-runtime-services%3Aproject-validation"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "backend"
+    },
+    {
+      "id": "peer-external-environment:external-agent",
+      "label": "外部 Agent",
+      "color": "#a95ab8",
+      "width": 110,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-external-environment%3Aexternal-agent",
+          "portIds": [
+            "in:peer-external-environment%3Aexternal-agent:boundary%3Asuperwork-mcp-api",
+            "in:peer-external-environment%3Aexternal-agent:boundary%3Aproject-validation-test-runs"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:project-test-runner",
+      "label": "被测项目测试进程",
+      "color": "#a95ab8",
+      "width": 153,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-external-environment%3Aproject-test-runner",
+          "portIds": [
+            "in:peer-external-environment%3Aproject-test-runner:boundary%3Atest-report-ingress"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-environment:frontend",
+      "label": "Frontend",
+      "color": "var(--color-distribution-3)",
+      "width": 104,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-environment%3Afrontend",
+          "portIds": [
+            "in:peer-environment%3Afrontend:boundary%3Afrontend-backend-http-api"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:github-history-provider",
+      "label": "GitHub 历史版本服务",
+      "color": "#a95ab8",
+      "width": 171,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:peer-external-environment%3Agithub-history-provider",
+          "portIds": [
+            "out:peer-external-environment%3Agithub-history-provider:provided%3Agithub-history-access"
+          ],
+          "portLabels": {
+            "out:peer-external-environment%3Agithub-history-provider:provided%3Agithub-history-access": "版本历史"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:project-embedding-provider",
+      "label": "可选 Embedding 服务",
+      "color": "#a95ab8",
+      "width": 169,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:peer-external-environment%3Aproject-embedding-provider",
+          "portIds": [
+            "out:peer-external-environment%3Aproject-embedding-provider:provided%3Aoptional-embedding-http-api"
+          ],
+          "portLabels": {
+            "out:peer-external-environment%3Aproject-embedding-provider:provided%3Aoptional-embedding-http-api": "向量服务"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:021-fae",
+      "label": "021 FAE",
+      "color": "#a95ab8",
+      "width": 104,
+      "height": 70,
+      "groups": [
+        {
+          "id": "outputs:peer-external-environment%3A021-fae",
+          "portIds": [
+            "out:peer-external-environment%3A021-fae:provided%3Afree-port-layout-engine",
+            "out:peer-external-environment%3A021-fae:provided%3Afree-port-node-sizing"
+          ],
+          "portLabels": {
+            "out:peer-external-environment%3A021-fae:provided%3Afree-port-layout-engine": "图布局引擎",
+            "out:peer-external-environment%3A021-fae:provided%3Afree-port-node-sizing": "节点尺寸"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "boundary-call:superwork-mcp-api:external-agent",
+      "label": "文档 MCP",
+      "sourcePortId": "out:domain%3Aproject-data:interface%3Asuperwork-mcp-api",
+      "targetPortId": "in:peer-external-environment%3Aexternal-agent:boundary%3Asuperwork-mcp-api"
+    },
+    {
+      "id": "boundary-call:project-validation-test-runs:external-agent",
+      "label": "测试查询",
+      "sourcePortId": "out:domain%3Aproject-validation:interface%3Aproject-validation-test-runs",
+      "targetPortId": "in:peer-external-environment%3Aexternal-agent:boundary%3Aproject-validation-test-runs"
+    },
+    {
+      "id": "domain-call:project-data-runtime-services:project-validation",
+      "label": "本地数据服务",
+      "sourcePortId": "out:domain%3Aproject-data:interface%3Aproject-data-runtime-services",
+      "targetPortId": "in:domain%3Aproject-validation:call%3Aproject-data-runtime-services%3Aproject-validation"
+    },
+    {
+      "id": "boundary-call:test-report-ingress:project-test-runner",
+      "label": "报告接收",
+      "sourcePortId": "out:domain%3Aproject-validation:interface%3Atest-report-ingress",
+      "targetPortId": "in:peer-external-environment%3Aproject-test-runner:boundary%3Atest-report-ingress"
+    },
+    {
+      "id": "domain-call:frontend-backend-http-api:project-test-view",
+      "label": "前后端 API",
+      "sourcePortId": "out:domain%3Aproject-data:interface%3Afrontend-backend-http-api",
+      "targetPortId": "in:peer-environment%3Afrontend:boundary%3Afrontend-backend-http-api"
+    },
+    {
+      "id": "domain-call:task-test-status:project-data",
+      "label": "任务测试状态",
+      "sourcePortId": "out:domain%3Aproject-validation:interface%3Atask-test-status",
+      "targetPortId": "in:domain%3Aproject-data:call%3Atask-test-status%3Aproject-data"
+    },
+    {
+      "id": "external-call:github-history-access:project-data",
+      "label": "版本历史",
+      "sourcePortId": "out:peer-external-environment%3Agithub-history-provider:provided%3Agithub-history-access",
+      "targetPortId": "in:domain%3Aproject-data:call%3Agithub-history-access%3Aproject-data"
+    },
+    {
+      "id": "external-call:optional-embedding-http-api:project-data",
+      "label": "向量服务",
+      "sourcePortId": "out:peer-external-environment%3Aproject-embedding-provider:provided%3Aoptional-embedding-http-api",
+      "targetPortId": "in:domain%3Aproject-data:call%3Aoptional-embedding-http-api%3Aproject-data"
+    },
+    {
+      "id": "external-call:free-port-layout-engine:project-data",
+      "label": "图布局引擎",
+      "sourcePortId": "out:peer-external-environment%3A021-fae:provided%3Afree-port-layout-engine",
+      "targetPortId": "in:domain%3Aproject-data:call%3Afree-port-layout-engine%3Aproject-data"
+    },
+    {
+      "id": "external-call:free-port-node-sizing:project-data",
+      "label": "节点尺寸",
+      "sourcePortId": "out:peer-external-environment%3A021-fae:provided%3Afree-port-node-sizing",
+      "targetPortId": "in:domain%3Aproject-data:call%3Afree-port-node-sizing%3Aproject-data"
+    }
+  ],
+  "containerGroups": [
+    {
+      "id": "backend",
+      "label": "Backend"
+    }
+  ]
+}

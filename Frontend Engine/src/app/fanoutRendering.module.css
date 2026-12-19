@@ -1,0 +1,8 @@
+.sample { display: grid; grid-template-columns: minmax(220px, 0.34fr) minmax(0, 1fr); align-items: stretch; gap: 20px; padding: 20px; border: 1px solid #30434f; border-radius: 10px; background: #131d25; }
+.copy { align-self: center; color: #c8d5dc; }
+.kicker { color: #8dd3c7; font: 650 10px/1.4 system-ui, sans-serif; letter-spacing: .1em; }
+.copy h2 { margin: 10px 0; color: #e1ebf0; font: 650 20px/1.25 system-ui, sans-serif; }
+.copy p { color: #aabac3; font: 13px/1.6 system-ui, sans-serif; }
+.copy ul { display: grid; gap: 7px; padding-left: 18px; color: #c8d5dc; font: 12px/1.4 system-ui, sans-serif; }
+.canvas { min-width: 0; height: clamp(300px, 43vw, 460px); }
+@media (max-width: 760px) { .sample { grid-template-columns: 1fr; } .canvas { height: 360px; } }

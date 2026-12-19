@@ -2,9 +2,14 @@
 
 `@021/frontend-engine-ui` contains React building blocks for Next.js projects. Each component documents its supported extension points; `FreePortGraphCanvas` uses a fixed visual design and accepts node colors through graph data.
 
+## Transparent scrollbars
+
+Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host application's root stylesheet entry to apply the shared scrollbar appearance to native scroll containers. Scroll tracks and corners stay transparent; the thumb remains visible and gains contrast on hover and active drag. The browser continues to provide scrolling, pointer dragging, touchpad/touch, and keyboard behavior. The stylesheet is opt-in and does not change overflow or layout.
+
 ## Components
 
 - `ResizableSplit` lays out two regions side by side or vertically. `defaultSize` is the first region's initial share from `0` to `1`; `minFirst` and `minSecond` set minimum sizes in pixels. Pass `size` and `onSizeChange` when the parent owns the layout state. Pointer and keyboard resizing are supported.
+- `Splitter` exposes the accessible divider primitive for layouts owned by the host. Set `orientation="vertical"` for a column resize handle or `orientation="horizontal"` for a row resize handle, provide a `label`, and attach the host's pointer and keyboard handlers. Optional `valueNow`, `valueMin`, and `valueMax` expose adjustable separator state. Its line, focus, grip, and background use scoped `--fe-splitter-*` variables. `ResizableSplit` uses this same primitive internally.
 - `Tabs` accepts an `items` list with an `id`, `label`, and `content`. Use `defaultValue` for internal state or `value` with `onValueChange` for parent-controlled state. Labels and panel content are React nodes.
 - `ScrollFadeViewport` provides an independently scrolling viewport and shows top/bottom fades only when the viewport's computed `overflow-y` is `auto` or `scroll` and content overflows. It tracks scroll, window resize, viewport and descendant size changes, and nested content/text/attribute mutations. Its ref targets the scrolling `HTMLDivElement`; div attributes and `onScroll` are forwarded to it.
 - `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
@@ -31,6 +36,25 @@ import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
   menuWidth={260}
   menuMaxHeight={320}
   menuClassName="workspace-menu"
+/>
+```
+
+Use `Splitter` when the host owns a more complex layout than one two-pane `ResizableSplit`. Importing the dedicated subpath avoids loading unrelated UI exports:
+
+```tsx
+import { Splitter } from "@021/frontend-engine-ui/splitter";
+
+<Splitter
+  orientation="vertical"
+  label="Resize media panel"
+  valueNow={mediaPanelWidth}
+  valueMin={180}
+  valueMax={480}
+  onPointerDown={beginResize}
+  onPointerMove={continueResize}
+  onPointerUp={finishResize}
+  onKeyDown={resizeFromKeyboard}
+  className="media-panel-splitter"
 />
 ```
 
@@ -80,7 +104,7 @@ The Next.js examples use this complete canvas interaction for both the project r
 
 `mode: "project"` lays out candidates and ranks them by route completeness, crossings, overlap, aspect fit, and node density. `mode: "environment"` treats the host's node sizes and Port slot geometry as immutable input, searches bounded Domain placements and legal Port permutations, routes orthogonal paths in the Worker, then runs an independent hard-constraint verifier. These identifiers carry layout semantics only; they do not prescribe the host's business schema or visible content.
 
-`layoutFreePortGraph` supports one optional node container Group for free-position component layouts. Declare its `id` and visible `label` in `containerGroups`, then assign member Nodes with `containerGroupId`. The layout derives `containerGroupBounds` from the current member Node bounds and spacing, so the frame moves and resizes around its members. Nodes without that ID are external to the Group; candidate layouts are rejected if an external Node overlaps the Group frame or its spacing clearance. The Group does not resize Nodes or alter Port groups, sides, slots, or routes. The current contract supports at most one container Group per graph.
+`FreePortGraphCanvas` renders the persisted Algorithm B layout and can calculate it in a Web Worker when no backend snapshot is supplied. Declare one optional node container Group with its `id` and visible `label` in `containerGroups`, then assign member Nodes with `containerGroupId`. The stored layout derives the Group bounds from member Node bounds and spacing; Nodes without that ID remain external and preserve clearance from the Group boundary. A Group does not resize Nodes or alter Port groups, sides, slots, or routes. The current contract supports at most one container Group per graph.
 
 Initial Group member positions are seeded as a compact, centered cluster rather than stretched across the available canvas. During zero-crossing compaction, candidate layouts preserve bend count first, then prefer smaller Group bounds before minimizing total route length and overall graph footprint. The Group frame retains the configured spacing and title clearance around its actual member Nodes.
 
@@ -128,7 +152,7 @@ The bounded module-level LRU keeps at most 8 entries and 5 MiB. `graphLayoutCach
 
 ### Free-position graphs and fixed Ports
 
-`FreePortGraphCanvas` renders the free-position `FreePortGraph` model. Without a host-provided snapshot, it runs Algorithm A placement, Port-order, routing, scoring, and compaction inside a dedicated module Worker. Hosts that precompute layouts on a server can pass a matching `layoutSnapshot` and keep `layoutSnapshotLoading` true while waiting; this prevents browser computation. Import it and the graph types from the package root; do not call `layoutFreePortGraph` during render or from a browser event handler.
+`FreePortGraphCanvas` renders the free-position `FreePortGraph` model. Without a host-provided snapshot, it runs the GPU-native Algorithm B in a dedicated module Worker. The Worker requires WebGL2, `OffscreenCanvas`, and a hardware GPU; if these are unavailable, layout fails visibly and does not switch to another algorithm. Hosts that precompute and persist layouts can pass a matching `layoutSnapshot` and keep `layoutSnapshotLoading` true while waiting; this prevents browser computation. Import the component and graph types from the package root; do not start a layout during render or from a browser event handler.
 
 ```tsx
 "use client";
@@ -151,9 +175,9 @@ const graph: FreePortGraph = {
 />
 ```
 
-The public props are `graph`, optional `layoutSnapshot`, `layoutSeedCount`, `layoutSnapshotLoading`, `layoutSnapshotStatusMessage`, `layoutSnapshotFailed`, `ariaLabel`, `onSelect`, and `onLayout`. `onSelect` receives `{ kind: "node" | "port", id }`: node selections use `FreePortNode.id`, and Port selections use the stable ID declared in its owning group's `portIds`. The graph carries node/Port labels and optional node colors; color is the only visual value hosts can customize. Canvas dimensions, spacing, SVG presentation, and controls are fixed by the component. The 2:1 layout canvas is derived from the graph; the component measures its viewport only for Fit and zoom. It provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial/optimized result and its stable `FreePortLayoutSnapshot` after local Worker completion. A host may pass a precomputed snapshot; `layoutSnapshotLoading` suppresses local computation, and the optional message/failure props describe the host's pending state. The synchronous `layoutFreePortGraph` implementation remains internal to the package and is shared by the browser Worker and Node consumers.
+The public props are `graph`, optional `layoutSnapshot`, `layoutSnapshotLoading`, `layoutSnapshotStatusMessage`, `layoutSnapshotFailed`, `ariaLabel`, `onSelect`, and `onLayout`. `onSelect` receives `{ kind: "node" | "port", id }`: node selections use `FreePortNode.id`, and Port selections use the stable ID declared in its owning group's `portIds`. The graph carries node/Port labels and optional node colors; color is the only visual value hosts can customize. Canvas dimensions, spacing, SVG presentation, and controls are fixed by the component. The component measures its viewport only for Fit and zoom. It provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial/optimized result and its stable `FreePortLayoutSnapshot` after local Worker completion. A host may pass a precomputed snapshot; `layoutSnapshotLoading` suppresses local computation, and the optional message/failure props describe the host's pending state.
 
-FreePort layout uses Algorithm A, the complete layout implementation maintained from the 023 Algorithm A source: joint node/Port decisions, orthogonal routing, crossing-first scoring, and compaction. Algorithm A is the single implementation used by the browser Worker and Node-side precomputation; the former 021 native FreePort layout implementation has been replaced. The public graph contract permits zero or one Group: ungrouped graphs stay ungrouped, and an explicitly declared Group keeps its members and boundary constraints. Hosts may persist a `FreePortLayoutSnapshot` returned by `onLayout` and pass it back through `layoutSnapshot`. Its stable key covers the normalized graph, Algorithm A version, seed count, and fixed layout settings; it does not include viewport size. Matching snapshots bypass Worker computation. 021 does not choose the host's filesystem persistence strategy; a host backend can generate and save snapshots when graph documents are discovered or changed, then expose them as read-only data to the canvas.
+FreePort layout uses Algorithm B as its only layout search. B evaluates node-position populations on WebGL2, then performs exact port assignment, orthogonal routing, geometry acceptance, and compaction in the same Worker. Hard geometry failure is reported to the host; there is no algorithm fallback. The public graph contract permits zero or one Group: ungrouped graphs stay ungrouped, and an explicitly declared Group keeps its members and boundary constraints. Hosts may persist a `FreePortLayoutSnapshot` returned by `onLayout` and pass it back through `layoutSnapshot`. Its stable key covers the normalized graph, Algorithm B version, GPU search settings, and fixed spacing; viewport size does not affect the key. Matching snapshots bypass Worker computation. 021 does not choose the host's filesystem persistence strategy; a host can generate and save snapshots when graph documents are discovered or changed, then expose them as read-only data to the canvas.
 
 Put node labels and colors on each node, Port labels in the owning group's `portLabels`, and relationship labels on edges. `FreePortGraphCanvasProps` intentionally has no size, spacing, renderer, class/style, or theme overrides. The canvas renders fixed Node/Port/Group/Edge shapes, exact Port anchors, route gradients, and border gaps where routes cross Groups or Nodes. A `FreePortEdge` uses either one `targetPortId` for an ordinary relation or `targetPortIds` with at least two distinct IDs for a single-source fanout. Set `bidirectional: true` on either a Port Edge or Node Edge to render an arrow at both ends while keeping one logical edge, one route, one edge ID, and one source-to-target gradient. Without the flag, the existing one-way rendering is unchanged. A fanout remains one logical edge: the layout creates one shared trunk, one private visible junction, and a branch to each real target Port. The junction is route geometry only; it is not a Node, Domain, Interface, selectable item, or separately labeled relation. The same source Port cannot feed multiple logical edges, target Ports cannot be shared by different edges, and many-to-one/many-to-many relations are rejected. Crossing and route scoring compares one fanout as one relationship, while checking its complete sections against other relationships. Node and Port selections share the `onSelect` callback and discriminated `kind` value; callback IDs are the corresponding stable graph IDs.
 

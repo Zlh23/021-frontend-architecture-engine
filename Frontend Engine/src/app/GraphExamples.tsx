@@ -301,6 +301,8 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
 export function GraphExamples() {
   const [selectedProjectNode, setSelectedProjectNode] = useState("environment:workspace");
   const [selectedFreePortItem, setSelectedFreePortItem] = useState("None");
+  const [selectedPortDemoId, setSelectedPortDemoId] = useState(portDemos[0].id);
+  const selectedPortDemo = portDemos.find(demo => demo.id === selectedPortDemoId) ?? portDemos[0];
   const viewport = { width: 720, height: 420 };
   return <section className={styles.graphExamples} aria-label="Relationship graph examples">
     <div className={styles.graphExampleHeader}><span className={styles.sectionIndex}>PLAYGROUND / 03</span><h2>Relationships at two scales</h2>
@@ -320,15 +322,19 @@ export function GraphExamples() {
     </div>
     <article className={`${styles.graphCard} ${styles.boundaryPortCard}`}>
       <div><span>FREE 2D COMPONENT LAYOUT / PORT-AWARE ROUTING</span><h3>Different graphs, optimized layouts</h3></div>
-      <p className={styles.graphHelp}>Each example uses its own directed data. Nodes move freely in 2D, Port groups can reorder, and the displayed diagram is the optimized route result. The grouped examples frame internal nodes while keeping external peers outside; compact member placement keeps each Group close to its contents.</p>
+      <p className={styles.graphHelp}>每个示例都由唯一的 GPU Algorithm B 计算。选择一个图后再运行，切换示例会终止当前 Worker，避免同时执行多张耗时较长的布局。</p>
+      <label className={styles.portDemoSelector}><span>布局示例</span><select value={selectedPortDemo.id} onChange={event => { setSelectedPortDemoId(event.target.value); setSelectedFreePortItem("None"); }}>
+        {portDemos.map(demo => <option key={demo.id} value={demo.id}>{demo.title}</option>)}
+      </select></label>
       <div className={styles.portOrderCompare}>
-        {portDemos.map(demo => <div key={demo.id} className={`${styles.portOrderPanel} ${demo.id === "project-workbench" ? styles.workbenchPortPanel : ""}`}><header><strong>{demo.title}</strong><span>{demo.topology}</span></header><FreePortGraphCanvas graph={demo.graph} ariaLabel={`${demo.title} free-port graph`}
+        <div key={selectedPortDemo.id} className={styles.portOrderPanel}><header><strong>{selectedPortDemo.title}</strong><span>{selectedPortDemo.topology}</span></header><FreePortGraphCanvas graph={selectedPortDemo.graph} ariaLabel={`${selectedPortDemo.title} free-port graph`}
           onSelect={({ kind, id }) => {
             const label = kind === "node"
-              ? demo.graph.nodes.find(node => node.id === id)?.label || id
-              : demo.graph.nodes.flatMap(node => node.groups).find(group => group.portIds.includes(id))?.portLabels?.[id] || id;
+              ? selectedPortDemo.graph.nodes.find(node => node.id === id)?.label || id
+              : selectedPortDemo.graph.nodes.flatMap(node => node.groups).find(group => group.portIds.includes(id))?.portLabels?.[id] || id;
             setSelectedFreePortItem(`${kind === "node" ? "Node" : "Port"}: ${label}`);
-          }} /></div>)}
+          }} />
+        </div>
       </div>
       <p className={styles.graphSelection} aria-live="polite">Free-port selection: {selectedFreePortItem}</p>
     </article>

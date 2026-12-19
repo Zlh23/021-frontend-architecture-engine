@@ -32,15 +32,19 @@ function exportedNames(file, moduleName) {
 test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id selection", async () => {
   const [canvas, graphTypes, packageIndex, graphIndex, example, css] = await Promise.all([
     source("graph/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
-    source("graph/freePortLayout.ts"),
+    source("graph/freePortCore/freePortTypes.ts"),
     source("index.ts"),
     source("graph/index.ts"),
     source("../../../../app/GraphExamples.tsx", ts.ScriptKind.TSX),
     readFile(new URL("graph/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
   ]);
 
+  assert.ok(exportedNames(packageIndex, "./graph").includes("freePortLayoutCacheKey"), "package root must export the shared FreePort cache identity");
+  assert.ok(exportedNames(graphIndex, "./freePortLayoutCacheIdentity").includes("freePortLayoutCacheKey"), "graph index must export the shared FreePort cache identity");
+
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [
-    "graph", "ariaLabel", "onSelect", "onLayout",
+    "graph", "layoutSnapshot", "layoutSnapshotLoading", "layoutSnapshotStatusMessage", "layoutSnapshotFailed",
+    "layoutAlgorithmId", "layoutAlgorithmLabel", "backgroundGridSize", "ariaLabel", "onSelect", "onLayout",
   ]);
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphSelection"), ["kind", "id"]);
   assert.match(canvas.text, /kind:\s*"node"\s*\|\s*"port"/);

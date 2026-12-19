@@ -4,6 +4,8 @@ export { createGraphLayoutClient, type GraphInputNode, type GraphLayoutDiagnosti
 export { clampGraphViewTransform, edgePath, findLayoutEdge, findLayoutNode, findSharedRouteJunctions, graphFitScale, graphPanLimits, graphZoomAtPoint, labelPosition } from "./layoutGeometry";
 export type { GraphPanLimits, GraphPoint, GraphViewTransform } from "./layoutGeometry";
 export { graphLayoutCacheKey } from "./graphLayoutKey";
-export { countLayeredGraphPortCrossings, optimizeLayeredPortOrder, placeLayeredPortGraph, routeLayeredPortGraph, type LayeredPortEdge, type LayeredPortGeometry, type LayeredPortGraph, type LayeredPortGroup, type LayeredPortNode, type LayeredPortOrder } from "./portOrdering";
-export { countOrthogonalRouteCrossings, type PortPoint, type PortRoute, type PortRouteSection } from "./algorithmA/portOrdering.ts";
-export { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutSnapshotKey, freePortNodeOverlaps, measureFreePortNodeSize, type FreePortBounds, type FreePortContainerGroup, type FreePortEdge, type FreePortGraph, type FreePortGroup, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortNode, type FreePortNodeEdge, type FreePortPortEdge, type FreePortSide } from "./freePortLayout";
+export { FREE_PORT_LAYOUT_ENGINE_VERSION, freePortLayoutCacheKey } from "./freePortLayoutCacheIdentity";
+export { countOrthogonalRouteCrossings, type PortPoint, type PortRoute } from "./freePortCore/routeGeometry.ts";
+export { FREE_PORT_LAYOUT_ALGORITHM, freePortLayoutSnapshotKey, measureFreePortNodeSize, type FreePortBounds, type FreePortContainerGroup, type FreePortEdge, type FreePortGraph, type FreePortGroup, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortNode, type FreePortNodeEdge, type FreePortPortEdge, type FreePortSide } from "./freePortLayout";
+export { calculateFreePortLayoutDetailedInWorker } from "./freePortLayoutClient";
+export type { AlgorithmGpuResult, GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";

@@ -1,23 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import type { PortPoint } from "./portOrdering.ts";
-import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_BADGE_GAP, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutCanvasSize, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortSide } from "./freePortLayout.ts";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import type { PortPoint } from "./freePortCore/routeGeometry.ts";
+import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
+import { buildFreePortRouteRenderPlan } from "./freePortCore/routeTreeRendering.ts";
+import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
 import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
 import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry.ts";
 import styles from "./FreePortGraphCanvas.module.css";
 
 export type FreePortGraphCanvasProps = {
   graph: FreePortGraph;
-  /** A persisted Algorithm A result. Stale snapshots are ignored. */
+  /** A persisted Algorithm B result. Stale snapshots are ignored. */
   layoutSnapshot?: FreePortLayoutSnapshot | null;
-  /** Number of Algorithm A initial seeds used by this snapshot or local Worker. */
-  layoutSeedCount?: number;
   /** Prevent local computation while the host waits for a backend-generated snapshot. */
   layoutSnapshotLoading?: boolean;
   /** Host-provided backend queue/running/failure status shown while no snapshot is available. */
   layoutSnapshotStatusMessage?: string;
   layoutSnapshotFailed?: boolean;
+  /** Optional algorithm identity for externally computed/persisted snapshots. */
+  layoutAlgorithmId?: string;
+  /** Algorithm label used by the loading state for an external snapshot. */
+  layoutAlgorithmLabel?: string;
+  /** Optional visible background grid, in layout pixels. */
+  backgroundGridSize?: number;
   ariaLabel?: string;
   onSelect?: (selection: FreePortGraphSelection) => void;
   onLayout?: (result: FreePortLayoutResult, snapshot: FreePortLayoutSnapshot) => void;
@@ -27,6 +33,53 @@ export type FreePortGraphSelection = { kind: "node" | "port"; id: string };
 type Knockout = { key: string; x: number; y: number; width: number; height: number };
 const frameBackground = "#101920";
 const pointerTargetSelector = "[data-free-port-interactive], button, a, input, select, textarea, [tabindex]:not([tabindex='-1'])";
+type GraphCopyAction = "image" | "data" | "both";
+const svgStyleProperties = ["color", "fill", "fill-opacity", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity", "opacity", "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline", "vector-effect"];
+
+function standaloneSvgColor(value: string): string {
+  const rgb = value.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+  const srgb = value.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+  const channels = rgb ? rgb.slice(1, 4).map(Number) : srgb ? srgb.slice(1, 4).map(channel => Number(channel) * 255) : null;
+  return channels ? `#${channels.map(channel => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0")).join("")}` : value;
+}
+
+async function renderGraphPng(svg: SVGSVGElement): Promise<Blob> {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const bounds = svg.viewBox.baseVal;
+  const scale = Math.min(2, 2400 / Math.max(bounds.width, bounds.height));
+  const width = Math.max(1, Math.round(bounds.width * scale)), height = Math.max(1, Math.round(bounds.height * scale));
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("width", String(width)); clone.setAttribute("height", String(height));
+  clone.setAttribute("viewBox", `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`);
+  clone.removeAttribute("style");
+  const sourceElements = [svg, ...Array.from(svg.querySelectorAll("*"))];
+  const cloneElements = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  sourceElements.forEach((source, index) => {
+    const target = cloneElements[index];
+    if (!target) return;
+    const computed = getComputedStyle(source);
+    for (const property of svgStyleProperties) {
+      const value = computed.getPropertyValue(property);
+      // Keep explicit SVG presentation attributes intact. In particular, path
+      // strokes reference the per-edge gradient IDs and must remain local URLs
+      // in the serialized copy instead of computed absolute blob URLs.
+      const existing = target.getAttribute(property);
+      if (value && (!existing || existing.includes("var("))) target.setAttribute(property, ["fill", "stroke", "stop-color", "color"].includes(property) ? standaloneSvgColor(value) : value);
+    }
+  });
+  const svgBlob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(svgBlob);
+  try {
+    const image = new Image();
+    image.src = objectUrl;
+    await image.decode();
+    const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("无法创建图像画布");
+    context.fillStyle = frameBackground; context.fillRect(0, 0, width, height); context.drawImage(image, 0, 0, width, height);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法导出 PNG 图像")), "image/png"));
+  } finally { URL.revokeObjectURL(objectUrl); }
+}
 function boundaryKnockouts(bounds: FreePortBounds, routes: FreePortLayout["routes"], cornerRadius = 7): Knockout[] {
   const right = bounds.x + bounds.width, bottom = bounds.y + bounds.height;
   const lineWidth = 1.5, extra = 4, thickness = lineWidth + extra, cornerInset = cornerRadius + lineWidth;
@@ -50,8 +103,22 @@ function boundaryKnockouts(bounds: FreePortBounds, routes: FreePortLayout["route
   return [...intersections.values()];
 }
 
-function roundedHexagon(bounds: FreePortBounds, y: number, label: string, side: FreePortSide) {
-  const height = FREE_PORT_OUTPUT_LABEL_HEIGHT, width = Math.min(bounds.width - 20, Math.max(40, measureFreePortTextWidth(label, FREE_PORT_OUTPUT_LABEL_FONT_SIZE) + 18));
+function roundedHexagon(bounds: FreePortBounds, y: number, label: string, side: FreePortSide, gridUnit?: number) {
+  const height = FREE_PORT_OUTPUT_LABEL_HEIGHT;
+  const measuredWidth = Math.max(40, measureFreePortTextWidth(label, FREE_PORT_OUTPUT_LABEL_FONT_SIZE) + 18);
+  let width = Math.min(bounds.width - 20, measuredWidth);
+  if (gridUnit && gridUnit > 0) {
+    // The visible label's route tip is a real routing anchor. Snap its width
+    // outward, then match the Node's cell parity so both tips remain on-grid.
+    const nodeCells = Math.round(bounds.width / gridUnit);
+    const maxLabelCells = Math.max(1, nodeCells - 2);
+    let labelCells = Math.min(maxLabelCells, Math.max(3, Math.ceil(measuredWidth / gridUnit)));
+    if ((labelCells - nodeCells) % 2 !== 0) {
+      if (labelCells < maxLabelCells) labelCells += 1;
+      else labelCells -= 1;
+    }
+    width = labelCells * gridUnit;
+  }
   const centerX = bounds.x + bounds.width / 2, left = centerX - width / 2, right = centerX + width / 2;
   const top = y - height / 2, bottom = y + height / 2, cut = Math.min(13, width * 0.2);
   const vertices = [{ x: left, y }, { x: left + cut, y: top }, { x: right - cut, y: top }, { x: right, y }, { x: right - cut, y: bottom }, { x: left + cut, y: bottom }];
@@ -81,30 +148,76 @@ function inputArrow(point: PortPoint, side: FreePortSide): string {
 
 function routePath(points: PortPoint[]): string { return points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" "); }
 
+function colorMix(from: string, to: string, amount: number): string {
+  if (amount <= 0) return from;
+  if (amount >= 1) return to;
+  const toPercent = amount * 100;
+  return `color-mix(in srgb, ${from} ${100 - toPercent}%, ${to} ${toPercent}%)`;
+}
+
+function routePieceColors(
+  edge: FreePortPortEdge, piece: { shared: boolean; targetPortId?: string },
+  nodeById: Map<string, FreePortGraph["nodes"][number]>, nodeByPort: Map<string, string>,
+): { from: string; to: string } {
+  const sourceId = nodeByPort.get(edge.sourcePortId) || "";
+  const sourceColor = nodeById.get(sourceId)?.color || "#8dd3c7";
+  const targets = freePortEdgeTargets(edge);
+  const targetColor = (portId: string | undefined) => nodeById.get(nodeByPort.get(portId || "") || "")?.color || "#8dd3c7";
+  return { from: sourceColor, to: piece.shared ? sourceColor : targetColor(piece.targetPortId || targets[0]) };
+}
+
+function gradientSegments(points: PortPoint[], from: string, to: string) {
+  const lengths = points.slice(1).map((point, index) => Math.abs(point.x - points[index].x) + Math.abs(point.y - points[index].y));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  if (total <= 0) return [];
+  let distance = 0;
+  return lengths.flatMap((length, index) => {
+    const start = points[index], end = points[index + 1], fromRatio = distance / total;
+    distance += length;
+    if (length <= 0.01) return [];
+    const toRatio = distance / total;
+    return [{ start, end, fromColor: colorMix(from, to, fromRatio), toColor: colorMix(from, to, toRatio) }];
+  });
+}
+
 function routeSections(route: FreePortLayout["routes"][number]) { return route.sections ?? [{ id: route.id, role: "trunk" as const, points: route.points }]; }
 
 export function FreePortGraphCanvas({
-  graph, layoutSnapshot, layoutSeedCount = 1, layoutSnapshotLoading = false, layoutSnapshotStatusMessage, layoutSnapshotFailed = false, ariaLabel = "Free port relationship graph", onSelect, onLayout,
+  graph, layoutSnapshot, layoutSnapshotLoading = false, layoutSnapshotStatusMessage, layoutSnapshotFailed = false, layoutAlgorithmId = FREE_PORT_LAYOUT_ALGORITHM, layoutAlgorithmLabel = "Algorithm B", backgroundGridSize, ariaLabel = "Free port relationship graph", onSelect, onLayout,
 }: FreePortGraphCanvasProps) {
+  const rootRef = useRef<HTMLElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const copyMenuRef = useRef<HTMLDivElement | null>(null);
+  const [copyMenu, setCopyMenu] = useState<{ x: number; y: number } | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [resultState, setResultState] = useState<{ key: string; result: FreePortLayoutResult } | null>(null);
   const [errorState, setErrorState] = useState<{ key: string; error: string } | null>(null);
+  const [progressState, setProgressState] = useState<{ key: string; progress: GpuLayoutProgress } | null>(null);
   const [view, setView] = useState<GraphViewTransform>({ zoom: 1, panX: 0, panY: 0 });
   const viewRef = useRef(view), pointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const measuredViewportRef = useRef(viewport);
   const onLayoutRef = useRef(onLayout), interactedRef = useRef(false);
   const spacing = DEFAULT_FREE_PORT_SPACING;
+  const backgroundGridId = `free-port-grid-${useId().replace(/:/g, "")}`;
+  const visibleGridSize = Number.isFinite(backgroundGridSize) && (backgroundGridSize ?? 0) > 0 ? backgroundGridSize : undefined;
   const layoutGraph = useMemo(() => resolveFreePortGraph(graph), [graph]);
-  const requestedSize = useMemo(() => freePortLayoutCanvasSize(layoutGraph, spacing), [layoutGraph, spacing]);
-  const { width: requestedWidth, height: requestedHeight } = requestedSize;
-  const requestKey = useMemo(() => freePortLayoutSnapshotKey(graph, { seedCount: layoutSeedCount }), [graph, layoutSeedCount]);
+  const requestKey = useMemo(() => freePortLayoutSnapshotKey(graph), [graph]);
   const snapshotMatches = Boolean(layoutSnapshot && layoutSnapshot.key === requestKey);
   const currentResult = snapshotMatches ? layoutSnapshot!.result : resultState?.key === requestKey ? resultState.result : null;
   const currentError = errorState?.key === requestKey ? errorState.error : null;
   const layout = currentResult?.optimized;
   useEffect(() => { onLayoutRef.current = onLayout; }, [onLayout]);
   useEffect(() => { measuredViewportRef.current = viewport; }, [viewport]);
+  useEffect(() => {
+    if (!copyMenu) return;
+    const closeOutside = (event: PointerEvent) => { if (!copyMenuRef.current?.contains(event.target as Node)) setCopyMenu(null); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setCopyMenu(null); };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => { document.removeEventListener("pointerdown", closeOutside); document.removeEventListener("keydown", closeOnEscape); };
+  }, [copyMenu]);
 
   useEffect(() => {
     const element = viewportRef.current;
@@ -118,20 +231,24 @@ export function FreePortGraphCanvas({
   }, []);
 
   useEffect(() => {
-    if (!requestedWidth || !requestedHeight || snapshotMatches || layoutSnapshotLoading) return;
+    if (snapshotMatches || layoutSnapshotLoading) return;
     const controller = new AbortController();
-    void calculateFreePortLayoutInWorker(layoutGraph, { width: requestedWidth, height: requestedHeight, spacing, seedCount: layoutSeedCount }, controller.signal).then(next => {
+    // The GPU solver owns Node Edge normalization. Passing the already routed
+    // graph here would normalize its private anchor Ports a second time.
+    void calculateFreePortLayoutInWorker(graph, { spacing, seed: 90210, population: 512, generations: 6, finalists: 8 }, controller.signal, progress => {
+      if (!controller.signal.aborted) setProgressState({ key: requestKey, progress });
+    }).then(next => {
       if (controller.signal.aborted) return;
       setResultState({ key: requestKey, result: next }); onLayoutRef.current?.(next, { key: requestKey, result: next });
       const measured = measuredViewportRef.current;
-      const fit = Math.min(graphFitScale(next.optimized.graphBounds, measured.width && measured.height ? measured : { width: requestedWidth, height: requestedHeight }), 1);
+      const fit = Math.min(graphFitScale(next.optimized.graphBounds, measured.width && measured.height ? measured : { width: next.optimized.graphBounds.width, height: next.optimized.graphBounds.height }), 1);
       const fitted = { zoom: fit, panX: 0, panY: 0 };
       interactedRef.current = false; setView(fitted); viewRef.current = fitted;
     }).catch(reason => {
       if (!controller.signal.aborted && !(reason instanceof DOMException && reason.name === "AbortError")) setErrorState({ key: requestKey, error: reason instanceof Error ? reason.message : String(reason) });
     });
     return () => controller.abort();
-  }, [layoutGraph, requestedWidth, requestedHeight, spacing, layoutSeedCount, requestKey, snapshotMatches, layoutSnapshotLoading]);
+  }, [graph, spacing, requestKey, snapshotMatches, layoutSnapshotLoading]);
 
   useEffect(() => {
     if (!layout || !viewport.width || !viewport.height || interactedRef.current) return;
@@ -139,7 +256,7 @@ export function FreePortGraphCanvas({
     viewRef.current = fitted; setView(fitted);
   }, [layout, viewport]);
 
-  const viewSize = useMemo(() => viewport.width && viewport.height ? viewport : { width: requestedWidth, height: requestedHeight }, [requestedHeight, requestedWidth, viewport]);
+  const viewSize = useMemo(() => viewport.width && viewport.height ? viewport : { width: 600, height: 400 }, [viewport]);
   const fitScale = layout ? Math.min(graphFitScale(layout.graphBounds, viewSize), 1) : 1;
   const minimumZoom = Math.max(0.05, fitScale * 0.35), maximumZoom = Math.max(minimumZoom, fitScale * 4);
   const updateView = useCallback((next: GraphViewTransform) => { interactedRef.current = true; viewRef.current = next; setView(next); }, []);
@@ -150,12 +267,56 @@ export function FreePortGraphCanvas({
   }, [layout, maximumZoom, minimumZoom, updateView, viewSize]);
   const crossings = layout?.crossings ?? 0;
 
+  const openCopyMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!layout || !rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const menuWidth = 238, menuHeight = 142;
+    setCopyStatus("");
+    setCopyMenu({ x: Math.max(4, Math.min(event.clientX - rect.left, rect.width - menuWidth - 4)), y: Math.max(4, Math.min(event.clientY - rect.top, rect.height - menuHeight - 4)) });
+  };
+  const copyGraph = async (action: GraphCopyAction) => {
+    const svg = svgRef.current;
+    if (!svg || !currentResult) return;
+    const payload = JSON.stringify({ format: "free-port-graph-debug/v1", algorithm: layoutAlgorithmId, input: graph, layout: currentResult.optimized, crossings: currentResult.optimized.crossings }, null, 2);
+    try {
+      if (action === "data") await navigator.clipboard.writeText(payload);
+      else {
+        const image = await renderGraphPng(svg);
+        if (action === "image") await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
+        else await navigator.clipboard.write([new ClipboardItem({ "image/png": image, "text/plain": new Blob([payload], { type: "text/plain" }) })]);
+      }
+      setCopyStatus(action === "image" ? "已复制图像" : action === "data" ? "已复制图数据" : "已复制图像和图数据");
+      window.setTimeout(() => setCopyStatus(""), 2200);
+    } catch (error) {
+      setCopyStatus(`复制失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const nodeById = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph.nodes]);
   const nodeByPort = useMemo(() => new Map(layoutGraph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, node.id] as const)))), [layoutGraph.nodes]);
   const groupByPort = useMemo(() => new Map(layoutGraph.nodes.flatMap(node => node.groups.flatMap(group => group.portIds.map(portId => [portId, { node, group }] as const)))), [layoutGraph.nodes]);
-  const routes = layout?.routes ?? [];
+  const routes = useMemo(() => layout?.routes ?? [], [layout]);
   const routeEdge = useMemo(() => new Map(layoutGraph.edges.map(edge => [edge.id, edge])), [layoutGraph.edges]);
   const nodeEdgeIds = useMemo(() => new Set(graph.edges.filter(isFreePortNodeEdge).map(edge => edge.id)), [graph.edges]);
+  const routeRenderPlans = useMemo(() => new Map(routes.flatMap(route => {
+    const edge = routeEdge.get(route.id);
+    if (!edge || !layout) return [];
+    const sourceId = nodeByPort.get(edge.sourcePortId) || "";
+    const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
+    const source = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
+      : sourceId && layout.bounds[sourceId] && layout.ports[edge.sourcePortId]
+        ? roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId], visibleGridSize).tip
+        : undefined;
+    if (!source) return [];
+    let adjusted = false;
+    const sections = routeSections(route).map(section => {
+      if (adjusted || section.role !== "trunk") return section;
+      adjusted = true;
+      return { ...section, points: [source, ...section.points.slice(1)] };
+    });
+    return [[route.id, buildFreePortRouteRenderPlan({ ...route, sections }, freePortEdgeTargets(edge))] as const];
+  })), [routes, routeEdge, layout, nodeByPort, groupByPort, nodeEdgeIds, visibleGridSize]);
   const groupKnockouts = graph.containerGroups?.flatMap(group => {
     const bounds = layout?.containerGroupBounds[group.id];
     return bounds ? boundaryKnockouts(bounds, routes, 8).map(item => ({ groupId: group.id, ...item })) : [];
@@ -164,7 +325,7 @@ export function FreePortGraphCanvas({
     const bounds = layout?.bounds[node.id];
     return bounds ? boundaryKnockouts(bounds, routes).map(item => ({ nodeId: node.id, ...item })) : [];
   });
-  const gradientId = (routeId: string, sectionIndex: number) => `fe-free-port-${routeId.replace(/[^a-zA-Z0-9_-]/g, "-")}-${sectionIndex}`;
+  const gradientId = (routeId: string, sectionIndex: number, segmentIndex: number) => `fe-free-port-${routeId.replace(/[^a-zA-Z0-9_-]/g, "-")}-${sectionIndex}-${segmentIndex}`;
 
   const selectPort = (portId: string) => onSelect?.({ kind: "port", id: portId });
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -199,8 +360,9 @@ export function FreePortGraphCanvas({
     width: layout.graphBounds.width, height: layout.graphBounds.height,
     transform: `translate3d(${(viewSize.width - layout.graphBounds.width * view.zoom) / 2 + view.panX}px, ${(viewSize.height - layout.graphBounds.height * view.zoom) / 2 + view.panY}px, 0) scale(${view.zoom})`,
   } : undefined;
-  const visibleError = currentError || (layoutSnapshotFailed ? layoutSnapshotStatusMessage || "后台算法 A 布局失败" : null);
-  return <section className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? FREE_PORT_LAYOUT_ALGORITHM : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
+  const visibleError = currentError || (layoutSnapshotFailed ? layoutSnapshotStatusMessage || "后台布局算法 B 失败" : null);
+  const currentProgress = progressState?.key === requestKey ? progressState.progress : null;
+  return <section ref={rootRef} className={styles.root} data-free-port-canvas-state={layout ? "ready" : visibleError ? "error" : "loading"} data-layout-algorithm={currentResult ? layoutAlgorithmId : undefined} data-layout-source={snapshotMatches ? "persisted" : currentResult ? "computed" : undefined} data-layout-execution={snapshotMatches ? "persisted" : layoutSnapshotLoading ? "backend" : "worker"}>
     <output className={styles.crossings} data-crossing-count={crossings} aria-label={`${crossings} orthogonal route crossings`}>{crossings} crossings</output>
     <div className={styles.controls} data-free-port-controls="">
       <button type="button" className={styles.button} aria-label="Fit graph" onClick={fitView}>Fit</button>
@@ -208,10 +370,12 @@ export function FreePortGraphCanvas({
       <span className={styles.zoom} aria-live="polite" data-free-port-zoom="">{Math.round(view.zoom * 100)}%</span>
       <button type="button" className={styles.button} aria-label="Zoom in" onClick={() => zoomAt(viewRef.current.zoom * 1.2)}>+</button>
     </div>
-    <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
-      {!layout && <div className={styles.status} data-state={visibleError ? "error" : "loading"} role={visibleError ? "alert" : "status"}>{visibleError ? `布局失败：${visibleError}` : layoutSnapshotLoading ? layoutSnapshotStatusMessage || "等待后台生成并读取布局…" : "正在计算布局…"}</div>}
-      {layout && <svg className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
+    <div ref={viewportRef} className={styles.viewport} role="application" aria-label={ariaLabel} tabIndex={0} onContextMenu={openCopyMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onWheel={onWheel} onKeyDown={onKeyDown} data-free-port-viewport="">
+      {!layout && <div className={styles.status} data-state={visibleError ? "error" : "loading"} role={visibleError ? "alert" : "status"}>{visibleError ? `布局失败：${visibleError}` : layoutSnapshotLoading ? layoutSnapshotStatusMessage || "等待后台生成并读取布局…" : currentProgress ? `${layoutAlgorithmLabel} 正在搜索：${currentProgress.stage || "GPU 候选筛选"} · 候选 ${currentProgress.evaluated} · 精确复核 ${currentProgress.checked}` : `${layoutAlgorithmLabel} 正在计算布局…`}</div>}
+      {layout && <svg ref={svgRef} className={styles.svg} style={svgStyle} viewBox={`${layout.graphBounds.x} ${layout.graphBounds.y} ${layout.graphBounds.width} ${layout.graphBounds.height}`} role="presentation" data-free-port-svg="">
+        {visibleGridSize ? <defs><pattern id={backgroundGridId} width={visibleGridSize} height={visibleGridSize} patternUnits="userSpaceOnUse"><path d={`M ${visibleGridSize} 0 L 0 0 0 ${visibleGridSize}`} fill="none" stroke="#31404a" strokeWidth="0.8" opacity="0.7" /></pattern></defs> : null}
         <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={frameBackground} />
+        {visibleGridSize ? <rect x={layout.graphBounds.x} y={layout.graphBounds.y} width={layout.graphBounds.width} height={layout.graphBounds.height} fill={`url(#${backgroundGridId})`} pointerEvents="none" /> : null}
         {graph.containerGroups?.map(group => {
           const bounds = layout.containerGroupBounds[group.id]; if (!bounds) return null;
           return <g key={`group-bg:${group.id}`} data-container-group-id={group.id}>
@@ -219,24 +383,13 @@ export function FreePortGraphCanvas({
           </g>;
         })}
         <defs>{routes.flatMap(route => {
-          const edge = routeEdge.get(route.id); if (!edge) return null;
-          const sourceId = nodeByPort.get(edge.sourcePortId)!;
-          const sourceLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
-          const source = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourceLabel, layout.portSides[edge.sourcePortId]).tip;
-          let adjustedSource = false;
-          return routeSections(route).map((section, sectionIndex) => {
-            const isFirstTrunk = !adjustedSource && section.role === "trunk";
-            if (isFirstTrunk) adjustedSource = true;
-            const from = isFirstTrunk ? source : section.points[0];
-            const to = section.points.at(-1)!;
-            const routeTargets = freePortEdgeTargets(edge);
-            const targetPortId = section.targetPortId || (routeTargets.length === 1 ? routeTargets[0] : undefined);
-            const targetId = targetPortId ? nodeByPort.get(targetPortId) : sourceId;
-            const targetColor = nodeById.get(targetId || sourceId)?.color || "#8dd3c7";
-            return <linearGradient key={`${route.id}:${section.id}:${sectionIndex}`} id={gradientId(route.id, sectionIndex)} gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
-              <stop offset="0%" stopColor={nodeById.get(sourceId)?.color || "#8dd3c7"} /><stop offset="100%" stopColor={targetColor} />
-            </linearGradient>;
+          const edge = routeEdge.get(route.id), plan = routeRenderPlans.get(route.id); if (!edge || !plan) return [];
+          return plan.pieces.flatMap((piece, pieceIndex) => {
+            if (piece.shared) return [];
+            const colors = routePieceColors(edge, piece, nodeById, nodeByPort);
+            return gradientSegments(piece.points, colors.from, colors.to).map((segment, segmentIndex) => <linearGradient key={`${route.id}:${piece.id}:${segmentIndex}`} id={gradientId(route.id, pieceIndex, segmentIndex)} gradientUnits="userSpaceOnUse" x1={segment.start.x} y1={segment.start.y} x2={segment.end.x} y2={segment.end.y}>
+              <stop offset="0%" stopColor={segment.fromColor} /><stop offset="100%" stopColor={segment.toColor} />
+            </linearGradient>);
           });
         })}</defs>
         {graph.nodes.map(node => {
@@ -246,19 +399,20 @@ export function FreePortGraphCanvas({
         {groupKnockouts.map(item => <rect key={`group-cut:${item.groupId}:${item.key}`} data-frame-border-knockout={item.groupId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {nodeKnockouts.map(item => <rect key={`node-cut:${item.nodeId}:${item.key}`} data-node-border-knockout={item.nodeId} x={item.x} y={item.y} width={item.width} height={item.height} fill={frameBackground} />)}
         {routes.map(route => {
-          const edge = routeEdge.get(route.id); if (!edge) return null;
-          const sourceId = nodeByPort.get(edge.sourcePortId)!, sourcePortLabel = groupByPort.get(edge.sourcePortId)?.group.portLabels?.[edge.sourcePortId] || edge.label || edge.sourcePortId;
-          const sourceTip = nodeEdgeIds.has(edge.id) ? layout.ports[edge.sourcePortId]
-            : roundedHexagon(layout.bounds[sourceId], layout.ports[edge.sourcePortId].y, sourcePortLabel, layout.portSides[edge.sourcePortId]).tip;
-          let sourceTrunkAdjusted = false;
-          const sections = routeSections(route).map(section => {
-            if (sourceTrunkAdjusted || section.role !== "trunk") return section;
-            sourceTrunkAdjusted = true;
-            return { ...section, points: [sourceTip, ...section.points.slice(1)] };
-          });
-          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-bidirectional={edge.bidirectional ? "true" : undefined} data-route-section-count={sections.length}>
-            {sections.map((section, sectionIndex) => <path key={`${section.id}:${sectionIndex}`} className={styles.edge} d={routePath(section.points)} stroke={`url(#${gradientId(route.id, sectionIndex)})`} data-port-edge-id={sectionIndex === 0 ? route.id : undefined} data-route-section-id={section.id} data-route-points={sectionIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />)}
-            {route.junctions?.map((junction, index) => <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" data-free-port-junction="" data-edge-id={route.id} />)}
+          const edge = routeEdge.get(route.id), plan = routeRenderPlans.get(route.id); if (!edge || !plan) return null;
+          const sections = routeSections(route);
+          return <g key={route.id} data-edge-id={route.id} data-free-port-edge-id={route.id} data-bidirectional={edge.bidirectional ? "true" : undefined} data-route-section-count={sections.length} data-route-junction-count={plan.junctions.length}>
+            {plan.pieces.flatMap((piece, pieceIndex) => {
+              const colors = routePieceColors(edge, piece, nodeById, nodeByPort);
+              if (piece.shared) return <path key={`${piece.id}:shared`} className={`${styles.edge} ${styles.sharedTrunk}`} d={routePath(piece.points)} stroke={colors.from} data-shared-trunk="true" data-route-section-id={piece.id} />;
+              return gradientSegments(piece.points, colors.from, colors.to).map((segment, segmentIndex) => <path key={`${piece.id}:${segmentIndex}`} className={styles.edge} d={routePath([segment.start, segment.end])} stroke={`url(#${gradientId(route.id, pieceIndex, segmentIndex)})`} data-port-edge-id={pieceIndex === 0 && segmentIndex === 0 ? route.id : undefined} data-route-section-id={piece.id} data-route-points={pieceIndex === 0 && segmentIndex === 0 ? sections.flatMap(item => item.points).map(point => `${point.x},${point.y}`).join(" ") : undefined} />);
+            })}
+            {plan.junctions.map((junction, index) => {
+              const sourceNode = nodeById.get(nodeByPort.get(edge.sourcePortId) || "");
+              return <circle key={`${route.id}:junction:${index}`} className={styles.junction} cx={junction.x} cy={junction.y} r="4" style={{ fill: sourceNode?.color || "#8dd3c7" }} data-free-port-junction="" data-edge-id={route.id} aria-label={`${edge.label || route.id} 分叉点`}>
+                <title>{edge.label || route.id} 分叉点</title>
+              </circle>;
+            })}
           </g>;
         })}
         {routes.flatMap(route => {
@@ -281,13 +435,12 @@ export function FreePortGraphCanvas({
           const ports = node.groups.flatMap(group => (layout.portOrders[group.id] || group.portIds).map(portId => ({ group, portId })));
           const outputPortCount = ports.filter(({ portId }) => resolveFreePortPortRole(layoutGraph, portId) === "output").length;
           const hasOutput = outputPortCount > 0;
-          const titleWidth = measureFreePortTextWidth(nodeLabel, FREE_PORT_NODE_LABEL_FONT_SIZE), badgeDiameter = outputPortCount > 0 ? freePortNodeBadgeDiameter(outputPortCount) : 0;
-          const titleClusterWidth = titleWidth + (badgeDiameter ? FREE_PORT_NODE_BADGE_GAP + badgeDiameter : 0);
-          const titleX = bounds.x + (bounds.width - titleClusterWidth) / 2;
-          const badgeCenterX = titleX + titleWidth + FREE_PORT_NODE_BADGE_GAP + badgeDiameter / 2;
+          const badgeDiameter = outputPortCount > 0 ? freePortNodeBadgeDiameter(outputPortCount) : 0;
+          const titleCenterX = bounds.x + bounds.width / 2;
+          const badgeCenterX = bounds.x + bounds.width - badgeDiameter / 2 - 10;
           const titleY = hasOutput ? bounds.y + 17 : bounds.y + bounds.height / 2 + 5;
           return <g key={`node-content:${node.id}`} className={styles.node} data-component-id={node.id} data-free-port-node-id={node.id} data-output-port-count={outputPortCount} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${nodeLabel}` : undefined} onClick={() => onSelect?.({ kind: "node", id: node.id })} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect({ kind: "node", id: node.id }); } }}>
-            <text x={titleX} y={titleY} fill="#cbd5e1" textAnchor="start" fontSize={FREE_PORT_NODE_LABEL_FONT_SIZE} fontWeight="600">{nodeLabel}</text>
+            <text x={titleCenterX} y={titleY} fill="#cbd5e1" textAnchor="middle" fontSize={FREE_PORT_NODE_LABEL_FONT_SIZE} fontWeight="600">{nodeLabel}</text>
             {badgeDiameter > 0 && <g className={styles.nodeBadge} data-output-port-badge="" aria-hidden="true" pointerEvents="none">
               <circle cx={badgeCenterX} cy={titleY - FREE_PORT_NODE_LABEL_FONT_SIZE * 0.36} r={badgeDiameter / 2} fill="#202832" stroke={color} strokeWidth="1" />
               <text x={badgeCenterX} y={titleY - FREE_PORT_NODE_LABEL_FONT_SIZE * 0.36} dominantBaseline="central" textAnchor="middle" fill="#d4dce6" fontSize={FREE_PORT_NODE_BADGE_FONT_SIZE} fontWeight="650">{outputPortCount}</text>
@@ -296,7 +449,7 @@ export function FreePortGraphCanvas({
               const owner = groupByPort.get(portId)!;
               const role = resolveFreePortPortRole(layoutGraph, portId), side = layout.portSides[portId], point = layout.ports[portId];
               const label = group.portLabels?.[portId] || portId, color = owner.node.color || "#8dd3c7";
-              const hex = roundedHexagon(bounds, point.y, label, side);
+              const hex = roundedHexagon(bounds, point.y, label, side, visibleGridSize);
               return <g key={portId} className={styles.port} data-port-id={portId} data-port-direction={role} data-port-side={side} data-port-order={order} data-port-group={group.id} data-free-port-interactive="" role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Select ${label} Port` : undefined} onClick={event => { event.stopPropagation(); selectPort(portId); }} onKeyDown={event => { if (onSelect && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); selectPort(portId); } }}>
                 {role === "input" ? <polygon points={inputArrow(point, side)} fill="#14181e" stroke={color} strokeWidth="1.2" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /> : <><path d={hex.path} fill="#202832" stroke={color} strokeWidth="1" data-port-anchor-x={point.x} data-port-anchor-y={point.y} /><text x={hex.centerX} y={point.y} textAnchor="middle" dominantBaseline="central" fill="#d4dce6" fontSize={FREE_PORT_OUTPUT_LABEL_FONT_SIZE} fontWeight="600">{label}</text></>}
               </g>;
@@ -313,5 +466,11 @@ export function FreePortGraphCanvas({
         })}
       </svg>}
     </div>
+    {copyMenu && <div ref={copyMenuRef} className={styles.copyMenu} role="menu" aria-label="复制图表" style={{ left: copyMenu.x, top: copyMenu.y }} onPointerDown={event => event.stopPropagation()}>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("image")}>复制图像</button>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("data")}>复制图数据 / 代码</button>
+      <button type="button" role="menuitem" onClick={() => void copyGraph("both")}>复制图像与图数据</button>
+      {copyStatus && <output aria-live="polite">{copyStatus}</output>}
+    </div>}
   </section>;
 }

@@ -1,4 +1,21 @@
-:root { color-scheme: dark; background: #10171d; color: #e3ebf0; font-family: Arial, Helvetica, sans-serif; }
+:root {
+  color-scheme: dark;
+  background: #10171d;
+  color: #e3ebf0;
+  font-family: Arial, Helvetica, sans-serif;
+  --color-distribution-1: #8dd3c7;
+  --color-distribution-2: #ffffb3;
+  --color-distribution-3: #bebada;
+  --color-distribution-4: #fb8072;
+  --color-distribution-5: #80b1d3;
+  --color-distribution-6: #fdb462;
+  --color-distribution-7: #b3de69;
+  --color-distribution-8: #fccde5;
+  --color-distribution-9: #d9d9d9;
+  --color-distribution-10: #bc80bd;
+  --color-distribution-11: #ccebc5;
+  --color-distribution-12: #ffed6f;
+}
 
 html {
   height: 100%;

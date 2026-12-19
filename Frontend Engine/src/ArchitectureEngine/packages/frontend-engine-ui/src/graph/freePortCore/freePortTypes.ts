@@ -1,0 +1,62 @@
+import type { PortPoint, PortRoute } from "./routeGeometry.ts";
+
+export type FreePortSide = "north" | "east" | "south" | "west";
+export type FreePortGroup = { id: string; portIds: string[]; portLabels?: Record<string, string>; order: "fixed" | "variable"; direction?: "input" | "output" };
+export type FreePortContainerGroup = { id: string; label: string };
+export type FreePortNode = { id: string; label?: string; color?: string; width: number; height: number; groups: FreePortGroup[]; containerGroupId?: string };
+export type FreePortPortEdge = { id: string; label?: string; bidirectional?: boolean; sourcePortId: string; targetPortId?: string; targetPortIds?: string[] };
+export type FreePortNodeEdge = { id: string; label?: string; bidirectional?: boolean; sourceNodeId: string; targetNodeId?: string; targetNodeIds?: string[] };
+export type FreePortEdge = FreePortPortEdge | FreePortNodeEdge;
+export type FreePortGraph = { nodes: FreePortNode[]; edges: FreePortEdge[]; containerGroups?: FreePortContainerGroup[] };
+export type FreePortRoutedGraph = Omit<FreePortGraph, "edges"> & { edges: FreePortPortEdge[] };
+export type FreePortPortRole = "input" | "output" | "unconnected";
+export type FreePortBounds = { x: number; y: number; width: number; height: number };
+export type FreePortLayout = {
+  positions: Record<string, PortPoint>;
+  portOrders: Record<string, string[]>;
+  bounds: Record<string, FreePortBounds>;
+  containerGroupBounds: Record<string, FreePortBounds>;
+  graphBounds: FreePortBounds;
+  ports: Record<string, PortPoint>;
+  portSides: Record<string, FreePortSide>;
+  routes: PortRoute[];
+  crossings: number;
+  quality?: {
+    crossings: number;
+    laneViolations: number;
+    parallelOverlapPairs?: number;
+    multiCrossingPairs?: number;
+    bends: number;
+    nodeOverlaps: number;
+    totalLength: number;
+    routeCost: number;
+    overallScore?: number;
+    scoreComponents?: {
+      area: number;
+      lineLength: number;
+      bends: number;
+      targetOverflow: number;
+      directionPreference: number;
+    };
+    scoreWeights?: {
+      area: number;
+      lineLength: number;
+      bends: number;
+      targetOverflow: number;
+      directionPreference: number;
+    };
+    bendLengthEquivalentPx?: number;
+    shapeCost: number;
+    aspectRatioError: number;
+    sideConflictPenalty: number;
+    directionPreferencePenalty: number;
+    spacingPreference: number;
+    compactGapPenalty: number;
+  };
+  geometryChecks?: { ok: boolean; withinTargetBounds?: boolean; pairwiseClear: boolean; laneClean: boolean; noParallelRouteOverlap?: boolean; atMostOneIntersectionPerPair?: boolean; portLabelsClean: boolean; portLabelCollisions: string[]; orthogonal: boolean; groupBoundaryClean?: boolean; groupBoundaryViolations?: string[]; routesClearOfNodes?: boolean; nodesOutsideGroups?: boolean };
+  geometryFailureIds?: { lane: string[]; orthogonal: string[]; node?: string[]; group?: string[] };
+  improvingNodeSwaps: number;
+  improvingPortReorders: number;
+  totalLength: number;
+};
+export type FreePortLayoutResult = { initial: FreePortLayout; optimized: FreePortLayout };

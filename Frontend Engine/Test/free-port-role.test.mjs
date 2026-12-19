@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutFreePortGraph, resolveFreePortPortRole } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts";
+import { resolveFreePortPortRole } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts";
 
 test("FreePort role resolution preserves unconnected declarations and real caller routes", () => {
   const graph = {
@@ -23,9 +23,5 @@ test("FreePort role resolution preserves unconnected declarations and real calle
   assert.equal(resolveFreePortPortRole(detachedInput, "free-port-graph-canvas"), "input", "a declared group direction remains valid without an edge");
   assert.deepEqual(graph.edges, originalEdges, "resolving Port roles never creates or edits relationships");
 
-  const layout = layoutFreePortGraph(graph, { width: 640, height: 360 });
-  assert.ok(layout.optimized.ports["free-port-graph-canvas"], "the connected ArchitectureEngine Port receives geometry");
-  assert.ok(layout.optimized.ports["graph-layout-api"], "the unconnected ArchitectureEngine Port receives geometry");
-  assert.deepEqual(layout.optimized.routes.map(route => route.id), ["nextjs-host-to-free-port-graph-canvas"], "only the real caller relationship is routed");
-  assert.deepEqual(graph.edges, originalEdges, "layout keeps the original relationship list unchanged");
+  assert.deepEqual(graph.edges, originalEdges, "role resolution keeps the original relationship list unchanged");
 });

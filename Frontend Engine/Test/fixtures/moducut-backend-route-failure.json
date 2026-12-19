@@ -1,0 +1,28 @@
+{
+  "sourceProject": "024-moducut",
+  "sourceEnvironment": {
+    "id": "windows-backend",
+    "name": "Windows 后端"
+  },
+  "domains": [
+    { "id": "project-core", "name": "ProjectCore", "color": "#8b77d5" },
+    { "id": "application-logging", "name": "ApplicationLogging", "color": "#cf6b9d" },
+    { "id": "media-library", "name": "MediaLibrary", "color": "#56b9a9" },
+    { "id": "playback-session", "name": "PlaybackSession", "color": "#d9954a" },
+    { "id": "timeline-engine", "name": "TimelineEngine", "color": "#65a9d8" }
+  ],
+  "peerEnvironment": {
+    "id": "linux-frontend",
+    "name": "Linux 前端"
+  },
+  "interfaces": [
+    { "id": "project-http-api", "title": "项目编辑 HTTP API", "provider": "project-core", "callers": ["web-frontend"] },
+    { "id": "application-log-http-api", "title": "应用日志 HTTP API", "provider": "application-logging", "callers": ["web-frontend"] },
+    { "id": "media-library-http-api", "title": "素材库与 Windows 文件选择 HTTP API", "provider": "media-library", "callers": ["web-frontend"] },
+    { "id": "playback-session-http-api", "title": "时间线播放会话 HTTP 与 WebSocket API", "provider": "playback-session", "callers": ["web-frontend"] },
+    { "id": "media-catalog-operations", "title": "MediaLibrary 素材目录操作", "provider": "media-library", "callers": ["project-core", "playback-session"] },
+    { "id": "subtitle-document-operations", "title": "MediaLibrary 字幕文档处理", "provider": "media-library", "callers": ["timeline-engine"] },
+    { "id": "application-log-write", "title": "应用日志写入操作", "provider": "application-logging", "callers": ["project-core", "playback-session", "timeline-engine"] },
+    { "id": "media-engine-operations", "title": "TimelineEngine 时间线渲染操作", "provider": "timeline-engine", "callers": ["project-core", "playback-session"] }
+  ]
+}

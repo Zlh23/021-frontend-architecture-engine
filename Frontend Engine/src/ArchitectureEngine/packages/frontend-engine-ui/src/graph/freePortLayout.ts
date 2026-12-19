@@ -1,21 +1,20 @@
-/**
- * Public FreePort layout API backed by Algorithm A.
- * Algorithm A is kept as a self-contained source set so the browser Worker and
- * Node backend use the same placement, routing, scoring, and compaction code.
- */
-export * from "./algorithmA/freePortLayout.ts";
+/** FreePort graph contract and versioned cache identity for Algorithm B. */
+export * from "./freePortCore/freePortGraph.ts";
+export * from "./freePortCore/freePortTypes.ts";
+export { countOrthogonalRouteCrossings } from "./freePortCore/routeGeometry.ts";
+export type { PortPoint, PortRoute, PortRouteSection } from "./freePortCore/routeGeometry.ts";
 
 import {
   DEFAULT_FREE_PORT_SPACING,
-  freePortLayoutCanvasSize,
+  freePortEdgeTargets,
   resolveFreePortGraph,
-  type FreePortGraph,
-} from "./algorithmA/freePortLayout.ts";
+} from "./freePortCore/freePortGraph.ts";
+import type { FreePortGraph } from "./freePortCore/freePortTypes.ts";
 
-export const FREE_PORT_LAYOUT_ALGORITHM = "021-algorithm-a-v11" as const;
+export const FREE_PORT_LAYOUT_ALGORITHM = "021-algorithm-b-gpu-v11" as const;
 export type FreePortLayoutSnapshot = {
   key: string;
-  result: import("./algorithmA/freePortLayout.ts").FreePortLayoutResult;
+  result: import("./freePortCore/freePortTypes.ts").FreePortLayoutResult;
 };
 
 function stableLayoutJson(value: unknown): string {
@@ -27,14 +26,17 @@ function stableLayoutJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** Cache identity includes Algorithm A and its fixed graph-derived search canvas. */
-export function freePortLayoutSnapshotKey(graph: FreePortGraph, options: { seedCount?: number } = {}): string {
+/** Cache identity changes whenever Algorithm B's fixed search contract changes. */
+export function freePortLayoutSnapshotKey(graph: FreePortGraph): string {
   const routedGraph = resolveFreePortGraph(graph);
   const spacing = DEFAULT_FREE_PORT_SPACING;
-  const size = freePortLayoutCanvasSize(routedGraph, spacing);
-  const seedCount = options.seedCount ?? 1;
-  const source = stableLayoutJson({ algorithm: FREE_PORT_LAYOUT_ALGORITHM, graph: routedGraph, width: size.width, height: size.height, spacing, seedCount });
+  // The fan-out routing fix changes only snapshots whose graph actually has
+  // shared target branches. Keep unrelated single-target snapshots reusable.
+  const algorithm = routedGraph.edges.some(edge => freePortEdgeTargets(edge).length > 1)
+    ? FREE_PORT_LAYOUT_ALGORITHM
+    : "021-algorithm-b-gpu-v6";
+  const source = stableLayoutJson({ algorithm, graph: routedGraph, spacing, seed: 90210, population: 512, generations: 6, finalists: 8 });
   let hash = 2166136261;
   for (let index = 0; index < source.length; index += 1) hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
-  return `${FREE_PORT_LAYOUT_ALGORITHM}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+  return `${algorithm}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }

@@ -1,0 +1,203 @@
+{
+  "nodes": [
+    {
+      "id": "domain:cursor-chat-control",
+      "label": "Cursor Chat Control",
+      "color": "#3984C2",
+      "width": 169,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:domain%3Acursor-chat-control",
+          "portIds": [
+            "out:domain%3Acursor-chat-control:interface%3Acursor-chat-primitives"
+          ],
+          "portLabels": {
+            "out:domain%3Acursor-chat-control:interface%3Acursor-chat-primitives": "对话控制"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Acursor-chat-control",
+          "portIds": [
+            "in:domain%3Acursor-chat-control:call%3Acursor-desktop-cdp%3Acursor-chat-control"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "cursor-bridge-env"
+    },
+    {
+      "id": "domain:diagnostics-and-viewer",
+      "label": "Diagnostics and Viewer",
+      "color": "#3F9C87",
+      "width": 210,
+      "height": 92,
+      "groups": [
+        {
+          "id": "outputs:domain%3Adiagnostics-and-viewer",
+          "portIds": [
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-case-storage",
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-runtime-diagnostics",
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-viewer-http"
+          ],
+          "portLabels": {
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-case-storage": "案例存取",
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-runtime-diagnostics": "诊断记录",
+            "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-viewer-http": "日志浏览"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Adiagnostics-and-viewer",
+          "portIds": [
+            "in:domain%3Adiagnostics-and-viewer:call%3Abridge-session-projection%3Adiagnostics-and-viewer"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "cursor-bridge-env"
+    },
+    {
+      "id": "domain:task-lifecycle",
+      "label": "Task Lifecycle",
+      "color": "#805FB5",
+      "width": 134,
+      "height": 70,
+      "groups": [
+        {
+          "id": "outputs:domain%3Atask-lifecycle",
+          "portIds": [
+            "out:domain%3Atask-lifecycle:interface%3Acursor-bridge-mcp-api",
+            "out:domain%3Atask-lifecycle:interface%3Abridge-session-projection"
+          ],
+          "portLabels": {
+            "out:domain%3Atask-lifecycle:interface%3Acursor-bridge-mcp-api": "Cursor MCP",
+            "out:domain%3Atask-lifecycle:interface%3Abridge-session-projection": "会话投影"
+          },
+          "order": "variable",
+          "direction": "output"
+        },
+        {
+          "id": "inputs:domain%3Atask-lifecycle",
+          "portIds": [
+            "in:domain%3Atask-lifecycle:call%3Acursor-chat-primitives%3Atask-lifecycle",
+            "in:domain%3Atask-lifecycle:call%3Abridge-case-storage%3Atask-lifecycle",
+            "in:domain%3Atask-lifecycle:call%3Abridge-runtime-diagnostics%3Atask-lifecycle"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ],
+      "containerGroupId": "cursor-bridge-env"
+    },
+    {
+      "id": "peer-external-environment:mcp-client",
+      "label": "MCP Client",
+      "color": "#a95ab8",
+      "width": 110,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-external-environment%3Amcp-client",
+          "portIds": [
+            "in:peer-external-environment%3Amcp-client:boundary%3Acursor-bridge-mcp-api"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:viewer-browser",
+      "label": "Browser",
+      "color": "#a95ab8",
+      "width": 104,
+      "height": 34,
+      "groups": [
+        {
+          "id": "inputs:peer-external-environment%3Aviewer-browser",
+          "portIds": [
+            "in:peer-external-environment%3Aviewer-browser:boundary%3Abridge-viewer-http"
+          ],
+          "order": "variable",
+          "direction": "input"
+        }
+      ]
+    },
+    {
+      "id": "peer-external-environment:cursor-desktop",
+      "label": "Cursor Desktop",
+      "color": "#a95ab8",
+      "width": 138,
+      "height": 48,
+      "groups": [
+        {
+          "id": "outputs:peer-external-environment%3Acursor-desktop",
+          "portIds": [
+            "out:peer-external-environment%3Acursor-desktop:provided%3Acursor-desktop-cdp"
+          ],
+          "portLabels": {
+            "out:peer-external-environment%3Acursor-desktop:provided%3Acursor-desktop-cdp": "Cursor CDP"
+          },
+          "order": "variable",
+          "direction": "output"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "boundary-call:cursor-bridge-mcp-api:mcp-client",
+      "label": "Cursor MCP",
+      "sourcePortId": "out:domain%3Atask-lifecycle:interface%3Acursor-bridge-mcp-api",
+      "targetPortId": "in:peer-external-environment%3Amcp-client:boundary%3Acursor-bridge-mcp-api"
+    },
+    {
+      "id": "domain-call:cursor-chat-primitives:task-lifecycle",
+      "label": "对话控制",
+      "sourcePortId": "out:domain%3Acursor-chat-control:interface%3Acursor-chat-primitives",
+      "targetPortId": "in:domain%3Atask-lifecycle:call%3Acursor-chat-primitives%3Atask-lifecycle"
+    },
+    {
+      "id": "domain-call:bridge-case-storage:task-lifecycle",
+      "label": "案例存取",
+      "sourcePortId": "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-case-storage",
+      "targetPortId": "in:domain%3Atask-lifecycle:call%3Abridge-case-storage%3Atask-lifecycle"
+    },
+    {
+      "id": "domain-call:bridge-runtime-diagnostics:task-lifecycle",
+      "label": "诊断记录",
+      "sourcePortId": "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-runtime-diagnostics",
+      "targetPortId": "in:domain%3Atask-lifecycle:call%3Abridge-runtime-diagnostics%3Atask-lifecycle"
+    },
+    {
+      "id": "boundary-call:bridge-viewer-http:viewer-browser",
+      "label": "日志浏览",
+      "sourcePortId": "out:domain%3Adiagnostics-and-viewer:interface%3Abridge-viewer-http",
+      "targetPortId": "in:peer-external-environment%3Aviewer-browser:boundary%3Abridge-viewer-http"
+    },
+    {
+      "id": "domain-call:bridge-session-projection:diagnostics-and-viewer",
+      "label": "会话投影",
+      "sourcePortId": "out:domain%3Atask-lifecycle:interface%3Abridge-session-projection",
+      "targetPortId": "in:domain%3Adiagnostics-and-viewer:call%3Abridge-session-projection%3Adiagnostics-and-viewer"
+    },
+    {
+      "id": "external-call:cursor-desktop-cdp:cursor-chat-control",
+      "label": "Cursor CDP",
+      "sourcePortId": "out:peer-external-environment%3Acursor-desktop:provided%3Acursor-desktop-cdp",
+      "targetPortId": "in:domain%3Acursor-chat-control:call%3Acursor-desktop-cdp%3Acursor-chat-control"
+    }
+  ],
+  "containerGroups": [
+    {
+      "id": "cursor-bridge-env",
+      "label": "Cursor Bridge"
+    }
+  ]
+}

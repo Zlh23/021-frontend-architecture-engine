@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import styles from "./ResizableSplit.module.css";
+import { Splitter } from "./Splitter";
 
 export type ResizableSplitProps = {
   first: ReactNode;
@@ -99,21 +100,20 @@ export function ResizableSplit({
 
   return <div ref={rootRef} className={`${styles.root} ${isHorizontal ? styles.horizontal : styles.vertical} ${className}`.trim()} style={gridStyle}>
     <div className={`${styles.pane} ${firstClassName}`.trim()}>{first}</div>
-    <div
+    <Splitter
       className={`${styles.divider} ${dividerClassName}`.trim()}
-      role="separator"
-      aria-label={label}
-      aria-orientation={isHorizontal ? "vertical" : "horizontal"}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(currentSize * 100)}
+      orientation={isHorizontal ? "vertical" : "horizontal"}
+      label={label}
+      valueMin={0}
+      valueMax={100}
+      valueNow={Math.round(currentSize * 100)}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-    ><span className={styles.grip} aria-hidden="true" /></div>
+    />
     <div className={`${styles.pane} ${secondClassName}`.trim()}>{second}</div>
   </div>;
 }

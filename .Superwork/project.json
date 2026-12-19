@@ -3,7 +3,7 @@
   "id": "021-frontend-architecture-engine",
   "name": "021 Frontend Architecture Engine",
   "purposeMarkdown": "021 提供可嵌入 Next.js 项目的可复用前端组件与基础结构，帮助项目快速搭建界面，并保留按需定制和扩展的自由。",
-  "startupInstructionsMarkdown": "进入 `Frontend Engine/`，运行 `npm run dev`，然后打开终端显示的本地地址。首页是组件演示工作台，使用 `ArchitectureEngine` Domain 内的 `@021/frontend-engine-ui` 公共组件包。",
+  "startupInstructionsMarkdown": "进入 `Frontend Engine/`，运行 `npm run dev`，然后打开终端显示的本地地址。Algorithm B 纯前端验证页位于 `/algorithm-b-frontend`，直接在浏览器中运行 B 的 Worker、WebGL2 候选评分和精确路由，不需要布局后端。首页仍是组件演示工作台。",
   "environmentIds": [
     "frontend-engine"
   ],
@@ -18,6 +18,16 @@
       {
         "id": "nextjs-host",
         "name": "Next.js 宿主项目",
+        "interfaces": []
+      },
+      {
+        "id": "019-superwork",
+        "name": "019 Superwork",
+        "interfaces": []
+      },
+      {
+        "id": "024-moducut",
+        "name": "024 ModuCut",
         "interfaces": []
       }
     ],
@@ -45,6 +55,27 @@
         "callers": [
           {
             "externalEnvironmentId": "nextjs-host"
+          }
+        ]
+      },
+      {
+        "interfaceId": "splitter",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "externalEnvironmentId": "024-moducut"
+          }
+        ]
+      },
+      {
+        "interfaceId": "transparent-scrollbars",
+        "definitionDomainId": "architecture-engine",
+        "callers": [
+          {
+            "externalEnvironmentId": "019-superwork"
+          },
+          {
+            "externalEnvironmentId": "024-moducut"
           }
         ]
       }
