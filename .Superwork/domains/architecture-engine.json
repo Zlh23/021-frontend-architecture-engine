@@ -29,7 +29,7 @@
       "sections": [
         {
           "title": "组件能力",
-          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、独立 `Splitter`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。`Splitter` 是面向宿主自有布局的 accessible separator 原语，宿主提供拖动/键盘尺寸更新逻辑；`ResizableSplit` 内部复用它。`@021/frontend-engine-ui/transparent-scrollbars.css` 是可选全局样式入口，滚动槽透明且滑块保持可见。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。组件不开放尺寸、间距、renderer、class/style 或 CSS hooks。独立契约见 Interface「FreePortGraphCanvas」「Splitter」和「透明滚动条样式」。"
+          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、独立 `Splitter`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。树形工作区布局通过 `@021/frontend-engine-ui/workspace-layout` 子路径导出 `WorkspaceLayoutProvider`、`WorkspaceSplit`、`WorkspaceLayoutTree` 与 `WorkspaceResizeDivider`；宿主提供稳定布局树、内容渲染、持久化读写和 Divider 实现。树节点表达分割轴、子区域、比例、最小尺寸与级联约束，叶子区域由宿主渲染，保留 DOM/CSS 决策在消费项目。`Splitter` 是面向宿主自有布局的 accessible separator 原语；`ResizableSplit` 内部复用它。`@021/frontend-engine-ui/transparent-scrollbars.css` 是可选全局样式入口，滚动槽透明且滑块保持可见。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。独立契约见 Interface「FreePortGraphCanvas」「Splitter」和「透明滚动条样式」。"
         },
         {
           "title": "按需扩展",
