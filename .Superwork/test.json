@@ -17,15 +17,15 @@
             "id": "architecture-engine"
           }
         ],
-        "verification": "在 `Frontend Engine/` 执行 `npm test`，运行当前由 Test/run-tests.mjs 汇总的组件、画布、Environment 布局、端口对齐、拓扑搜索与路由回归测试。",
-        "expectedOutput": "Node 自动测试套件中的所有断言通过；任何失败均返回非零退出码。",
+        "verification": "在 Frontend Engine 执行 npm test，运行 Test/run-tests.mjs 汇总的正式自动测试。",
+        "expectedOutput": "Node 自动测试套件中的所有断言通过；失败返回非零退出码。",
         "files": [],
         "command": [
           "npm",
           "test"
         ],
         "workingDirectory": "Frontend Engine",
-        "execution": "automated"
+        "judge": "exit-code"
       },
       {
         "id": "architecture-engine-typecheck",
@@ -41,7 +41,7 @@
             "id": "architecture-engine"
           }
         ],
-        "verification": "在 `Frontend Engine/` 执行 `npm run typecheck`。",
+        "verification": "在 Frontend Engine 执行 npm run typecheck。",
         "expectedOutput": "TypeScript 检查以零退出码完成。",
         "files": [],
         "command": [
@@ -50,7 +50,7 @@
           "typecheck"
         ],
         "workingDirectory": "Frontend Engine",
-        "execution": "automated"
+        "judge": "exit-code"
       }
     ],
     "interfaces": [],

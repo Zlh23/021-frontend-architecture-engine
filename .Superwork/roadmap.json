@@ -43,6 +43,12 @@
         "title": "修复真实 Project 图完整路由失败",
         "details": "让 Algorithm B 能针对真实 Project 图联合搜索节点位置、端口配置和正交路线；精确几何验收仍作为可行性硬约束。",
         "status": "current"
+      },
+      {
+        "id": "workspace-layout-public-module",
+        "title": "拆分前端模块并发布树形工作区布局",
+        "details": "将树形平面工作区布局作为 021 的正式可复用 API，拆分前端组件与图布局引擎的内部模块边界，移除无调用的旧布局实现，并让 019 以该 API 渲染现有布局。保持 019 当前界面与交互。",
+        "status": "current"
       }
     ]
   },
@@ -58,7 +64,8 @@
         "structural-layout-v25",
         "joint-layout-v26",
         "moducut-layout-diagnostics-fix",
-        "real-project-graph-route-feasibility"
+        "real-project-graph-route-feasibility",
+        "workspace-layout-public-module"
       ],
       "tasks": [
         {
@@ -247,6 +254,40 @@
             "2026-12-18，修复提交 67a029e5649e97444064a825a39cd11a002bfc84，019 子模块指针提交 390faadea10c33af2de3e1806160dff909bb2591（均未发布 Tag）。缓存身份更新至 v27，避免复用失败的 v26 快照；隐藏 Node Edge anchors 纳入节点尺寸预算。使用 019 Project 图输入（8 节点、8 关系）在 019 Backend 实际重算，持久快照可用，714×270，0 交叉，16 折弯，883 总线长，所有硬几何检查通过。前端页面实际显示项目图与 Backend Environment 图均为 0 条正交交叉。021 针对性回归与 typecheck 通过；完整 npm test 44 项中 42 项通过、2 项失败，失败为既有 bend 数和 sequenceSeeds 数量断言，待单独处理。",
             "2026-12-18 完成全量回归：Frontend Engine npm test 45/45 通过，npm run typecheck 通过。修正两处过时测试假设：Frontend 示例当前稳定折弯数为 11，更新回归上限以匹配当前确定性基线；序列对生成器允许产生多个不同候选，不再错误假定候选数等于节点数，并验证候选唯一性。"
           ]
+        },
+        {
+          "id": "extract-workspace-layout-and-modularize-021",
+          "title": "发布树形工作区布局并整理 021 模块边界",
+          "details": "在 021 中提供树形面板布局的稳定公开 API，承载 split/leaf 布局树、递归呈现、分隔线拖动与键盘交互，并允许宿主注入现有样式和面板内容。重构 021 内部源模块，使公共 UI 与图布局引擎职责明确；核实并移除未引用旧算法。将 019 接入该 API，保留其布局树数据、当前像素呈现与交互。",
+          "milestoneIds": [
+            "workspace-layout-public-module"
+          ],
+          "acceptanceCriteria": [
+            "021 对树形面板布局发布独立、类型化且可由宿主定义 CSS 的 API；包含声明布局树、渲染面板内容和可访问分隔线交互。",
+            "019 使用 021 的公开布局 API；019 继续拥有具体工作台布局树及面板内容，现有固定视口布局和交互保持一致。",
+            "021 包内公共 UI、图布局引擎与示例宿主拥有明确模块边界；移除经全仓引用检查确认无消费者的旧算法实现。",
+            "021 与 019 的正式测试目录覆盖新增 API 和集成路径；两项目全量未运行/过期测试通过，021 与 019 类型检查通过。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-engine-ui-package"
+            },
+            {
+              "kind": "feature",
+              "domainId": "architecture-engine",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "architecture-engine"
+            }
+          ],
+          "acceptanceEvidence": []
         }
       ]
     }

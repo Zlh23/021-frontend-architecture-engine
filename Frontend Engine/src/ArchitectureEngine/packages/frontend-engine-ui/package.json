@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./workspace-layout": "./src/WorkspaceLayout.tsx",
     "./splitter": "./src/Splitter.tsx",
     "./transparent-scrollbars.css": "./src/transparent-scrollbars.css"
   },
