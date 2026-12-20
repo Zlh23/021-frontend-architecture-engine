@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveFreePortPortRole } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts";
+import { resolveFreePortPortRole } from "../src/Algorithms/graph/freePortLayout.ts";
 
 test("FreePort role resolution preserves unconnected declarations and real caller routes", () => {
   const graph = {

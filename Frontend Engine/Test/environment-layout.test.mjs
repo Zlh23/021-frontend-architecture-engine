@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { calculateGraphLayout } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/graphLayoutEngine.ts";
-import { countEnvironmentCrossings, listEnvironmentCrossingPairs, validateEnvironmentLayout } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/environmentLayoutValidator.ts";
-import { assembleBoundaryRoutePoints, compareEnvironmentObjectives } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/environmentLayoutSolver.ts";
+import { calculateGraphLayout } from "../src/Algorithms/graph/graphLayoutEngine.ts";
+import { countEnvironmentCrossings, listEnvironmentCrossingPairs, validateEnvironmentLayout } from "../src/Algorithms/graph/environmentLayoutValidator.ts";
+import { assembleBoundaryRoutePoints, compareEnvironmentObjectives } from "../src/Algorithms/graph/environmentLayoutSolver.ts";
 
 function simpleRequest() {
   const a = { id: "domain:a", x: 20, y: 40, width: 120, height: 80,
@@ -296,7 +296,7 @@ test("Environment dispatch bypasses ELK and legacy environmentRouting post-proce
   const result = await calculateGraphLayout(request);
   assert.equal(result.status, "success", result.status === "infeasible" ? JSON.stringify(result.diagnostics) : "");
   assert.deepEqual(validateEnvironmentLayout(request, result.graph), []);
-  const engineSource = await readFile(new URL("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/graphLayoutEngine.ts", import.meta.url), "utf8");
+  const engineSource = await readFile(new URL("../src/Algorithms/graph/graphLayoutEngine.ts", import.meta.url), "utf8");
   assert.match(engineSource, /request\.mode === "environment"\) return solveEnvironmentLayout/);
   assert.doesNotMatch(engineSource, /from ["']\.\/environmentRouting\.ts["']/);
 });

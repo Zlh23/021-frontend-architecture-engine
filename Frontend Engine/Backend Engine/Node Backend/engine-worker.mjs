@@ -3,8 +3,8 @@ import { parentPort } from "node:worker_threads";
 if (!parentPort) throw new Error("Algorithm B engine worker requires a parent thread.");
 
 const [{ layoutFreePortGraphGpu }, { scoreFreePortCandidatesOnNode }] = await Promise.all([
-  import("../../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutGpu.ts"),
-  import("../../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutNodeScorer.ts"),
+  import("../../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts"),
+  import("../../src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer.ts"),
 ]);
 const executor = "Node.js CPU candidate scorer";
 parentPort.postMessage({ type: "ready", executor });

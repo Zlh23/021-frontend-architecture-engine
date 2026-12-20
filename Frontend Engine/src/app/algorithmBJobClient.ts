@@ -18,7 +18,7 @@ export type AlgorithmBRouterMetrics = {
 };
 
 export type BackendLayout = {
-  diagnostics: ReturnType<typeof import("../ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/adaptiveLayout").diagnostics>;
+  diagnostics: ReturnType<typeof import("../Algorithms/graph/algorithmGpu/adaptiveLayout").diagnostics>;
   contractVersion: number;
   algorithm: string;
   result: import("@021/frontend-engine-ui").FreePortLayoutResult;

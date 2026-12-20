@@ -1,0 +1,60 @@
+{
+  "id": "layout",
+  "environmentId": "frontend-engine",
+  "name": "Layout",
+  "intro": "承载可复用的平面工作区布局与图画布呈现。布局树描述平面区域、分割和区域内容，宿主项目负责业务面板、持久化、CSS 与视觉组成。",
+  "data": [],
+  "features": [
+    {
+      "id": "frontend-engine-profile",
+      "title": "项目入口与布局示例",
+      "sections": [
+        {
+          "title": "项目定位",
+          "contentMarkdown": "`src/Layout/engineProfile.ts` 集中记录项目名称、Next.js App Router 基线和面向使用者的定位；`src/app/page.tsx` 从 Layout Domain 导入并显示。首页将 021 展示为可复用且可扩展的前端基础框架。"
+        },
+        {
+          "title": "公共组件演示",
+          "contentMarkdown": "`src/app/page.tsx` 从 `@021/frontend-engine-ui` 导入组件包并展示可拖动分栏、标签页、滚动渐隐和带详情的选择菜单，作为组件的实际消费页面。"
+        },
+        {
+          "title": "项目目录与实现约定",
+          "contentMarkdown": "源码按职责归入 `Frontend Engine/src/Layout`、`src/Controls` 与 `src/Algorithms`。npm workspace 包 `src/ArchitectureEngine/packages/frontend-engine-ui` 只作为统一分发入口，并通过 `layout`、`controls`、`algorithms` 子路径导出对应模块。Superwork 项目文档通过配置的 Core MCP 更新。"
+        }
+      ]
+    },
+    {
+      "id": "workspace-layout-api",
+      "title": "工作区布局",
+      "sections": [
+        {
+          "title": "树形平面布局",
+          "contentMarkdown": "Layout Domain 提供 `@021/frontend-engine-ui/layout` 子路径。WorkspaceLayoutProvider 管理树中每个分割节点的比例并通过宿主回调持久化；WorkspaceSplit 渲染分割容器；WorkspaceLayoutTree 递归渲染 split/leaf 布局。宿主传入稳定节点 ID、轴向、子区域、初始比例、最小尺寸、级联约束、区域内容和 Divider 实现。布局模块不拥有业务面板、路由、样式表或存储位置。"
+        },
+        {
+          "title": "图画布呈现",
+          "contentMarkdown": "GraphCanvas 与 FreePortGraphCanvas 属于布局与呈现接口；二者接收算法结果并负责 SVG、缩放、平移、命中区和可访问交互。Worker 计算契约由 Algorithms Domain 提供。"
+        }
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "free-port-graph-canvas",
+      "title": "图画布",
+      "subtitle": "@021/frontend-engine-ui/layout · React Client Component",
+      "descriptionMarkdown": "## 描述\n\n`FreePortGraphCanvas` 是 `@021/frontend-engine-ui` 包根导出的 React 客户端组件。它接收图节点与边关系，在 Worker 中异步布局，并以固定 Node、Port、Group、Edge 视觉和固定导航控件呈现。Node 尺寸、Port 分组与容器归属来自图数据，间距由组件使用的布局常量确定。\n\n布局采用从左到右的有向层级作为初始摆放倾向：无入边节点从左侧开始，沿最长路径逐层向右，只有入边的汇点落在最右层；循环节点先按强连通分量合并后再分层。后续布局搜索可以调整节点位置以满足避让和路由约束，但评分优先减少交叉，并在同分候选中保留有向前进方向。\n\n初始逻辑画布使用 720×360 的 2:1 基准。它是最小起始尺寸，不是边界限制；组件根据图层宽度、节点/Port 实际高度和 Group/外部节点排布需求扩展画布，并维持 2:1 比例。视口尺寸只影响缩放适配，不把布局限制在父容器尺寸内。\n\n## 输入\n\n唯一必需输入是 `graph: FreePortGraph`，包含 `nodes`、`edges` 和可选 `containerGroups`。Edge 支持两种互斥形式：\n\n- `FreePortPortEdge`：`sourcePortId` 配合一个 `targetPortId` 或多个 `targetPortIds`，表达精确的接口/端口关系。\n- `FreePortNodeEdge`：`sourceNodeId` 配合一个 `targetNodeId` 或多个 `targetNodeIds`，表达节点级关系。组件内部在节点边界生成布局锚点；锚点不渲染成 Port，不占可见端口组空间。多目标 Node Edge 使用共享 trunk、junction 和各目标分支。\n\nNode 可带 `label` 与唯一视觉定制字段 `color`；Port Group 的 `portLabels` 携带可见 Port 标签。Node 尺寸、可见端口组顺序/方向和容器归属属于图数据。宿主可用 `measureFreePortNodeSize` 计算 Node 的最小宽高；布局会在此基础上考虑可见 Port 数量导致的实际高度。\n\n可选 `ariaLabel` 为无障碍名称。唯一选择回调为 `onSelect({ kind, id })`：`kind` 为 `node` 或 `port`；Node 的 `id` 是 `FreePortNode.id`，Port 的 `id` 是所属 Group `portIds` 中声明的稳定 Port ID。内部 Node Edge 锚点不会触发 Port 选择。可选 `onLayout(result)` 返回布局结果，供宿主响应布局完成。\n\n组件不接受尺寸、spacing、标题/展示文本、控件开关、render props、class/style/CSS hooks 或其他视觉覆盖入口。\n\n## 输出\n\n返回完整交互画布。布局计算在专用 Worker 中异步执行；图数据变化会触发尺寸与布局计算，视口尺寸变化只重新适配缩放。旧请求失效，卸载时回收 Worker。两类 Edge 共用正交路由、交叉计数和避障。Node Edge 直接从来源 Node 边界连接至目标 Node 边界；所有连线均保留方向箭头、来源到目标的渐变色和节点/容器边界断口。",
+      "operations": [
+        {
+          "name": "FreePortGraphCanvas",
+          "input": "FreePortGraphCanvasProps：graph 包含 FreePortGraphNode 与两种 Edge 端点形式；Port Edge 使用 sourcePortId/targetPortId 或 targetPortIds，Node Edge 使用 sourceNodeId/targetNodeId 或 targetNodeIds。可选 ariaLabel、onSelect({ kind: \"node\" | \"port\", id })、onLayout。",
+          "output": "固定视觉 React 客户端画布；Node Edge 直接连至节点边界，不生成可见 Port；onSelect 报告真实 Node/Port 稳定 ID，Worker 布局结果通过 onLayout 返回。",
+          "description": "包根导出的 React Client Component。FreePortGraph Edge 可使用 sourcePortId/targetPortId(s) 表达精确 Port 关系，或使用 sourceNodeId/targetNodeId(s) 表达直接 Node 关系；Node Edge 的边界锚点由组件内部布局且不显示为 Port。两类 Edge 均在 Worker 内路由并渲染。",
+          "inputExample": "<FreePortGraphCanvas graph={{ nodes, edges: [{ id: \"service-link\", sourceNodeId: \"api\", targetNodeId: \"worker\" }] }} ariaLabel=\"Service graph\" />",
+          "outputExample": "渲染 Worker 布局的可交互关系图；Node Edge 在 sourceNodeId 与 targetNodeId 的节点边界间显示方向连线。"
+        }
+      ],
+      "scope": "external"
+    }
+  ]
+}

@@ -9,6 +9,8 @@
     "React"
   ],
   "domainIds": [
-    "architecture-engine"
+    "layout",
+    "controls",
+    "algorithms"
   ]
 }

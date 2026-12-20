@@ -5,8 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./workspace-layout": "./src/WorkspaceLayout.tsx",
-    "./splitter": "./src/Splitter.tsx",
+    "./layout": "./src/layout.ts",
+    "./controls": "./src/controls.ts",
+    "./algorithms": "./src/algorithms.ts",
+    "./splitter": "./src/splitter.ts",
     "./transparent-scrollbars.css": "./src/transparent-scrollbars.css"
   },
   "dependencies": {

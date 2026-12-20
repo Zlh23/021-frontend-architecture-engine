@@ -1,4 +1,4 @@
-import { measureFreePortNodeSize, type FreePortGraph } from "../ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortLayout.ts";
+import { measureFreePortNodeSize, type FreePortGraph } from "../Algorithms/graph/freePortLayout.ts";
 
 type ProjectWorkbenchDemo = {
   id: string;

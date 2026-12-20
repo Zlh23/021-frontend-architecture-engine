@@ -1,0 +1,61 @@
+{
+  "id": "controls",
+  "environmentId": "frontend-engine",
+  "name": "Controls",
+  "intro": "承载可独立组合的通用交互控件和相关样式入口。控件提供可访问行为和受控 API，不规定消费项目的页面或业务流程。",
+  "data": [],
+  "features": [
+    {
+      "id": "frontend-engine-ui-package",
+      "title": "通用控件包",
+      "sections": [
+        {
+          "title": "控件能力",
+          "contentMarkdown": "Controls Domain 提供 Splitter、ResizableSplit、Tabs、ScrollFadeViewport、SelectMenu 与可选滚动条样式。组件处理通用指针、键盘、滚动、焦点与可访问语义；消费项目负责布局树、内容和业务状态。"
+        },
+        {
+          "title": "公开入口",
+          "contentMarkdown": "统一 npm workspace 分发包为 `@021/frontend-engine-ui`，通用控件通过 `@021/frontend-engine-ui/controls` 子路径使用；Controls 源码归 `Frontend Engine/src/Controls`。为既有消费方保留包根导出和 `@021/frontend-engine-ui/splitter` 独立入口。具体输入、输出与交互契约见本 Domain 的 Interface 文档。"
+        },
+        {
+          "title": "集成",
+          "contentMarkdown": "控件在 React 宿主中按各自接口组合。Splitter 是无布局状态的 separator 原语；ResizableSplit 提供受控双面板组合。"
+        }
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "splitter",
+      "title": "Splitter",
+      "subtitle": "@021/frontend-engine-ui/controls · React Client Component",
+      "descriptionMarkdown": "## 描述\n`Splitter` 是 FAE 包根导出的可组合分隔线控件，供宿主在自有面板布局中使用。它不拥有面板尺寸状态；宿主通过 Pointer/键盘事件修改布局。\n\n## 输入\n`orientation` (`vertical` 表示列间分隔，`horizontal` 表示行间分隔)、必填 `label`、可选 `valueNow`/`valueMin`/`valueMax`、`className`/`style` 及 div 事件属性。`onPointerDown` 等拖动事件与 `onKeyDown` 由宿主提供。\n\n## 输出\n带 `role=\"separator\"`、方向、可访问标签和可选数值状态的 React Client Component；内置可主题化的线条与握柄，不负责改变宿主布局。",
+      "operations": [
+        {
+          "name": "Splitter",
+          "input": "SplitterProps：orientation、label、可选 valueNow/valueMin/valueMax、HTML div 属性与宿主事件回调。",
+          "output": "可访问分隔线元素；保留宿主提供的指针/键盘事件，呈现方向、状态与握柄。",
+          "description": "用于复杂宿主布局的独立 separator 原语；ResizableSplit 内部复用该控件。样式通过 --fe-splitter-* CSS 变量和 className/style 覆盖。",
+          "inputExample": "<Splitter orientation=\"vertical\" label=\"调整素材库宽度\" valueNow={width} onPointerDown={beginResize} onKeyDown={resizeFromKeyboard} />",
+          "outputExample": "<div role=\"separator\" aria-orientation=\"vertical\" aria-valuenow={width}>…</div>"
+        }
+      ]
+    },
+    {
+      "id": "transparent-scrollbars",
+      "title": "滚动样式",
+      "subtitle": "@021/frontend-engine-ui/controls/transparent-scrollbars.css · CSS",
+      "descriptionMarkdown": "## 描述\nFAE 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。\n\n## 输入\n在宿主应用根入口导入 `@021/frontend-engine-ui/transparent-scrollbars.css`。\n\n## 输出\n对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
+      "operations": [
+        {
+          "name": "transparent-scrollbars.css",
+          "input": "宿主根样式入口导入 FAE CSS 子路径。",
+          "output": "原生滚动区域使用透明滚动槽与可见滑块。",
+          "description": "按需启用的全局视觉样式，不引入自绘滚动轨道或 JavaScript 滚动逻辑。",
+          "inputExample": "import \"@021/frontend-engine-ui/transparent-scrollbars.css\";",
+          "outputExample": "滚动槽背景透明；滑块在 hover/active 时增强对比。"
+        }
+      ]
+    }
+  ]
+}

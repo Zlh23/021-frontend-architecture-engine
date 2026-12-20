@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { layoutFreePortGraphGpu } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutGpu.ts";
-import { scoreFreePortCandidatesOnNode } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
-import { isFreePortNodeEdgeAnchorGroup, resolveFreePortGraph } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortGraph.ts";
+import { layoutFreePortGraphGpu } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { scoreFreePortCandidatesOnNode } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
+import { isFreePortNodeEdgeAnchorGroup, resolveFreePortGraph } from "../src/Algorithms/graph/freePortCore/freePortGraph.ts";
 
 const graph = JSON.parse(await readFile(new URL("./fixtures/019-project-graph-failure.json", import.meta.url), "utf8"));
 

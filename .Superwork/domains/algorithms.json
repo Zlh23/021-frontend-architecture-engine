@@ -1,53 +1,17 @@
 {
-  "id": "architecture-engine",
+  "id": "algorithms",
   "environmentId": "frontend-engine",
-  "name": "ArchitectureEngine",
-  "intro": "维护可嵌入项目使用的前端组件包、快速启动基础和集成方式；默认约定帮助提速，项目可自行扩展与定制。",
+  "name": "Algorithms",
+  "intro": "提供图布局、正交路由、几何验收、搜索评分与 Worker 执行。布局算法为上层 Layout 组件提供完整且可序列化的结果。",
   "data": [],
   "features": [
-    {
-      "id": "frontend-engine-profile",
-      "title": "项目介绍与组件示例",
-      "sections": [
-        {
-          "title": "项目定位",
-          "contentMarkdown": "`src/ArchitectureEngine/engineProfile.ts` 集中记录项目名称、Next.js App Router 基线和面向使用者的定位：首页将 021 展示为可复用且可扩展的前端基础框架。"
-        },
-        {
-          "title": "公共组件演示",
-          "contentMarkdown": "`src/app/page.tsx` 从 `@021/frontend-engine-ui` 导入组件包并展示可拖动分栏、标签页、滚动渐隐和带详情的选择菜单，作为组件的实际消费页面。"
-        },
-        {
-          "title": "项目目录与实现约定",
-          "contentMarkdown": "前端源码、包配置、测试和运行说明均放在 `Frontend Engine/`。浏览器 UI、React 组件及同源 API 代理也位于该目录。可复用的公开 React 组件放在 `Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui`，并从该包的 `src/index.ts` 导出受支持的组件。Superwork 项目文档通过配置的 Core MCP 更新。Algorithm B 的唯一活动执行架构、Node.js 服务和 Worker 约束记录在「通用图布局与 Worker 引擎」Feature 中。"
-        }
-      ]
-    },
-    {
-      "id": "frontend-engine-ui-package",
-      "title": "可复用前端组件包",
-      "sections": [
-        {
-          "title": "组件能力",
-          "contentMarkdown": "`src/ArchitectureEngine/packages/frontend-engine-ui` 的包根导出 `ResizableSplit`、独立 `Splitter`、`Tabs`、`ScrollFadeViewport`、`SelectMenu`、`GraphCanvas` 与 `FreePortGraphCanvas`，并导出图布局 client、视图工具和相关 TypeScript 类型。树形工作区布局通过 `@021/frontend-engine-ui/workspace-layout` 子路径导出 `WorkspaceLayoutProvider`、`WorkspaceSplit`、`WorkspaceLayoutTree` 与 `WorkspaceResizeDivider`；宿主提供稳定布局树、内容渲染、持久化读写和 Divider 实现。树节点表达分割轴、子区域、比例、最小尺寸与级联约束，叶子区域由宿主渲染，保留 DOM/CSS 决策在消费项目。`Splitter` 是面向宿主自有布局的 accessible separator 原语；`ResizableSplit` 内部复用它。`@021/frontend-engine-ui/transparent-scrollbars.css` 是可选全局样式入口，滚动槽透明且滑块保持可见。FreePortGraphCanvas 的固定视觉 API 仅允许图数据中的 Node.color 定制颜色，并提供 graph、ariaLabel、onSelect({ kind, id })、onLayout；kind 区分 node/port，id 分别是 FreePortNode.id 与所属 Group 声明的稳定 Port ID。独立契约见 Interface「FreePortGraphCanvas」「Splitter」和「透明滚动条样式」。"
-        },
-        {
-          "title": "按需扩展",
-          "contentMarkdown": "各组件仅提供其文档列明的扩展入口。ResizableSplit、Splitter、Tabs、ScrollFadeViewport、SelectMenu 与 GraphCanvas 按各自契约提供受控状态、组合、样式钩子或 CSS 自定义属性；透明滚动条 CSS 由宿主显式导入。FreePortGraphCanvas 固定视觉，只接受图数据中的 Node.color 作为颜色定制。组件不要求消费项目采用固定页面结构或业务行为。API 和集成说明见同目录 USAGE.md。"
-        },
-        {
-          "title": "项目集成与回流",
-          "contentMarkdown": "设计为 Git 子模块中的 npm workspace 包。消费项目可锁定 021 提交，在项目内分支修改并验证；通用改进推回 021 后，消费项目再更新子模块引用。"
-        }
-      ]
-    },
     {
       "id": "frontend-graph-engine",
       "title": "通用图布局与 Worker 引擎",
       "sections": [
         {
           "title": "公共模块边界",
-          "contentMarkdown": "FreePortGraphCanvas 的唯一布局执行入口是 Algorithm B（`layoutFreePortGraphGpu`）；公共包只暴露 B 的图契约、画布组件和 Worker 接口。B 在 GPU 上批量筛选节点位置候选，再由 Node.js/TypeScript 精确路由与几何验证器复核完整布局。B 不依赖其他布局算法，也不在失败时切换算法。消费方通过 FreePortGraphCanvas 与已保存快照使用布局，不直接选择或配置替代算法。布局画布按图输入推导尺寸，父视口只影响显示缩放。\n\nAlgorithm B 精确路由性能与统计口径：布局响应中的 `routerMetrics` 按一次请求隔离计数。`routeCandidateCalls` 是完整路线候选评估调用次数；`routeTargets` 是各次候选评估中实际处理的关系目标总数；`routeGridSearches` 是网格寻路调用次数；`fallbackSearches` 是主寻路失败后的回退次数；`astarExpandedStates` 是 A* 展开的状态总数；`obstacleSegmentChecks` 是路径段对障碍物的检查数；`segmentPairChecks` 是几何验证考虑的路径段对数，`segmentRelationChecks` 是通过包围盒粗筛后进入精确关系判定的数量。耗时分开报告联合提案排序、候选路线、几何准备、网格搜索和最终验证；旧缓存没有这些计数时显示“此缓存未记录”，不将零解释为没有工作。\n\n固定 019 Backend 输入、seed=90211、相同搜索预算（512 个种群、6 代、8 个决赛候选）和独立未命中缓存的进程中，Node.js/TypeScript 后端版端到端耗时 381.319 秒，优化版 164.497 秒；两者硬约束均通过、交叉均为 0，边界尺寸均为 1105.087×289.406、总线长均为 1666.115、转折均为 21，GPU 候选数均为 3,072。优化复用单个候选内不变的障碍几何并缓存网格边的精确阻挡结果；路径段包围盒分离时跳过精确关系判定；把联合提案排序的昂贵评分从排序比较器移出，每个提案只计算一次并按缓存分数稳定排序。搜索预算、评分和硬约束未变。第二轮中 GPU 评分约 0.022 秒、CPU 精确路由约 18.9 秒；端到端时间仍包括完整优化搜索，不能把 GPU 时间当总耗时。该基准证明此输入下结果相同且更快，不证明其他输入都具有相同加速或全局最优。\n\n性能复测与清缓存：Algorithm B 验收页的“清缓存并重算”按钮只按当前图和搜索参数计算出的请求哈希删除单条已完成缓存，再用相同请求重跑；排队/运行中的任务拒绝删除。相同 Backend 图及 seed=90210 的历史缓存耗时 395.39 秒；清除此哈希后通过现有 Chrome 前端重新提交，后端报告 156.78 秒，减少 238.61 秒（60.4%，约 2.52 倍）。前后均为 0 交叉、硬约束通过、1015×287、线长 1402、22 转折，GPU 候选 3,072；精确候选计数为 3,693/3,695。复测路由候选 21,024、目标 182,543、网格寻路 250,045、A* 扩展 39,867,460；路由/几何/校验分别 83.92/10.56/3.53 秒，GPU 评分 0.018 秒。旧缓存未保存路由细分计数，比较只使用其总耗时和布局指标。"
+          "contentMarkdown": "图布局与路由实现位于 `Frontend Engine/src/Algorithms/graph`，统一导出为 `@021/frontend-engine-ui/algorithms`。FreePortGraphCanvas 的唯一布局执行入口是 Algorithm B（`layoutFreePortGraphGpu`）；它在 GPU 上批量筛选节点位置候选，再由 Node.js/TypeScript 精确路由与几何验证器复核完整布局。Algorithm B 不依赖替代布局算法，也不在失败时切换算法。Algorithms Domain 向 Layout 提供布局 Worker 接口，组件消费方通过布局组件与已保存快照调用。"
         },
         {
           "title": "Worker 与缓存",
@@ -91,8 +55,8 @@
   "interfaces": [
     {
       "id": "graph-layout-api",
-      "title": "图布局API",
-      "subtitle": "@021/frontend-engine-ui · Browser Worker",
+      "title": "布局API",
+      "subtitle": "@021/frontend-engine-ui/algorithms · Browser Worker",
       "descriptionMarkdown": "## 描述\n`@021/frontend-engine-ui` 的异步图布局 Worker API 与响应式图导航画布。计算 ELK 候选布局和 Environment 避障路由；调用方传入可序列化图候选、视口、测量尺寸和布局选项，收到布局图、诊断及稳定缓存键。\n\n## 输入\n`GraphLayoutRequest`: mode、ELK-compatible candidates、viewport、可选 measuredNodeSizes 和 options；client 布局可接收 AbortSignal。`GraphCanvas` 通过 ResizeObserver 覆盖 viewport，并同步根候选的 `elk.aspectRatio`。\n\n## 输出\n`Promise<GraphLayoutResult>`：positioned graph、errors 和 cacheKey。`destroy()` 终止 Worker 并拒绝未完成请求。`GraphCanvasHandle` 提供 `fitView()`、`setZoom(zoom)`、`panBy(x, y)`；`onViewChange` 返回 `{ zoom, panX, panY }`。\n\n## 画布事件契约\nSVG renderNode/renderEdge 保留浏览器 pointer hit testing 和 React event bubbling。平移只从空白 viewport 或带内部背景标记的画布空白开始；交互节点标记 `data-graph-interactive` 或由 `interactiveElementSelector` 匹配，不启动平移/捕获，也不会被画布键盘处理器拦截。宿主可在 SVG 节点实现带 accessible name 和 tabIndex 的 role=button，并自行处理 Enter/Space。\n\n## 输入示例\n`client.layout({ mode: \"environment\", candidates, viewport: { width: 900, height: 600 } }, signal)`\n\n## 输出示例\n`{ graph: positionedGraph, errors: [], cacheKey: \"graph-worker-layout-v2:…\" }`",
       "operations": [
         {
@@ -124,55 +88,6 @@
         {
           "title": "Environment routing contract",
           "contentMarkdown": "Environment inputs use structural IDs for `environment-frame`, `domain:`, `interface:`, peer Environment nodes, and optional `interface-junction:` nodes. Boundary Interface nodes carry `graphBoundary: true`. The worker retains exact-port endpoints, zero-crossing preference, hard-obstacle clearance, shared-source branches, and vertical Interface ordering."
-        }
-      ]
-    },
-    {
-      "id": "free-port-graph-canvas",
-      "title": "图画布",
-      "subtitle": "@021/frontend-engine-ui · React Client Component",
-      "descriptionMarkdown": "## 描述\n\n`FreePortGraphCanvas` 是 `@021/frontend-engine-ui` 包根导出的 React 客户端组件。它接收图节点与边关系，在 Worker 中异步布局，并以固定 Node、Port、Group、Edge 视觉和固定导航控件呈现。Node 尺寸、Port 分组与容器归属来自图数据，间距由组件使用的布局常量确定。\n\n布局采用从左到右的有向层级作为初始摆放倾向：无入边节点从左侧开始，沿最长路径逐层向右，只有入边的汇点落在最右层；循环节点先按强连通分量合并后再分层。后续布局搜索可以调整节点位置以满足避让和路由约束，但评分优先减少交叉，并在同分候选中保留有向前进方向。\n\n初始逻辑画布使用 720×360 的 2:1 基准。它是最小起始尺寸，不是边界限制；组件根据图层宽度、节点/Port 实际高度和 Group/外部节点排布需求扩展画布，并维持 2:1 比例。视口尺寸只影响缩放适配，不把布局限制在父容器尺寸内。\n\n## 输入\n\n唯一必需输入是 `graph: FreePortGraph`，包含 `nodes`、`edges` 和可选 `containerGroups`。Edge 支持两种互斥形式：\n\n- `FreePortPortEdge`：`sourcePortId` 配合一个 `targetPortId` 或多个 `targetPortIds`，表达精确的接口/端口关系。\n- `FreePortNodeEdge`：`sourceNodeId` 配合一个 `targetNodeId` 或多个 `targetNodeIds`，表达节点级关系。组件内部在节点边界生成布局锚点；锚点不渲染成 Port，不占可见端口组空间。多目标 Node Edge 使用共享 trunk、junction 和各目标分支。\n\nNode 可带 `label` 与唯一视觉定制字段 `color`；Port Group 的 `portLabels` 携带可见 Port 标签。Node 尺寸、可见端口组顺序/方向和容器归属属于图数据。宿主可用 `measureFreePortNodeSize` 计算 Node 的最小宽高；布局会在此基础上考虑可见 Port 数量导致的实际高度。\n\n可选 `ariaLabel` 为无障碍名称。唯一选择回调为 `onSelect({ kind, id })`：`kind` 为 `node` 或 `port`；Node 的 `id` 是 `FreePortNode.id`，Port 的 `id` 是所属 Group `portIds` 中声明的稳定 Port ID。内部 Node Edge 锚点不会触发 Port 选择。可选 `onLayout(result)` 返回布局结果，供宿主响应布局完成。\n\n组件不接受尺寸、spacing、标题/展示文本、控件开关、render props、class/style/CSS hooks 或其他视觉覆盖入口。\n\n## 输出\n\n返回完整交互画布。布局计算在专用 Worker 中异步执行；图数据变化会触发尺寸与布局计算，视口尺寸变化只重新适配缩放。旧请求失效，卸载时回收 Worker。两类 Edge 共用正交路由、交叉计数和避障。Node Edge 直接从来源 Node 边界连接至目标 Node 边界；所有连线均保留方向箭头、来源到目标的渐变色和节点/容器边界断口。",
-      "operations": [
-        {
-          "name": "FreePortGraphCanvas",
-          "input": "FreePortGraphCanvasProps：graph 包含 FreePortGraphNode 与两种 Edge 端点形式；Port Edge 使用 sourcePortId/targetPortId 或 targetPortIds，Node Edge 使用 sourceNodeId/targetNodeId 或 targetNodeIds。可选 ariaLabel、onSelect({ kind: \"node\" | \"port\", id })、onLayout。",
-          "output": "固定视觉 React 客户端画布；Node Edge 直接连至节点边界，不生成可见 Port；onSelect 报告真实 Node/Port 稳定 ID，Worker 布局结果通过 onLayout 返回。",
-          "description": "包根导出的 React Client Component。FreePortGraph Edge 可使用 sourcePortId/targetPortId(s) 表达精确 Port 关系，或使用 sourceNodeId/targetNodeId(s) 表达直接 Node 关系；Node Edge 的边界锚点由组件内部布局且不显示为 Port。两类 Edge 均在 Worker 内路由并渲染。",
-          "inputExample": "<FreePortGraphCanvas graph={{ nodes, edges: [{ id: \"service-link\", sourceNodeId: \"api\", targetNodeId: \"worker\" }] }} ariaLabel=\"Service graph\" />",
-          "outputExample": "渲染 Worker 布局的可交互关系图；Node Edge 在 sourceNodeId 与 targetNodeId 的节点边界间显示方向连线。"
-        }
-      ],
-      "scope": "external"
-    },
-    {
-      "id": "splitter",
-      "title": "Splitter",
-      "subtitle": "@021/frontend-engine-ui · React Client Component",
-      "descriptionMarkdown": "## 描述\n`Splitter` 是 FAE 包根导出的可组合分隔线控件，供宿主在自有面板布局中使用。它不拥有面板尺寸状态；宿主通过 Pointer/键盘事件修改布局。\n\n## 输入\n`orientation` (`vertical` 表示列间分隔，`horizontal` 表示行间分隔)、必填 `label`、可选 `valueNow`/`valueMin`/`valueMax`、`className`/`style` 及 div 事件属性。`onPointerDown` 等拖动事件与 `onKeyDown` 由宿主提供。\n\n## 输出\n带 `role=\"separator\"`、方向、可访问标签和可选数值状态的 React Client Component；内置可主题化的线条与握柄，不负责改变宿主布局。",
-      "operations": [
-        {
-          "name": "Splitter",
-          "input": "SplitterProps：orientation、label、可选 valueNow/valueMin/valueMax、HTML div 属性与宿主事件回调。",
-          "output": "可访问分隔线元素；保留宿主提供的指针/键盘事件，呈现方向、状态与握柄。",
-          "description": "用于复杂宿主布局的独立 separator 原语；ResizableSplit 内部复用该控件。样式通过 --fe-splitter-* CSS 变量和 className/style 覆盖。",
-          "inputExample": "<Splitter orientation=\"vertical\" label=\"调整素材库宽度\" valueNow={width} onPointerDown={beginResize} onKeyDown={resizeFromKeyboard} />",
-          "outputExample": "<div role=\"separator\" aria-orientation=\"vertical\" aria-valuenow={width}>…</div>"
-        }
-      ]
-    },
-    {
-      "id": "transparent-scrollbars",
-      "title": "滚动样式",
-      "subtitle": "@021/frontend-engine-ui/transparent-scrollbars.css · CSS",
-      "descriptionMarkdown": "## 描述\nFAE 包公开的可选全局滚动条样式入口。滚动槽和角落背景透明；滑块保持可见，并在悬停/拖动时增强对比。\n\n## 输入\n在宿主应用根入口导入 `@021/frontend-engine-ui/transparent-scrollbars.css`。\n\n## 输出\n对浏览器原生滚动条应用透明轨道、低对比滑块和交互态样式；不更改 overflow、滚动位置、拖动、触控或键盘行为。",
-      "operations": [
-        {
-          "name": "transparent-scrollbars.css",
-          "input": "宿主根样式入口导入 FAE CSS 子路径。",
-          "output": "原生滚动区域使用透明滚动槽与可见滑块。",
-          "description": "按需启用的全局视觉样式，不引入自绘滚动轨道或 JavaScript 滚动逻辑。",
-          "inputExample": "import \"@021/frontend-engine-ui/transparent-scrollbars.css\";",
-          "outputExample": "滚动槽背景透明；滑块在 hover/active 时增强对比。"
         }
       ]
     }

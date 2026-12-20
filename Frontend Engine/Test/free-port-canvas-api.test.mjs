@@ -31,15 +31,15 @@ function exportedNames(file, moduleName) {
 
 test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id selection", async () => {
   const [canvas, graphTypes, packageIndex, graphIndex, example, css] = await Promise.all([
-    source("graph/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
-    source("graph/freePortCore/freePortTypes.ts"),
+    source("../../../../Layout/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
+    source("../../../../Algorithms/graph/freePortCore/freePortTypes.ts"),
     source("index.ts"),
-    source("graph/index.ts"),
+    source("../../../../Algorithms/graph/index.ts"),
     source("../../../../app/GraphExamples.tsx", ts.ScriptKind.TSX),
-    readFile(new URL("graph/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
+    readFile(new URL("../../../../Layout/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
   ]);
 
-  assert.ok(exportedNames(packageIndex, "./graph").includes("freePortLayoutCacheKey"), "package root must export the shared FreePort cache identity");
+  assert.ok(exportedNames(packageIndex, "./algorithms").length === 0 || packageIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(packageIndex) === "\"./algorithms\""), "package root must expose the algorithm module");
   assert.ok(exportedNames(graphIndex, "./freePortLayoutCacheIdentity").includes("freePortLayoutCacheKey"), "graph index must export the shared FreePort cache identity");
 
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [

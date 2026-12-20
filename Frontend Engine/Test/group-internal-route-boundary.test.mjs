@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { algorithmBExampleSearch } from "../src/app/algorithmBExamples.shared.mjs";
-import { layoutFreePortGraphGpu } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutGpu.ts";
-import { scoreFreePortCandidatesOnNode } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
-import { indexGraph } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortGeometry.ts";
-import { routeSectionsAvoidUnlinkedContainerGroups } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortRouting.ts";
+import { layoutFreePortGraphGpu } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { scoreFreePortCandidatesOnNode } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
+import { indexGraph } from "../src/Algorithms/graph/freePortCore/freePortGeometry.ts";
+import { routeSectionsAvoidUnlinkedContainerGroups } from "../src/Algorithms/graph/freePortCore/freePortRouting.ts";
 
 const graph = {
   nodes: [

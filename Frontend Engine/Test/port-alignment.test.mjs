@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { refinePortAlignment } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/portAlignment.ts";
-import { routeGpuCandidateWithPortSides } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/gpuFinalRouter.ts";
+import { refinePortAlignment } from "../src/Algorithms/graph/algorithmGpu/portAlignment.ts";
+import { routeGpuCandidateWithPortSides } from "../src/Algorithms/graph/algorithmGpu/gpuFinalRouter.ts";
 
 function node(id, direction) {
   return { id, width: 140, height: 70, groups: [{ id: id + "-group", portIds: [id], direction, order: "fixed" }] };

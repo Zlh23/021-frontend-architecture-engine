@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { measureFreePortNodeSize } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortNodeSize.mjs";
-import { routeIdsWithSubSpacingClearance } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortRouteQuality.ts";
-import { analyzeOrthogonalRouteSet } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/routeGeometry.ts";
-import { externalNodeFlowSidePreference } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { measureFreePortNodeSize } from "../src/Algorithms/graph/freePortCore/freePortNodeSize.mjs";
+import { routeIdsWithSubSpacingClearance } from "../src/Algorithms/graph/freePortCore/freePortRouteQuality.ts";
+import { analyzeOrthogonalRouteSet } from "../src/Algorithms/graph/freePortCore/routeGeometry.ts";
+import { externalNodeFlowSidePreference } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
 import { buildAlgorithmBExamples } from "../src/app/algorithmBExamples.shared.mjs";
 
 test("024 ModuCut Windows Backend failure fixture preserves the full 021 topology", async () => {

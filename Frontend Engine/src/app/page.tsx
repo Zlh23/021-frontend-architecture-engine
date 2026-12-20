@@ -1,5 +1,5 @@
 import { ResizableSplit, Tabs } from "@021/frontend-engine-ui";
-import { engineProfile } from "@/ArchitectureEngine/engineProfile";
+import { engineProfile } from "@/Layout/engineProfile";
 import { ScrollContentExample } from "./ScrollContentExample";
 import { GraphExamples } from "./GraphExamples";
 import { SelectMenuExample } from "./SelectMenuExample";

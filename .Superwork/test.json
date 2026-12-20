@@ -8,13 +8,21 @@
         "title": "前端引擎自动化验收",
         "owner": {
           "kind": "feature",
-          "domainId": "architecture-engine",
+          "domainId": "controls",
           "id": "frontend-engine-ui-package"
         },
         "targets": [
           {
             "kind": "domain",
-            "id": "architecture-engine"
+            "id": "layout"
+          },
+          {
+            "kind": "domain",
+            "id": "controls"
+          },
+          {
+            "kind": "domain",
+            "id": "algorithms"
           }
         ],
         "verification": "在 Frontend Engine 执行 npm test，运行 Test/run-tests.mjs 汇总的正式自动测试。",
@@ -32,13 +40,21 @@
         "title": "前端引擎 TypeScript 类型检查",
         "owner": {
           "kind": "feature",
-          "domainId": "architecture-engine",
+          "domainId": "algorithms",
           "id": "frontend-graph-engine"
         },
         "targets": [
           {
             "kind": "domain",
-            "id": "architecture-engine"
+            "id": "layout"
+          },
+          {
+            "kind": "domain",
+            "id": "controls"
+          },
+          {
+            "kind": "domain",
+            "id": "algorithms"
           }
         ],
         "verification": "在 Frontend Engine 执行 npm run typecheck。",

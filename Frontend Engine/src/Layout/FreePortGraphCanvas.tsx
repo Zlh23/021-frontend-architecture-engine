@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import type { PortPoint } from "./freePortCore/routeGeometry.ts";
-import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "./freePortLayout.ts";
-import { buildFreePortRouteRenderPlan } from "./freePortCore/routeTreeRendering.ts";
-import type { GpuLayoutProgress } from "./algorithmGpu/freePortLayoutGpu.ts";
-import { calculateFreePortLayoutInWorker } from "./freePortLayoutClient.ts";
-import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry.ts";
+import type { PortPoint } from "../Algorithms/graph/freePortCore/routeGeometry.ts";
+import { DEFAULT_FREE_PORT_SPACING, FREE_PORT_LAYOUT_ALGORITHM, FREE_PORT_NODE_BADGE_FONT_SIZE, FREE_PORT_NODE_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_FONT_SIZE, FREE_PORT_OUTPUT_LABEL_HEIGHT, freePortEdgeTargets, freePortLayoutSnapshotKey, freePortNodeBadgeDiameter, isFreePortNodeEdge, measureFreePortTextWidth, resolveFreePortGraph, resolveFreePortPortRole, type FreePortBounds, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult, type FreePortLayoutSnapshot, type FreePortPortEdge, type FreePortSide } from "../Algorithms/graph/freePortLayout.ts";
+import { buildFreePortRouteRenderPlan } from "../Algorithms/graph/freePortCore/routeTreeRendering.ts";
+import type { GpuLayoutProgress } from "../Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { calculateFreePortLayoutInWorker } from "../Algorithms/graph/freePortLayoutClient.ts";
+import { clampGraphViewTransform, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "../Algorithms/graph/layoutGeometry.ts";
 import styles from "./FreePortGraphCanvas.module.css";
 
 export type FreePortGraphCanvasProps = {

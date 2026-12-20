@@ -2,8 +2,8 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import { createGraphLayoutClient, graphLayoutCacheKey, type GraphLayoutRequest, type GraphLayoutResult } from "./graphLayoutClient";
-import { clampGraphViewTransform, edgePath, findSharedRouteJunctions, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "./layoutGeometry";
+import { createGraphLayoutClient, graphLayoutCacheKey, type GraphLayoutRequest, type GraphLayoutResult } from "../Algorithms/graph/graphLayoutClient";
+import { clampGraphViewTransform, edgePath, findSharedRouteJunctions, graphFitScale, graphZoomAtPoint, type GraphViewTransform } from "../Algorithms/graph/layoutGeometry";
 import styles from "./GraphCanvas.module.css";
 
 export type GraphNodeBounds = { x: number; y: number; width: number; height: number };

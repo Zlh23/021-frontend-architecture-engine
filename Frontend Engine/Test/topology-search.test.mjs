@@ -1,12 +1,12 @@
-import { componentLayers } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/componentPlacement.ts";
+import { componentLayers } from "../src/Algorithms/graph/algorithmGpu/componentPlacement.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildAlgorithmBExamples, algorithmBExampleSearch } from "../src/app/algorithmBExamples.shared.mjs";
-import { measureFreePortNodeSize } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortNodeSize.mjs";
-import { layoutFreePortGraphGpu } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutGpu.ts";
-import { scoreFreePortCandidatesOnNode } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
-import { topologyPlacements } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/topologySearch.ts";
+import { measureFreePortNodeSize } from "../src/Algorithms/graph/freePortCore/freePortNodeSize.mjs";
+import { layoutFreePortGraphGpu } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { scoreFreePortCandidatesOnNode } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
+import { topologyPlacements } from "../src/Algorithms/graph/algorithmGpu/topologySearch.ts";
 
 const load = async name => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const examples = buildAlgorithmBExamples(await load("project-graph-019"), measureFreePortNodeSize, await load("moducut-backend-route-failure"), await load("superwork-backend-019"));
@@ -82,8 +82,8 @@ test("a cycle occupies one rank between its upstream and downstream components",
 });
 
 test("sequence pairs span rows and columns on both ModuCut inputs", async () => {
-  const { sequenceSeeds } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/adaptiveLayout.ts");
-  const { resolveFreePortGraph } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortGraph.ts");
+  const { sequenceSeeds } = await import("../src/Algorithms/graph/algorithmGpu/adaptiveLayout.ts");
+  const { resolveFreePortGraph } = await import("../src/Algorithms/graph/freePortCore/freePortGraph.ts");
   for (const name of ["moducut-backend-route-failure", "moducut-windows-backend"]) {
     const graph = resolveFreePortGraph(name === "moducut-backend-route-failure" ? examples.find(item => item.id === name).graph : await load(name));
     const layouts = [...sequenceSeeds(graph, 18)];
@@ -101,9 +101,9 @@ test("sequence pairs span rows and columns on both ModuCut inputs", async () => 
 });
 
 test("incremental routing invalidates moved endpoints and keeps independent lanes", async () => {
-  const { resolveFreePortGraph } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/freePortGraph.ts");
-  const { routeGpuCandidateWithSides } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/gpuFinalRouter.ts");
-  const { compactTracks } = await import("../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/algorithmGpu/jointCompaction.ts");
+  const { resolveFreePortGraph } = await import("../src/Algorithms/graph/freePortCore/freePortGraph.ts");
+  const { routeGpuCandidateWithSides } = await import("../src/Algorithms/graph/algorithmGpu/gpuFinalRouter.ts");
+  const { compactTracks } = await import("../src/Algorithms/graph/algorithmGpu/jointCompaction.ts");
   const graph = resolveFreePortGraph({
     nodes: Array.from("abcd", id => ({ id, width: 120, height: 64, groups: [] })),
     edges: ["ab","cd"].map(id => ({ id, sourceNodeId:id[0], targetNodeId:id[1] }))

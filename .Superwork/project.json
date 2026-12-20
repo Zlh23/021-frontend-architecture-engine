@@ -33,25 +33,37 @@
     ],
     "domains": [
       {
-        "id": "architecture-engine",
+        "id": "layout",
         "environmentId": "frontend-engine",
-        "name": "ArchitectureEngine",
-        "accent": "#3a91c4"
+        "name": "Layout",
+        "accent": "#3b82f6"
+      },
+      {
+        "id": "controls",
+        "environmentId": "frontend-engine",
+        "name": "Controls",
+        "accent": "#8b5cf6"
+      },
+      {
+        "id": "algorithms",
+        "environmentId": "frontend-engine",
+        "name": "Algorithms",
+        "accent": "#16a34a"
       }
     ],
     "interfaces": [
       {
         "interfaceId": "graph-layout-api",
-        "definitionDomainId": "architecture-engine",
+        "definitionDomainId": "algorithms",
         "callers": [
           {
-            "domainId": "architecture-engine"
+            "domainId": "layout"
           }
         ]
       },
       {
         "interfaceId": "free-port-graph-canvas",
-        "definitionDomainId": "architecture-engine",
+        "definitionDomainId": "layout",
         "callers": [
           {
             "externalEnvironmentId": "nextjs-host"
@@ -60,7 +72,7 @@
       },
       {
         "interfaceId": "splitter",
-        "definitionDomainId": "architecture-engine",
+        "definitionDomainId": "controls",
         "callers": [
           {
             "externalEnvironmentId": "024-moducut"
@@ -69,7 +81,7 @@
       },
       {
         "interfaceId": "transparent-scrollbars",
-        "definitionDomainId": "architecture-engine",
+        "definitionDomainId": "controls",
         "callers": [
           {
             "externalEnvironmentId": "019-superwork"

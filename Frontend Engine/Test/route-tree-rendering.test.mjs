@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFreePortRouteRenderPlan } from "../src/ArchitectureEngine/packages/frontend-engine-ui/src/graph/freePortCore/routeTreeRendering.ts";
+import { buildFreePortRouteRenderPlan } from "../src/Algorithms/graph/freePortCore/routeTreeRendering.ts";
 
 test("multi-level fan-out keeps one marker at every real split and separates shared runs", () => {
   const j1 = { x: 360, y: 215 }, mid = { x: 400, y: 215 }, j2 = { x: 430, y: 215 };

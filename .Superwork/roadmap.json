@@ -46,8 +46,8 @@
       },
       {
         "id": "workspace-layout-public-module",
-        "title": "拆分前端模块并发布树形工作区布局",
-        "details": "将树形平面工作区布局作为 021 的正式可复用 API，拆分前端组件与图布局引擎的内部模块边界，移除无调用的旧布局实现，并让 019 以该 API 渲染现有布局。保持 019 当前界面与交互。",
+        "title": "按布局、控件、算法划分 021 Domain",
+        "details": "将前端架构边界明确拆为 Layout、Controls、Algorithms 三个 Domain；同一 npm 包作为分发入口，公开模块和内部源码分别落在对应职责下。019 通过布局模块消费，项目功能保持不变。",
         "status": "current"
       }
     ]
@@ -85,14 +85,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -117,14 +117,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -146,14 +146,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -175,14 +175,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -208,14 +208,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -240,14 +240,14 @@
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": [
@@ -257,34 +257,47 @@
         },
         {
           "id": "extract-workspace-layout-and-modularize-021",
-          "title": "发布树形工作区布局并整理 021 模块边界",
-          "details": "在 021 中提供树形面板布局的稳定公开 API，承载 split/leaf 布局树、递归呈现、分隔线拖动与键盘交互，并允许宿主注入现有样式和面板内容。重构 021 内部源模块，使公共 UI 与图布局引擎职责明确；核实并移除未引用旧算法。将 019 接入该 API，保留其布局树数据、当前像素呈现与交互。",
+          "title": "将 021 Domain 拆为 Layout、Controls、Algorithms",
+          "details": "把当前 ArchitectureEngine Domain 与 @021/frontend-engine-ui 源码职责明确分成 Layout、Controls、Algorithms 三个部分。布局域承载树形工作区布局和图画布呈现；控件域承载 Splitter、ResizableSplit、Tabs、ScrollFadeViewport、SelectMenu 及滚动样式；算法域承载图布局 Worker、Algorithm B、Environment 求解/路由/验证。npm 包仍是统一分发入口，分别提供三个职责清楚的公开子路径；019 继续通过布局接口使用共享工作区树。",
           "milestoneIds": [
             "workspace-layout-public-module"
           ],
           "acceptanceCriteria": [
-            "021 对树形面板布局发布独立、类型化且可由宿主定义 CSS 的 API；包含声明布局树、渲染面板内容和可访问分隔线交互。",
-            "019 使用 021 的公开布局 API；019 继续拥有具体工作台布局树及面板内容，现有固定视口布局和交互保持一致。",
-            "021 包内公共 UI、图布局引擎与示例宿主拥有明确模块边界；移除经全仓引用检查确认无消费者的旧算法实现。",
-            "021 与 019 的正式测试目录覆盖新增 API 和集成路径；两项目全量未运行/过期测试通过，021 与 019 类型检查通过。"
+            "021 的 Superwork Environment 正式包含 Layout、Controls、Algorithms 三个 Domain；Feature、Interface 与调用关系按真实职责归属，结构诊断无错误。",
+            "021 的 @021/frontend-engine-ui 提供 layout、controls、algorithms 三个具名子路径，源码按三类职责分区；根入口保留项目当前使用的公共 API。",
+            "019 通过 layout 子路径使用共享工作区布局，具体布局树、面板内容、持久化和 CSS 仍由 019 管理；现有界面交互保持一致。",
+            "021 和 019 的所有未运行、过期及失败登记测试通过；021 与 019 类型检查无新增错误。"
           ],
           "status": "in_progress",
           "relatedDocuments": [
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "layout",
+              "id": "workspace-layout-api"
+            },
+            {
+              "kind": "feature",
+              "domainId": "controls",
               "id": "frontend-engine-ui-package"
             },
             {
               "kind": "feature",
-              "domainId": "architecture-engine",
+              "domainId": "algorithms",
               "id": "frontend-graph-engine"
             }
           ],
           "testTargets": [
             {
               "kind": "domain",
-              "id": "architecture-engine"
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
             }
           ],
           "acceptanceEvidence": []
