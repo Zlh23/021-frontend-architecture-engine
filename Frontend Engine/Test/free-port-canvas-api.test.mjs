@@ -30,16 +30,18 @@ function exportedNames(file, moduleName) {
 }
 
 test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id selection", async () => {
-  const [canvas, graphTypes, packageIndex, graphIndex, example, css] = await Promise.all([
+  const [canvas, graphTypes, packageIndex, layoutIndex, graphIndex, example, css] = await Promise.all([
     source("../../../../Layout/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
     source("../../../../Algorithms/graph/freePortCore/freePortTypes.ts"),
     source("index.ts"),
+    source("../../../../Layout/index.ts"),
     source("../../../../Algorithms/graph/index.ts"),
     source("../../../../app/GraphExamples.tsx", ts.ScriptKind.TSX),
     readFile(new URL("../../../../Layout/FreePortGraphCanvas.module.css", packageRoot), "utf8"),
   ]);
 
-  assert.ok(exportedNames(packageIndex, "./algorithms").length === 0 || packageIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(packageIndex) === "\"./algorithms\""), "package root must expose the algorithm module");
+  assert.ok(packageIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(packageIndex) === "\"./layout\""), "package root must expose the layout module");
+  assert.ok(packageIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(packageIndex) === "\"./algorithms\""), "package root must expose the algorithm module");
   assert.ok(exportedNames(graphIndex, "./freePortLayoutCacheIdentity").includes("freePortLayoutCacheKey"), "graph index must export the shared FreePort cache identity");
 
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [
@@ -53,13 +55,13 @@ test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id sel
   assert.deepEqual(objectTypeProperties(graphTypes, "FreePortNode").filter(name => name === "color"), ["color"]);
 
   for (const name of ["FreePortGraphCanvas", "FreePortGraphCanvasProps", "FreePortGraphSelection"]) {
-    assert.ok(exportedNames(packageIndex, "./graph").includes(name), `package root must export ${name}`);
+    assert.ok(exportedNames(layoutIndex, `./${name === "FreePortGraphCanvas" || name.startsWith("FreePortGraph") ? "FreePortGraphCanvas" : "GraphCanvas"}`).includes(name), `Layout must export ${name}`);
   }
   for (const name of ["FreePortGraphCanvasProps", "FreePortGraphSelection"]) {
-    assert.ok(exportedNames(graphIndex, "./FreePortGraphCanvas").includes(name), `graph index must export ${name}`);
+    assert.ok(exportedNames(layoutIndex, "./FreePortGraphCanvas").includes(name), `layout index must export ${name}`);
   }
   assert.ok(!packageIndex.text.includes("FreePortPortClickContext"), "obsolete Port callback context is no longer public");
-  assert.ok(!exportedNames(graphIndex, "./FreePortGraphCanvas").some(name => /RenderContext$/.test(name)), "renderer context types are private");
+  assert.ok(!graphIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(graphIndex) === "\"./FreePortGraphCanvas\""), "algorithm module does not own graph canvas rendering exports");
   assert.doesNotMatch(css, /var\(--fe-free-port-/, "FreePort canvas CSS has no host-overridable theme variables");
 
   const canvasAttributes = [];
