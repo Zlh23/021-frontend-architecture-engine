@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const baseUrl = process.env.FE_TEST_BASE_URL || "http://127.0.0.1:3221";
 const ownsServer = !process.env.FE_TEST_BASE_URL;
-const testDistDir = `.next-test-${process.pid}`;
+const testDistDir = ".next-test-release";
 let server;
 let browser;
 let page;
