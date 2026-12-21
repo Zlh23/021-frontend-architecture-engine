@@ -8,14 +8,14 @@ test("FreePort role resolution preserves unconnected declarations and real calle
       { id: "nextjs-host", width: 150, height: 54, groups: [{ id: "nextjs-host-caller", portIds: ["nextjs-host"], order: "fixed", direction: "output" }] },
       { id: "architecture-engine", width: 180, height: 70, groups: [
         { id: "architecture-engine-caller-port", portIds: ["free-port-graph-canvas"], order: "fixed" },
-        { id: "architecture-engine-unconnected-port", portIds: ["graph-layout-api"], order: "fixed" },
+        { id: "architecture-engine-unconnected-port", portIds: ["graph-layout-service"], order: "fixed" },
       ] },
     ],
     edges: [{ id: "nextjs-host-to-free-port-graph-canvas", sourcePortId: "nextjs-host", targetPortId: "free-port-graph-canvas" }],
   };
   const originalEdges = structuredClone(graph.edges);
 
-  assert.equal(resolveFreePortPortRole(graph, "graph-layout-api"), "unconnected");
+  assert.equal(resolveFreePortPortRole(graph, "graph-layout-service"), "unconnected");
   assert.equal(resolveFreePortPortRole(graph, "nextjs-host"), "output");
   assert.equal(resolveFreePortPortRole(graph, "free-port-graph-canvas"), "input");
   const detachedInput = { nodes: [{ id: "architecture-engine", width: 180, height: 54,

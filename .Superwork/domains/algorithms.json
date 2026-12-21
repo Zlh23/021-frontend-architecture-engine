@@ -54,10 +54,10 @@
   ],
   "interfaces": [
     {
-      "id": "graph-layout-api",
-      "title": "布局API",
+      "id": "graph-layout-service",
+      "title": "图布局服务",
       "subtitle": "@021/frontend-engine-ui/algorithms · Browser Worker",
-      "descriptionMarkdown": "## 描述\n`@021/frontend-engine-ui` 的异步图布局 Worker API 与响应式图导航画布。计算 ELK 候选布局和 Environment 避障路由；调用方传入可序列化图候选、视口、测量尺寸和布局选项，收到布局图、诊断及稳定缓存键。\n\n## 输入\n`GraphLayoutRequest`: mode、ELK-compatible candidates、viewport、可选 measuredNodeSizes 和 options；client 布局可接收 AbortSignal。`GraphCanvas` 通过 ResizeObserver 覆盖 viewport，并同步根候选的 `elk.aspectRatio`。\n\n## 输出\n`Promise<GraphLayoutResult>`：positioned graph、errors 和 cacheKey。`destroy()` 终止 Worker 并拒绝未完成请求。`GraphCanvasHandle` 提供 `fitView()`、`setZoom(zoom)`、`panBy(x, y)`；`onViewChange` 返回 `{ zoom, panX, panY }`。\n\n## 画布事件契约\nSVG renderNode/renderEdge 保留浏览器 pointer hit testing 和 React event bubbling。平移只从空白 viewport 或带内部背景标记的画布空白开始；交互节点标记 `data-graph-interactive` 或由 `interactiveElementSelector` 匹配，不启动平移/捕获，也不会被画布键盘处理器拦截。宿主可在 SVG 节点实现带 accessible name 和 tabIndex 的 role=button，并自行处理 Enter/Space。\n\n## 输入示例\n`client.layout({ mode: \"environment\", candidates, viewport: { width: 900, height: 600 } }, signal)`\n\n## 输出示例\n`{ graph: positionedGraph, errors: [], cacheKey: \"graph-worker-layout-v2:…\" }`",
+      "descriptionMarkdown": "## 描述\n`@021/frontend-engine-ui/algorithms` 提供异步图布局 Worker 服务，并与 Layout Domain 的响应式图导航画布协作。服务计算 ELK 候选布局和 Environment 避障路由；调用方传入可序列化图候选、视口、测量尺寸和布局选项，收到布局图、诊断及稳定缓存键。\n\n## 输入\n`GraphLayoutRequest`: mode、ELK-compatible candidates、viewport、可选 measuredNodeSizes 和 options；client 布局可接收 AbortSignal。`GraphCanvas` 通过 ResizeObserver 覆盖 viewport，并同步根候选的 `elk.aspectRatio`。\n\n## 输出\n`Promise<GraphLayoutResult>`：positioned graph、errors 和 cacheKey。`destroy()` 终止 Worker 并拒绝未完成请求。`GraphCanvasHandle` 提供 `fitView()`、`setZoom(zoom)`、`panBy(x, y)`；`onViewChange` 返回 `{ zoom, panX, panY }`。\n\n## 画布事件契约\nSVG renderNode/renderEdge 保留浏览器 pointer hit testing 和 React event bubbling。平移只从空白 viewport 或带内部背景标记的画布空白开始；交互节点标记 `data-graph-interactive` 或由 `interactiveElementSelector` 匹配，不启动平移/捕获，也不会被画布键盘处理器拦截。宿主可在 SVG 节点实现带 accessible name 和 tabIndex 的 role=button，并自行处理 Enter/Space。\n\n## 输入示例\n`client.layout({ mode: \"environment\", candidates, viewport: { width: 900, height: 600 } }, signal)`\n\n## 输出示例\n`{ graph: positionedGraph, errors: [], cacheKey: \"graph-worker-layout-v2:…\" }`",
       "operations": [
         {
           "name": "createGraphLayoutClient",

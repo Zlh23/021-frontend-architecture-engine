@@ -292,7 +292,7 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
         y={rect.y + (isFrame ? 18 : isDomain ? 14 : rect.height / 2)} textAnchor="middle" dominantBaseline="middle"
         fill={color} fontSize={isFrame ? 14 : 12} fontWeight={isFrame || isDomain ? 650 : 500}>
         {labelLines.map((line, index) => <tspan key={`${id}:line:${index}`} x={rect.x + rect.width / 2}
-          dy={labelLines.length === 1 ? 0 : index === 0 ? "-0.55em" : "1.1em"}>{line}</tspan>)}
+          dy={labelLines.length === 1 ? 0 : index === 0 ? "-0.5em" : "1.1em"}>{line}</tspan>)}
       </text> : null}
     </g>;
   };

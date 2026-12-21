@@ -66,7 +66,7 @@ test("independent Environment verifier accepts a complete fixed-geometry port ro
   assert.deepEqual(validateEnvironmentLayout(request, request.candidates[0]), []);
 });
 
-test("unconnected Graph Layout API remains a nested Domain Port without a fabricated caller", async () => {
+test("unconnected Graph Layout Service remains a nested Domain Port without a fabricated caller", async () => {
   const domain = { id: "domain:architecture-engine", x: 24, y: 48, width: 210, height: 104,
     graphPortSlots: [
       { id: "free-port-slot", x: 10, y: 22, side: "right" },
@@ -75,7 +75,7 @@ test("unconnected Graph Layout API remains a nested Domain Port without a fabric
     children: [
       { id: "interface:free-port-graph-canvas", x: 10, y: 22, width: 180, height: 28,
         graphPortConstraint: { side: "right", slotId: "free-port-slot" } },
-      { id: "interface:graph-layout-api", x: 10, y: 62, width: 160, height: 28,
+      { id: "interface:graph-layout-service", x: 10, y: 62, width: 160, height: 28,
         graphPortConstraint: { side: "right", slotId: "graph-layout-slot" } },
     ] };
   const inputFrame = { id: "environment-frame", x: 0, y: 0, width: 360, height: 220, children: [domain], edges: [] };
@@ -96,16 +96,16 @@ test("unconnected Graph Layout API remains a nested Domain Port without a fabric
   const frame = result.graph.children.find(node => node.id === "environment-frame");
   const outputDomain = frame.children.find(node => node.id === "domain:architecture-engine");
   assert.deepEqual(outputDomain.children.map(node => node.id), [
-    "interface:free-port-graph-canvas", "interface:graph-layout-api",
+    "interface:free-port-graph-canvas", "interface:graph-layout-service",
   ]);
-  assert.ok(!result.graph.children.some(node => node.id === "interface:graph-layout-api"),
+  assert.ok(!result.graph.children.some(node => node.id === "interface:graph-layout-service"),
     "an unconnected Interface remains nested inside its declared Domain");
   assert.deepEqual(result.graph.edges.map(edge => ({ id: edge.id, sources: edge.sources, targets: edge.targets })), [
     { id: "boundary-link:nextjs-host-to-free-port-graph-canvas",
       sources: ["interface:nextjs-host"], targets: ["interface:free-port-graph-canvas"] },
   ], "the real nextjs-host caller remains attached to FreePortGraphCanvas");
   assert.ok(result.graph.edges[0].sections?.length, "the real caller relationship retains a rendered route");
-  assert.deepEqual(frame.edges, [], "Graph Layout API has no fabricated caller relationship");
+  assert.deepEqual(frame.edges, [], "Graph Layout Service has no fabricated caller relationship");
 });
 
 test("the solver retains the deidentified legacy Backend golden incumbent with zero crossings", async () => {

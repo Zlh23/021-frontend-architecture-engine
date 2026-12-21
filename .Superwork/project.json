@@ -53,15 +53,6 @@
     ],
     "interfaces": [
       {
-        "interfaceId": "graph-layout-api",
-        "definitionDomainId": "algorithms",
-        "callers": [
-          {
-            "domainId": "layout"
-          }
-        ]
-      },
-      {
         "interfaceId": "free-port-graph-canvas",
         "definitionDomainId": "layout",
         "callers": [
@@ -88,6 +79,15 @@
           },
           {
             "externalEnvironmentId": "024-moducut"
+          }
+        ]
+      },
+      {
+        "interfaceId": "graph-layout-service",
+        "definitionDomainId": "algorithms",
+        "callers": [
+          {
+            "domainId": "layout"
           }
         ]
       }

@@ -257,18 +257,19 @@
         },
         {
           "id": "extract-workspace-layout-and-modularize-021",
-          "title": "将 021 Domain 拆为 Layout、Controls、Algorithms",
-          "details": "把当前 ArchitectureEngine Domain 与 @021/frontend-engine-ui 源码职责明确分成 Layout、Controls、Algorithms 三个部分。布局域承载树形工作区布局和图画布呈现；控件域承载 Splitter、ResizableSplit、Tabs、ScrollFadeViewport、SelectMenu 及滚动样式；算法域承载图布局 Worker、Algorithm B、Environment 求解/路由/验证。npm 包仍是统一分发入口，分别提供三个职责清楚的公开子路径；019 继续通过布局接口使用共享工作区树。",
+          "title": "命名图布局服务并修复全套失败测试",
+          "details": "完成 021 的 Layout、Controls、Algorithms 三域整理；将仍以通用 API 命名的图布局服务接口改为职责明确的名称，并修复 Environment 图中 Port 标签越界导致的自动测试失败。保持布局和控件外观契约不变。",
           "milestoneIds": [
             "workspace-layout-public-module"
           ],
           "acceptanceCriteria": [
-            "021 的 Superwork Environment 正式包含 Layout、Controls、Algorithms 三个 Domain；Feature、Interface 与调用关系按真实职责归属，结构诊断无错误。",
-            "021 的 @021/frontend-engine-ui 提供 layout、controls、algorithms 三个具名子路径，源码按三类职责分区；根入口保留项目当前使用的公共 API。",
-            "019 通过 layout 子路径使用共享工作区布局，具体布局树、面板内容、持久化和 CSS 仍由 019 管理；现有界面交互保持一致。",
-            "021 和 019 的所有未运行、过期及失败登记测试通过；021 与 019 类型检查无新增错误。"
+            "021 Superwork Environment 保留 Layout、Controls、Algorithms 三个职责明确的 Domain，结构诊断无错误。",
+            "图布局 Worker 接口及其所有项目引用使用语义明确的名称，不保留旧 API 名称或兼容别名。",
+            "Environment 图中所有 Port 标签位于固定 Port 几何边界内，Domain/Port 尺寸与现有画布外观契约保持不变。",
+            "021 全项目登记测试全部通过，包含自动化套件和 TypeScript 类型检查。",
+            "019 继续从 @021/frontend-engine-ui/layout 使用共享工作区布局，完整项目登记测试全部通过。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [
             {
               "kind": "feature",
@@ -300,7 +301,9 @@
               "id": "algorithms"
             }
           ],
-          "acceptanceEvidence": []
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID f3cc558d-0299-44fc-8a0a-b07e820893b8"
+          ]
         }
       ]
     }

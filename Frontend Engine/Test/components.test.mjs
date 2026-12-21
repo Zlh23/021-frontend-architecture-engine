@@ -104,6 +104,12 @@ test("SelectMenu keeps custom content, constrains its portal, and restores focus
 });
 
 test("Environment graph preserves fixed Domain size and renders Ports only in declared slots", async () => {
+  await page.waitForFunction(() => {
+    const svg = document.querySelector('svg[aria-label="Environment dependency graph"]');
+    return svg?.closest("[data-layout-state]")?.getAttribute("data-layout-state") === "ready"
+      && document.fonts.status === "loaded";
+  });
+  await page.evaluate(() => document.fonts.ready);
   const nodeRect = async id => {
     const node = page.locator(`[data-graph-node-id="${id}"]`);
     await node.waitFor();
@@ -173,9 +179,10 @@ test("Environment graph preserves fixed Domain size and renders Ports only in de
       const node = svg.querySelector(`[data-graph-node-id="${id}"]`);
       const rect = node?.querySelector(":scope > rect")?.getBBox();
       const text = node?.querySelector(":scope > text")?.getBBox();
-      if (!rect || !text) return [id];
+      const box = value => value && { x: value.x, y: value.y, width: value.width, height: value.height };
+      if (!rect || !text) return [{ id, rect: box(rect), text: box(text) }];
       return text.x < rect.x || text.y < rect.y || text.x + text.width > rect.x + rect.width
-        || text.y + text.height > rect.y + rect.height ? [id] : [];
+        || text.y + text.height > rect.y + rect.height ? [{ id, rect: box(rect), text: box(text) }] : [];
     });
     const root = svg.closest("[data-layout-state]");
     const backgroundLayer = svg.querySelector(':scope > g[data-graph-layer="background"]');
