@@ -304,6 +304,40 @@
           "acceptanceEvidence": [
             "任务测试全部通过。Run ID f3cc558d-0299-44fc-8a0a-b07e820893b8"
           ]
+        },
+        {
+          "id": "ignore-generated-layout-caches",
+          "title": "将布局缓存明确标记为本地生成物",
+          "details": "将 Superwork 布局快照与两个 Backend Engine 路径中的 Algorithm B 持久缓存按生成数据职责加入项目级 Git 忽略规则；保留前端项目原有有效缓存规则，同时覆盖 Node Backend 路径。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "项目根 .gitignore 明确忽略 .Superwork/layouts/ 布局快照目录。",
+            "前端项目 .gitignore 保留 Backend Engine/data/layout-cache/ 的有效规则；项目根 .gitignore 另行忽略 Backend Engine/Node Backend/data/layout-cache/。",
+            "两个本地缓存目录及测试产生的缓存文件仍保留在磁盘，不进入 Git 发布内容。",
+            "021 全项目登记测试通过，类型检查通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID d3e9db8b-7d80-49fe-b8cc-452b725b2c57",
+            "任务测试全部通过。Run ID 9f0851ac-e6cb-4016-be02-4564ba8a64b5"
+          ]
         }
       ]
     }
