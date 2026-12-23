@@ -30,9 +30,9 @@
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-1.6",
-      "summary": "持续改进节点图布局",
-      "overview": "alpha-1.4 已发布，完成全图拓扑优先布局搜索、真实 019 Backend 失败图复现与可行解验证。下一版本继续处理未完成的前端架构任务。",
+      "tag": "0.21",
+      "summary": "暗色主题与宿主配色",
+      "overview": "021 现已提供与 019 一致的暗色控件主题、语义化 CSS 颜色变量和按 Domain 映射强调色的宿主覆写能力；发布本次完成的主题与控件包更新。",
       "milestoneIds": [
         "frontend-engine-direction",
         "moducut-layout-diagnostics-fix",
@@ -494,7 +494,7 @@
             "组件的默认暗色与宿主全局/局部覆写均有回归断言，并可在展示页实操查看。",
             "021 类型检查与所有未完成登记测试通过；019 实际消费 021 新版并通过页面验证。"
           ],
-          "status": "in_progress",
+          "status": "completed",
           "relatedDocuments": [
             {
               "kind": "domain",
@@ -515,7 +515,9 @@
               "id": "layout"
             }
           ],
-          "acceptanceEvidence": []
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID c6a23b0b-778e-42e4-aa65-b6ad2d641e6c"
+          ]
         }
       ]
     }
