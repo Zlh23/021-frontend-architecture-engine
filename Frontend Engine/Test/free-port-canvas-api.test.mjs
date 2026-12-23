@@ -29,7 +29,7 @@ function exportedNames(file, moduleName) {
     : []);
 }
 
-test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id selection", async () => {
+test("FreePortGraphCanvas exposes host color variables and unified stable-id selection", async () => {
   const [canvas, graphTypes, packageIndex, layoutIndex, graphIndex, example, css] = await Promise.all([
     source("../../../../Layout/FreePortGraphCanvas.tsx", ts.ScriptKind.TSX),
     source("../../../../Algorithms/graph/freePortCore/freePortTypes.ts"),
@@ -45,7 +45,7 @@ test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id sel
   assert.ok(exportedNames(graphIndex, "./freePortLayoutCacheIdentity").includes("freePortLayoutCacheKey"), "graph index must export the shared FreePort cache identity");
 
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphCanvasProps"), [
-    "graph", "layoutSnapshot", "layoutSnapshotLoading", "layoutSnapshotStatusMessage", "layoutSnapshotFailed",
+    "graph", "className", "style", "layoutSnapshot", "layoutSnapshotLoading", "layoutSnapshotStatusMessage", "layoutSnapshotFailed",
     "layoutAlgorithmId", "layoutAlgorithmLabel", "backgroundGridSize", "ariaLabel", "onSelect", "onLayout",
   ]);
   assert.deepEqual(objectTypeProperties(canvas, "FreePortGraphSelection"), ["kind", "id"]);
@@ -62,7 +62,9 @@ test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id sel
   }
   assert.ok(!packageIndex.text.includes("FreePortPortClickContext"), "obsolete Port callback context is no longer public");
   assert.ok(!graphIndex.statements.some(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier?.getText(graphIndex) === "\"./FreePortGraphCanvas\""), "algorithm module does not own graph canvas rendering exports");
-  assert.doesNotMatch(css, /var\(--fe-free-port-/, "FreePort canvas CSS has no host-overridable theme variables");
+  assert.match(css, /var\(--fe-free-port-background/, "canvas surface is host-overridable");
+  assert.match(css, /var\(--fe-free-port-focus-color/, "interaction focus color is host-overridable");
+  assert.match(canvas.text, /getPropertyValue\("--fe-free-port-background"\)/, "PNG export follows the computed host background color");
 
   const canvasAttributes = [];
   const visit = node => {
@@ -75,6 +77,6 @@ test("FreePortGraphCanvas exposes the fixed visual API and unified stable-id sel
   assert.ok(canvasAttributes.length > 0, "Playground must exercise FreePortGraphCanvas");
   for (const attributes of canvasAttributes) {
     assert.ok(attributes.includes("graph"));
-    assert.ok(attributes.every(name => ["graph", "ariaLabel", "onSelect", "onLayout"].includes(name)), `unexpected Playground prop: ${attributes.join(", ")}`);
+    assert.ok(attributes.every(name => ["graph", "ariaLabel", "onSelect", "onLayout", "style", "className"].includes(name)), `unexpected Playground prop: ${attributes.join(", ")}`);
   }
 });

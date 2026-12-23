@@ -1,4 +1,4 @@
-.nav { --fe-navigation-surface: #fbfaf7; --fe-navigation-opacity: .94; position: fixed; isolation: isolate; inset: 0 0 auto; z-index: 100; display: flex; width: 100%; height: 60px; min-height: 60px; align-items: center; gap: 24px; padding: 0 clamp(16px,3vw,52px); border-bottom: 1px solid #dedbd3; background: transparent; }
+.nav { --fe-navigation-surface: var(--ui-surface); --fe-navigation-opacity: .94; position: fixed; isolation: isolate; inset: 0 0 auto; z-index: 100; display: flex; width: 100%; height: 60px; min-height: 60px; align-items: center; gap: 24px; padding: 0 clamp(16px,3vw,52px); border-bottom: 1px solid var(--ui-border); background: transparent; }
 .nav::before { position: absolute; z-index: -1; inset: 0; background: var(--fe-navigation-surface); opacity: var(--fe-navigation-opacity); backdrop-filter: blur(14px); content: ""; }
 .brand { display: flex; flex: none; align-items: baseline; gap: 8px; color: #292a27; text-decoration: none; }
 .brand > span { color: #a85f45; font-size: 15px; font-weight: 750; letter-spacing: -.04em; }

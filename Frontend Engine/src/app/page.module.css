@@ -1,4 +1,4 @@
-.page { --fe-splitter-line-color: var(--ui-border); --fe-splitter-active-color: #d6b09f; --fe-splitter-grip-color: var(--ui-text-muted); --fe-focus-color: var(--ui-accent); --fe-tabs-border: var(--ui-border); --fe-tab-active-background: var(--ui-surface-recessed); --fe-tab-active-color: var(--ui-text); --fe-tab-color: var(--ui-text-muted); --fe-select-border: var(--ui-border-strong); --fe-select-background: var(--ui-surface-raised); --fe-select-menu-background: var(--ui-surface-raised); --fe-select-option-active: var(--ui-accent-subtle); --fe-select-color: var(--ui-text); --fe-select-description: var(--ui-text-muted); --fe-fade-background: #f3f1ec; display: flex; min-height: 100svh; flex-direction: column; gap: 48px; padding: 22px clamp(18px, 5vw, 76px) 20px; background: radial-gradient(ellipse at 78% 8%, rgba(168,95,69,.08) 0%, transparent 34%), #f3f1ec; color: var(--ui-text); }
+.page { --fe-fade-background: var(--ui-surface); display: flex; min-height: 100svh; flex-direction: column; gap: 48px; padding: 22px clamp(18px, 5vw, 76px) 20px; background: radial-gradient(ellipse at 78% 8%, rgb(125 211 252 / 7%) 0%, transparent 34%), var(--ui-canvas); color: var(--ui-text); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--ui-border); padding-bottom: 16px; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid var(--ui-border-strong); border-radius: 12px; color: var(--ui-accent); font-size: 13px; font-weight: 750; letter-spacing: .04em; }
@@ -35,7 +35,7 @@
 .breadcrumb { color: var(--ui-text-muted); font-size: 10px; }
 .contentHeading h3 { margin: 4px 0 0; font-size: 17px; font-weight: 620; }
 .moreButton { width: 28px; height: 26px; border: 1px solid var(--ui-border-strong); border-radius: 5px; background: var(--ui-surface-raised); color: var(--ui-text-muted); font-size: 18px; line-height: 1; }
-.summaryRow { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 7px; background: linear-gradient(110deg,#f2f0eb,#f8f6f2); }
+.summaryRow { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 7px; background: linear-gradient(110deg,var(--ui-surface-raised),var(--ui-surface)); }
 .summaryRow strong { font-size: 12px; font-weight: 620; }
 .summaryRow p { margin: 5px 0 0; color: var(--ui-text-muted); font-size: 10px; }
 .avatarStack { display: flex; flex: none; padding-left: 8px; }
@@ -56,7 +56,7 @@
 .lower { display: grid; grid-template-columns: minmax(190px,.75fr) minmax(260px,1.15fr) minmax(190px,.9fr); gap: 20px; align-items: center; padding: 10px 0; }
 .lowerTitle h2 { font-size: 14px; }
 .lowerTitle p { max-width: 260px; margin: 7px 0 0; color: var(--ui-text-muted); font-size: 10px; line-height: 1.55; }
-.scrollDemo { height: 116px; --fe-fade-background: #f3f1ec; }
+.scrollDemo { height: 116px; --fe-fade-background: var(--ui-surface); }
 .scrollExample { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .expandButton { align-self: flex-start; padding: 4px 7px; border: 1px solid var(--ui-border-strong); border-radius: 4px; background: var(--ui-surface-raised); color: var(--ui-accent); font: inherit; font-size: 9px; cursor: pointer; }
 .scrollViewport { border-left: 1px solid var(--ui-border-strong); }
@@ -109,8 +109,8 @@
 .graphSelection { min-height: 1em; margin: 0; color: var(--ui-success); font-size: 9px; }
 .graphCard > div:first-child > span { color: var(--ui-accent); font-size: 8px; font-weight: 700; letter-spacing: .13em; }
 .graphCard h3 { margin: 5px 0 0; font-size: 13px; font-weight: 600; }
-.projectGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: var(--ui-surface-raised); --fe-graph-border: 1px solid var(--ui-border); --fe-graph-edge-color: #4b504a; --fe-graph-edge-width: 2.25; --fe-graph-color: var(--ui-text); }
-.environmentGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: var(--ui-surface-raised); --fe-graph-border: 1px solid var(--ui-border); --fe-graph-edge-color: #4b504a; --fe-graph-edge-width: 2.25; --fe-graph-color: var(--ui-text); }
+.projectGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: var(--ui-surface-raised); --fe-graph-border: 1px solid var(--ui-border); --fe-graph-edge-color: #b9c6d2; --fe-graph-edge-width: 2.25; --fe-graph-color: var(--ui-text); }
+.environmentGraph { box-sizing: border-box; width: min(100%,720px); height: auto; min-height: 0; max-height: 360px; aspect-ratio: 2 / 1; margin-inline: auto; --fe-graph-background: var(--ui-surface-raised); --fe-graph-border: 1px solid var(--ui-border); --fe-graph-edge-color: #b9c6d2; --fe-graph-edge-width: 2.25; --fe-graph-color: var(--ui-text); }
 .boundaryPortCard { margin-top: 2px; }
 .portDemoSelector { display: flex; width: min(100%,560px); flex-direction: column; gap: 5px; color: var(--ui-text-muted); font-size: 10px; }
 .portDemoSelector select { min-height: 34px; padding: 0 10px; border: 1px solid var(--ui-border-strong); border-radius: 5px; background: var(--ui-surface-raised); color: var(--ui-text); font: inherit; }

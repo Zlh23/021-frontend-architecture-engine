@@ -1,12 +1,25 @@
 # Reusable UI package
 
-`@021/frontend-engine-ui` contains React building blocks for Next.js projects. Each component documents its supported extension points; `FreePortGraphCanvas` uses a fixed visual design and accepts node colors through graph data.
+`@021/frontend-engine-ui` contains React building blocks for Next.js projects. The included `theme.css` establishes the shared dark theme used by the 021 pages and matches 019's dark surfaces and text contrast. Hosts can override semantic tokens globally or on a component subtree; graph node and edge identity colors remain data-driven.
 
 The public API catalog at `/style-showcase` has one entry per public component or stylesheet export: `WorkspaceLayout`, `Tabs`, `SelectMenu`, `ScrollFadeViewport`, `SelectableCard`, `DetailPanel`, `Disclosure`, `ActionButton`, `GraphCanvas`, `FreePortGraphCanvas`, `Graph Layout Client`, and `Theme CSS`. Each entry has its own readable example space. Workspace layout is one Provider/Tree API. Graph algorithms, route diagnostics, ModuCut, and fan-out examples stay inside the graph API spaces because they describe those APIs' behavior.
 
 ## Transparent scrollbars
 
 Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host application's root stylesheet entry to apply the shared scrollbar appearance to native scroll containers. Scroll tracks and corners stay transparent; the thumb remains visible and gains contrast on hover and active drag. The browser continues to provide scrolling, pointer dragging, touchpad/touch, and keyboard behavior. The stylesheet is opt-in and does not change overflow or layout.
+
+## Shared dark theme and color API
+
+Import `@021/frontend-engine-ui/theme.css` once at the host application's root. It supplies dark surface, text, border, accent, focus, component-state, graph-canvas, fade, and scrollbar tokens. `theme.css` and `transparent-scrollbars.css` are separate opt-in resources; import the theme to enable the default colors and import scrollbar styling when the host wants the package's transparent native scrollbar treatment.
+
+The `--ui-*` variables are the host palette: `--ui-canvas`, `--ui-surface`, `--ui-surface-raised`, and `--ui-surface-recessed`; `--ui-text` and `--ui-text-muted`; `--ui-border` and `--ui-border-strong`; `--ui-accent` and `--ui-accent-subtle`; status colors; spacing/radius/shadow; and separate scrollbar thumb opacity values. The `--fe-*` variables tune a component's semantic roles: `--fe-tab-*`, `--fe-select-*`, `--fe-card-*`, `--fe-detail-*`, `--fe-disclosure-*`, `--fe-action-*`, `--fe-splitter-*`, `--fe-fade-*`, and `--fe-graph-*`. Defaults connect component tokens to `--ui-*` tokens, so changing the palette updates the whole package. Set a `--fe-*` value on a wrapper to override just that control subtree.
+
+For per-Domain or per-Environment colors, define `--domain-accent` on the matching host container. Tabs, card selection borders, focus rings, splitters, and primary actions resolve their accent from `--domain-accent` before falling back to `--ui-accent`. This lets an existing color system such as 019's `--color-domain-*` palette flow into 021 without copying the palette into each component:
+
+```css
+.domain-project-data { --domain-accent: var(--color-domain-7); }
+.domain-project-validation { --domain-accent: var(--color-domain-2); }
+```
 
 ## Components
 
@@ -46,20 +59,20 @@ const workbench = {
 
 In `renderRegion`, return the supplied nested tree for `workspace`, place a `Tabs` editor in `editor`, and put a scrolling activity/history view in `activity`. Keep enough height and width around the tree to satisfy its declared `minSizes`. The Provider and Tree own the divider mechanics so callers define regions and content instead of assembling low-level layout controls.
 
-The components that support styling expose scoped class hooks. For `ScrollFadeViewport`, `className` targets its wrapper, `viewportClassName` the scroll container, `contentClassName` the inner content, and `edgeClassName`/`topEdgeClassName`/`bottomEdgeClassName` the fade overlays. `--fe-fade-background` and `--fe-fade-size` configure the fade. `SelectMenu` exposes root, trigger, menu, and option class hooks; `renderTriggerContent(state)` and `renderOption(option, state)` customize inner presentation while the component retains button/listbox behavior. Trigger content state contains `selectedOption`, `placeholder`, and `open`. Option state (`SelectMenuOptionState`, also exported from the package root) contains `selected`, `active`, and `disabled`. Select border, radius, colors, focus ring, option highlight, description color, and menu shadow use scoped `--fe-*` variables. Menu width, max height, viewport padding, and trigger-to-menu gap use the props above. `FreePortGraphCanvas` does not accept class/style or CSS overrides. No global theme is required.
+The components that support styling expose scoped class hooks. For `ScrollFadeViewport`, `className` targets its wrapper, `viewportClassName` the scroll container, `contentClassName` the inner content, and `edgeClassName`/`topEdgeClassName`/`bottomEdgeClassName` the fade overlays. `--fe-fade-background` and `--fe-fade-size` configure the fade. `SelectMenu` exposes root, trigger, menu, and option class hooks; `renderTriggerContent(state)` and `renderOption(option, state)` customize inner presentation while the component retains button/listbox behavior. Trigger content state contains `selectedOption`, `placeholder`, and `open`. Option state (`SelectMenuOptionState`, also exported from the package root) contains `selected`, `active`, and `disabled`. Select border, radius, colors, focus ring, option highlight, description color, and menu shadow use scoped `--fe-*` variables. Menu width, max height, viewport padding, and trigger-to-menu gap use the props above. `FreePortGraphCanvas` accepts `className` and `style`; its canvas surface, control surface, text, borders, focus, and status colors use `--fe-free-port-*` variables, while node/edge colors remain part of graph data.
 
-## Apply the 021 theme export
+## Apply the 021 theme
 
-The live unified theme can be previewed and exported from `/style-showcase` → **主题变量**. Use **下载 CSS** to save `021-unified-theme.css`, or copy the displayed declarations into the host application's theme stylesheet. Import the transparent scrollbar stylesheet once from the host's root stylesheet, then include the downloaded theme:
+The live unified theme can be previewed from `/style-showcase` → **Theme CSS**. Import the theme and transparent scrollbar resources from the host's root stylesheet:
 
 ```css
 @import "@021/frontend-engine-ui/transparent-scrollbars.css";
-@import "./021-unified-theme.css";
+@import "@021/frontend-engine-ui/theme.css";
 ```
 
-The export defines `--ui-*` surface, text, accent, spacing, radius, shadow, and scrollbar opacity tokens plus the supported `--fe-*` variables for Tabs, SelectMenu, ScrollFadeViewport, GraphCanvas, SelectableCard, DetailPanel, Disclosure, and ActionButton. Keep it at the host's root to share the theme; define the same variables on a component wrapper to override them for that local subtree. Scrollbar track opacity remains `0` (transparent); thumb opacity is controlled separately by `--ui-scroll-thumb-opacity`, `--ui-scroll-thumb-hover-opacity`, and `--ui-scroll-thumb-active-opacity`. Fade color and opacity are separate: `--fe-fade-background` supplies the local surface and the fade gradient ends at `transparent`.
+The theme defines the `--ui-*` host palette and component tokens. Keep it at the host's root to share defaults; define `--domain-accent` or selected `--fe-*` variables on a component wrapper for local colors. Scrollbar track opacity remains `0` (transparent); thumb opacity is controlled separately by `--ui-scroll-thumb-opacity`, `--ui-scroll-thumb-hover-opacity`, and `--ui-scroll-thumb-active-opacity`. Fade color and opacity are separate: `--fe-fade-background` supplies the local surface and the fade gradient ends at `transparent`.
 
-`GraphCanvas` accepts the exported `--fe-graph-*` variables and also supports per-instance `className`, `svgClassName`, and `style`. `FreePortGraphCanvas` intentionally keeps its fixed visual treatment and does not read this theme export; it accepts graph data and selection callbacks. The export supplies UI tokens, not host data or a complete application shell.
+`GraphCanvas` accepts the exported `--fe-graph-*` variables and also supports per-instance `className`, `svgClassName`, and `style`. `FreePortGraphCanvas` accepts per-instance `className` and `style` for frame and control colors; graph node and edge colors remain supplied by graph data. The theme supplies UI tokens, not host data or a complete application shell.
 
 ```tsx
 import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";

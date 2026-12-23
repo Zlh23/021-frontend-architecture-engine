@@ -479,6 +479,43 @@
             }
           ],
           "acceptanceEvidence": []
+        },
+        {
+          "id": "dark-theme-and-host-color-tokens",
+          "title": "建立暗色默认主题与宿主颜色覆盖接口",
+          "details": "将 021 控件包的默认颜色主题统一为 019 当前暗色系统，并为布局、Tabs、选择卡片、详情面板、Disclosure、ActionButton、滚动渐隐及图画布公开语义化 CSS 变量。宿主可提供自己的色彩系统并按 Domain/Environment accent 做局部映射。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "021 控件包默认使用与 019 一致的暗色表面、文字、边框、焦点及交互状态颜色。",
+            "全部公开控件明确支持宿主通过 CSS 变量覆写颜色；USAGE 按 API 说明变量语义、继承与局部覆写规则，并给出 019 色彩映射示例。",
+            "颜色变量覆盖背景、表面、文字、弱化文字、边框、强调色、选中/悬停/焦点状态；透明度语义独立，滚动条轨道保持透明并分别控制滑块透明度。",
+            "组件的默认暗色与宿主全局/局部覆写均有回归断言，并可在展示页实操查看。",
+            "021 类型检查与所有未完成登记测试通过；019 实际消费 021 新版并通过页面验证。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            }
+          ],
+          "acceptanceEvidence": []
         }
       ]
     }

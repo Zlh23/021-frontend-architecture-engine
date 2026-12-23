@@ -8,6 +8,7 @@
     "./layout": "./src/layout.ts",
     "./controls": "./src/controls.ts",
     "./algorithms": "./src/algorithms.ts",
+    "./theme.css": "./src/theme.css",
     "./transparent-scrollbars.css": "./src/transparent-scrollbars.css"
   },
   "dependencies": {

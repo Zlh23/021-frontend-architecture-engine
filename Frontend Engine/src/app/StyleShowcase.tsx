@@ -14,21 +14,18 @@ const options: SelectMenuOption[] = [
 ];
 
 const tokens: Record<string, string> = {
-  "--ui-canvas": "#f3f1ec", "--ui-surface": "#fbfaf7", "--ui-surface-raised": "#fffefa", "--ui-surface-recessed": "#eeece6",
-  "--ui-text": "#292a27", "--ui-text-muted": "#696b65", "--ui-border": "#dedbd3", "--ui-border-strong": "#c9c6be",
-  "--ui-accent": "#a85f45", "--ui-accent-subtle": "#f3e9e3", "--ui-success": "#557c63", "--ui-warning": "#a77335", "--ui-danger": "#ad5148",
-  "--ui-space-1": "4px", "--ui-space-2": "8px", "--ui-space-3": "12px", "--ui-space-4": "16px", "--ui-space-6": "24px", "--ui-space-8": "32px",
+  "--ui-canvas": "#18181b", "--ui-surface": "#11151b", "--ui-surface-raised": "#161b22", "--ui-surface-recessed": "#0d1117",
+  "--ui-text": "#f4f4f5", "--ui-text-muted": "#8b949e", "--ui-border": "#30363d", "--ui-border-strong": "#484f58",
+  "--ui-accent": "#7dd3fc", "--ui-accent-subtle": "rgb(125 211 252 / 12%)", "--ui-success": "#39d98a", "--ui-warning": "#f4d27b", "--ui-danger": "#fca5a5",
+  "--ui-space-1": "4px", "--ui-space-2": "8px", "--ui-space-3": "12px", "--ui-space-4": "16px", "--ui-space-6": "24px", "--ui-space-8": "32px", "--ui-space-12": "48px",
   "--ui-radius-sm": "4px", "--ui-radius-md": "8px", "--ui-radius-lg": "12px", "--ui-radius-pill": "999px",
-  "--ui-shadow-panel": "0 1px 2px rgba(28,29,26,.05), 0 12px 28px rgba(28,29,26,.06)",
-  "--fe-graph-background": "#fffefa", "--fe-graph-border": "1px solid #dedbd3", "--fe-graph-edge-color": "#4b504a", "--fe-graph-edge-width": "2.25", "--fe-graph-color": "#292a27",
+  "--ui-shadow-panel": "0 12px 32px rgb(0 0 0 / 38%)",
   "--ui-scroll-track-opacity": "0", "--ui-scroll-thumb-opacity": ".38", "--ui-scroll-thumb-hover-opacity": ".62", "--ui-scroll-thumb-active-opacity": ".82",
-  "--fe-tabs-border": "#dedbd3", "--fe-tab-hover-background": "#f3e9e3", "--fe-tab-hover-color": "#292a27", "--fe-tab-active-background": "#fbfaf7", "--fe-tab-active-color": "#292a27", "--fe-tab-color": "#696b65", "--fe-focus-color": "#a85f45",
-  "--fe-select-border": "#c9c6be", "--fe-select-active-border": "#a85f45", "--fe-select-chevron": "#696b65", "--fe-select-background": "#fffefa", "--fe-select-menu-background": "#fffefa", "--fe-select-option-active": "#f3e9e3", "--fe-select-color": "#292a27", "--fe-select-description": "#696b65",
-  "--fe-card-border": "#d8d5cc", "--fe-card-accent": "#9ca6aa", "--fe-card-selected-border": "#c9a897", "--fe-card-selected-accent": "#a85f45", "--fe-card-selected-background": "#f3e9e3", "--fe-card-color": "#292a27", "--fe-card-muted": "#696b65",
-  "--fe-detail-border": "#d8d5cc", "--fe-detail-background": "#fffefa", "--fe-detail-color": "#292a27", "--fe-detail-muted": "#696b65",
-  "--fe-disclosure-border": "#d8d5cc", "--fe-disclosure-color": "#292a27", "--fe-disclosure-muted": "#696b65",
-  "--fe-action-border": "#c9c6be", "--fe-action-background": "#fffefa", "--fe-action-color": "#292a27", "--fe-action-hover-border": "#a85f45", "--fe-action-primary-background": "#a85f45", "--fe-action-primary-hover": "#874b37", "--fe-action-primary-color": "#fffefa",
-  "--fe-splitter-line-color": "#dedbd3", "--fe-splitter-active-color": "#a85f45", "--fe-splitter-focus-color": "#a85f45", "--fe-splitter-grip-color": "#696b65", "--fe-splitter-grip-opacity": ".38", "--fe-fade-background": "#fbfaf7",
+  "--fe-focus-color": "var(--domain-accent, var(--ui-accent))", "--fe-card-accent": "var(--domain-accent, var(--ui-accent))", "--fe-card-selected-accent": "var(--domain-accent, var(--ui-accent))",
+  "--fe-detail-background": "var(--ui-surface)", "--fe-detail-color": "var(--ui-text)", "--fe-detail-muted": "var(--ui-text-muted)",
+  "--fe-tab-active-background": "var(--ui-surface)", "--fe-tab-active-color": "var(--ui-text)", "--fe-tab-active-accent": "var(--domain-accent, var(--ui-accent))",
+  "--fe-select-background": "var(--ui-surface-raised)", "--fe-select-menu-background": "var(--ui-surface-raised)", "--fe-select-color": "var(--ui-text)",
+  "--fe-splitter-active-color": "var(--domain-accent, var(--ui-accent))", "--fe-splitter-focus-color": "var(--domain-accent, var(--ui-accent))", "--fe-fade-background": "var(--ui-surface)",
 };
 
 const apiItems = [
@@ -41,13 +38,13 @@ const apiItems = [
   { id: "disclosure", label: "Disclosure", kind: "交互 API", summary: "让补充说明按需展开或收起，并保留原生键盘操作。", call: "<Disclosure title=\"更多说明\">...</Disclosure>", boundary: "适合次要说明；重要操作和主要内容不应隐藏在展开区。" },
   { id: "action-button", label: "ActionButton", kind: "交互 API", summary: "提供统一尺寸、焦点和主次层级的操作按钮。", call: "<ActionButton variant=\"primary\" onClick={save}>保存</ActionButton>", boundary: "按钮只呈现操作意图；动作结果由调用方控制。" },
   { id: "graph-canvas", label: "GraphCanvas", kind: "关系图 API", summary: "在 SVG 画布中呈现关系图，并用布局客户端计算位置和路线。", call: "<GraphCanvas request={request} renderNode={...} />", boundary: "节点内容和业务数据由宿主提供；布局、诊断和算法示例归属于此 API。" },
-  { id: "free-port-canvas", label: "FreePortGraphCanvas", kind: "关系图 API", summary: "呈现自由端口图，支持选择、缩放、平移和布局快照。", call: "<FreePortGraphCanvas graph={graph} onSelectionChange={...} />", boundary: "使用端口感知布局；组件保留固定视觉表现。" },
+  { id: "free-port-canvas", label: "FreePortGraphCanvas", kind: "关系图 API", summary: "呈现自由端口图，支持选择、缩放、平移和布局快照。", call: "<FreePortGraphCanvas graph={graph} style={{ '--fe-free-port-background': surface }} />", boundary: "图节点与边的语义颜色来自图数据；画布表面、工具栏和状态文字支持宿主主题变量。" },
   { id: "graph-client", label: "Graph Layout Client", kind: "关系图 API", summary: "在 Worker 中运行图布局，返回布局结果或明确的不可行诊断。", call: "const client = createGraphLayoutClient()", boundary: "请求必须可序列化；画布尺寸和节点测量由宿主适配。" },
-  { id: "theme-css", label: "Theme CSS", kind: "样式资源 API", summary: "导出共享主题变量与透明滚动条样式。", call: "transparent-scrollbars.css + 021-unified-theme.css", boundary: "颜色和透明度分别控制；FreePortGraphCanvas 不读取主题变量。" },
+  { id: "theme-css", label: "Theme CSS", kind: "样式资源 API", summary: "导出与 019 暗色工作区一致的共享主题变量，并保留宿主和 Domain 颜色覆写。", call: "theme.css + transparent-scrollbars.css", boundary: "导入一次提供暗色默认值；宿主可在根节点覆写语义色，并用 --domain-accent 设置局部强调色。" },
 ];
 
 function cssForTokens() {
-  return `/* 021 统一主题变量 */\n:root {\n${Object.entries(tokens).map(([key, value]) => `  ${key}: ${value};`).join("\n")}\n}`;
+  return `@import "@021/frontend-engine-ui/theme.css";\n@import "@021/frontend-engine-ui/transparent-scrollbars.css";\n\n/* 019 的颜色系统会在 Domain/Environment 容器上覆写 accent */\n:root {\n${Object.entries(tokens).map(([key, value]) => `  ${key}: ${value};`).join("\n")}\n}\n\n.domain-panel { --domain-accent: var(--color-domain-1); }\n.domain-panel[data-domain="ProjectData"] { --domain-accent: var(--color-domain-7); }`;
 }
 
 function ApiDetail({ id, css, notice, copy, download }: { id: string; css: string; notice: string; copy: () => void; download: () => void }) {
@@ -89,7 +86,7 @@ export function StyleShowcase() {
   const [notice, setNotice] = useState("");
   const css = useMemo(cssForTokens, []);
   const copy = async () => { try { await navigator.clipboard.writeText(css); setNotice("统一主题 CSS 已复制"); } catch { setNotice("浏览器未开放剪贴板权限，请下载 CSS 文件"); } };
-  const download = () => { const url = URL.createObjectURL(new Blob([css], { type: "text/css;charset=utf-8" })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "021-unified-theme.css"; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice("CSS 文件已导出"); };
+  const download = () => { const url = URL.createObjectURL(new Blob([css], { type: "text/css;charset=utf-8" })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "021-theme-host-overrides.css"; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice("宿主主题覆盖示例已导出"); };
   const selected = apiItems.find(item => item.id === apiId) ?? apiItems[0];
   return <main id="top" className={styles.page}>
     <header className={styles.workspaceHeader}><div><span className={styles.kicker}>021 / 前端引擎</span><h1>公开 API 目录</h1></div><p>每个空间只对应一个公开 API。查看它的用途、调用方式、边界和实际交互。</p></header>
