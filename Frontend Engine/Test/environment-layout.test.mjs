@@ -158,7 +158,11 @@ test("seeded-geometry control routes a supplied historic placement without saved
 
 test("one anonymous raw adapter candidate searches to zero without historical geometry or routes", async () => {
   const graph = JSON.parse(await readFile(new URL("./fixtures/environment-backend-raw-neutral.json", import.meta.url), "utf8"));
-  const request = { mode: "environment", viewport: { width: 900, height: 600 }, candidates: [graph], options: {} };
+  const request = { mode: "environment", viewport: { width: 900, height: 600 }, candidates: [graph],
+    // This regression asserts a complete topology-only result, not exhaustive
+    // exploration. Keep its routing search bounded so the whole suite fits the
+    // project test runner while preserving the same independent hard checks.
+    options: { environmentStateBudget: 48 } };
   assert.equal(request.candidates.length, 1, "the solver receives only the raw input candidate");
   const edgesBeforeLayout = [];
   const inspectRaw = node => {

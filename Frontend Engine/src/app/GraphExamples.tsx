@@ -130,66 +130,66 @@ type PortDemo = PortDemoSpec & { graph: FreePortGraph };
 
 const portDemoSpecs: PortDemoSpec[] = [
   {
-    id: "event-distribution", title: "Event distribution", topology: "One real Interface fans out to three real Ports; ordinary relations share the canvas",
-    containerGroups: [{ id: "event-environment", label: "Event Environment" }],
+    id: "event-distribution", title: "事件分发", topology: "一个接口向三个端口扇出，普通关系共用同一画布",
+    containerGroups: [{ id: "event-environment", label: "事件环境" }],
     targetPortLabels: {
-      "broadcast-event:event-bus": "Event Bus Subscription",
-      "broadcast-event:email-worker": "Email Events",
-      "broadcast-event:push-worker": "Push Notifications",
+      "broadcast-event:event-bus": "事件总线订阅",
+      "broadcast-event:email-worker": "邮件事件",
+      "broadcast-event:push-worker": "推送通知",
     },
     nodes: [
-      { id: "publisher", label: "Publisher", color: "#8dd3c7" }, { id: "event-bus", label: "Event Bus", color: "#ffffb3", containerGroupId: "event-environment" },
-      { id: "email-worker", label: "Email Worker", color: "#fb8072", containerGroupId: "event-environment" }, { id: "push-worker", label: "Push Worker", color: "#80b1d3", containerGroupId: "event-environment" },
-      { id: "audit-log", label: "Audit Log", color: "#bc80bd", containerGroupId: "event-environment" }, { id: "activity-view", label: "Activity View", color: "#bebada" },
+      { id: "publisher", label: "事件发布者", color: "#8dd3c7" }, { id: "event-bus", label: "事件总线", color: "#ffffb3", containerGroupId: "event-environment" },
+      { id: "email-worker", label: "邮件处理器", color: "#fb8072", containerGroupId: "event-environment" }, { id: "push-worker", label: "推送处理器", color: "#80b1d3", containerGroupId: "event-environment" },
+      { id: "audit-log", label: "审计日志", color: "#bc80bd", containerGroupId: "event-environment" }, { id: "activity-view", label: "动态视图", color: "#bebada" },
     ],
     edges: [
-      ["broadcast-event", "publisher", ["event-bus", "email-worker", "push-worker"], "Events"],
-      ["write-audit", "event-bus", "audit-log", "Audit"],
-      ["email-activity", "email-worker", "activity-view", "Activity"], ["push-activity", "push-worker", "activity-view", "Activity"],
-      ["audit-activity", "audit-log", "activity-view", "Events"],
+      ["broadcast-event", "publisher", ["event-bus", "email-worker", "push-worker"], "事件"],
+      ["write-audit", "event-bus", "audit-log", "审计"],
+      ["email-activity", "email-worker", "activity-view", "动态"], ["push-activity", "push-worker", "activity-view", "动态"],
+      ["audit-activity", "audit-log", "activity-view", "事件"],
     ],
   },
   {
-    id: "data-pipeline", title: "Data pipeline", topology: "External source and BI client around a compact data environment",
-    containerGroups: [{ id: "data-environment", label: "Data Environment" }],
+    id: "data-pipeline", title: "数据流水线", topology: "外部数据源和分析客户端连接紧凑的数据环境",
+    containerGroups: [{ id: "data-environment", label: "数据环境" }],
     nodes: [
-      { id: "source-api", label: "Source API", color: "#8dd3c7" },
-      { id: "ingest", label: "Ingest", color: "#ffffb3", containerGroupId: "data-environment" },
-      { id: "transform", label: "Transform", color: "#fb8072", containerGroupId: "data-environment" },
-      { id: "warehouse", label: "Warehouse", color: "#80b1d3", containerGroupId: "data-environment" },
-      { id: "bi-client", label: "BI Client", color: "#bebada" },
+      { id: "source-api", label: "数据源 API", color: "#8dd3c7" },
+      { id: "ingest", label: "数据接入", color: "#ffffb3", containerGroupId: "data-environment" },
+      { id: "transform", label: "数据转换", color: "#fb8072", containerGroupId: "data-environment" },
+      { id: "warehouse", label: "数据仓库", color: "#80b1d3", containerGroupId: "data-environment" },
+      { id: "bi-client", label: "分析客户端", color: "#bebada" },
     ],
     edges: [
-      ["source-ingest", "source-api", "ingest", "Records"], ["ingest-transform", "ingest", "transform", "Batch"],
-      ["transform-warehouse", "transform", "warehouse", "Clean data"], ["warehouse-bi", "warehouse", "bi-client", "Query"],
+      ["source-ingest", "source-api", "ingest", "记录"], ["ingest-transform", "ingest", "transform", "批次"],
+      ["transform-warehouse", "transform", "warehouse", "清洗数据"], ["warehouse-bi", "warehouse", "bi-client", "查询"],
     ],
   },
   {
-    id: "release-automation", title: "Release automation", topology: "A delivery chain enclosed by its build environment",
-    containerGroups: [{ id: "release-environment", label: "Release Environment" }],
+    id: "release-automation", title: "发布自动化", topology: "由构建环境包围的交付流水线",
+    containerGroups: [{ id: "release-environment", label: "发布环境" }],
     nodes: [
-      { id: "git-host", label: "Git Host", color: "#8dd3c7" },
-      { id: "vcs-adapter", label: "VCS Adapter", color: "#ffffb3", containerGroupId: "release-environment" },
-      { id: "build-worker", label: "Build Worker", color: "#fb8072", containerGroupId: "release-environment" },
-      { id: "artifact-store", label: "Artifact Store", color: "#fdb462", containerGroupId: "release-environment" },
-      { id: "deploy-target", label: "Deploy Target", color: "#bebada" },
+      { id: "git-host", label: "Git 仓库", color: "#8dd3c7" },
+      { id: "vcs-adapter", label: "版本控制适配器", color: "#ffffb3", containerGroupId: "release-environment" },
+      { id: "build-worker", label: "构建任务", color: "#fb8072", containerGroupId: "release-environment" },
+      { id: "artifact-store", label: "构建产物库", color: "#fdb462", containerGroupId: "release-environment" },
+      { id: "deploy-target", label: "部署目标", color: "#bebada" },
     ],
     edges: [
-      ["git-vcs", "git-host", "vcs-adapter", "Push"], ["vcs-worker", "vcs-adapter", "build-worker", "Commit"],
-      ["worker-artifact", "build-worker", "artifact-store", "Package"], ["artifact-deploy", "artifact-store", "deploy-target", "Release"],
+      ["git-vcs", "git-host", "vcs-adapter", "推送"], ["vcs-worker", "vcs-adapter", "build-worker", "提交"],
+      ["worker-artifact", "build-worker", "artifact-store", "打包"], ["artifact-deploy", "artifact-store", "deploy-target", "发布"],
     ],
   },
   {
-    id: "checkout-flow", title: "Checkout flow", topology: "Gateway fan-out with multiple services feeding payment",
+    id: "checkout-flow", title: "结账流程", topology: "网关向多个服务分发请求，再共同完成支付",
     nodes: [
-      { id: "storefront", label: "Storefront", color: "#8dd3c7" }, { id: "gateway", label: "API Gateway", color: "#ffffb3" },
-      { id: "identity", label: "Identity", color: "#bc80bd" }, { id: "catalog", label: "Catalog", color: "#80b1d3" },
-      { id: "pricing", label: "Pricing", color: "#fb8072" }, { id: "payments", label: "Payments", color: "#fdb462" },
+      { id: "storefront", label: "商城前端", color: "#8dd3c7" }, { id: "gateway", label: "API 网关", color: "#ffffb3" },
+      { id: "identity", label: "身份服务", color: "#bc80bd" }, { id: "catalog", label: "商品目录", color: "#80b1d3" },
+      { id: "pricing", label: "价格服务", color: "#fb8072" }, { id: "payments", label: "支付服务", color: "#fdb462" },
     ],
     edges: [
-      ["storefront-api", "storefront", "gateway", "API"], ["gateway-identity", "gateway", "identity", "Identity"],
-      ["gateway-catalog", "gateway", "catalog", "Browse"], ["catalog-pricing", "catalog", "pricing", "Price"],
-      ["identity-payments", "identity", "payments", "Customer"], ["pricing-payments", "pricing", "payments", "Total"],
+      ["storefront-api", "storefront", "gateway", "接口请求"], ["gateway-identity", "gateway", "identity", "身份验证"],
+      ["gateway-catalog", "gateway", "catalog", "浏览商品"], ["catalog-pricing", "catalog", "pricing", "价格"],
+      ["identity-payments", "identity", "payments", "客户信息"], ["pricing-payments", "pricing", "payments", "支付金额"],
     ],
   },
 ];
@@ -204,7 +204,7 @@ function createPortDemo(spec: PortDemoSpec): PortDemo {
     labels[sourcePortId] = label;
     targetNodes.forEach((targetNode, index) => {
       labels[targetPortIds[index]] = spec.targetPortLabels?.[`${id}:${targetNode}`]
-        || `${spec.nodes.find(node => node.id === targetNode)?.label || targetNode} Interface`;
+        || `${spec.nodes.find(node => node.id === targetNode)?.label || targetNode} 接口`;
     });
     outgoing.set(source, [...(outgoing.get(source) ?? []), sourcePortId]);
     targetNodes.forEach((targetNode, index) => incoming.set(targetNode, [...(incoming.get(targetNode) ?? []), targetPortIds[index]]));
@@ -226,25 +226,25 @@ function createPortDemo(spec: PortDemoSpec): PortDemo {
 const portDemos = [projectWorkbenchDemo, ...portDemoSpecs.map(createPortDemo)];
 
 const projectLabels: Record<string, string> = {
-  "environment:workspace": "Workspace",
-  "environment:identity": "Identity",
-  "environment:catalog": "Catalog",
-  "external-environment:mail": "Mail provider",
-  "environment:analytics": "Analytics",
+  "environment:workspace": "工作区",
+  "environment:identity": "身份服务",
+  "environment:catalog": "素材目录",
+  "external-environment:mail": "邮件服务",
+  "environment:analytics": "使用情况分析",
 };
 const environmentLabels: Record<string, string> = {
-  "environment-frame": "Workspace environment",
-  "peer-environment:notifications": "Notification service",
-  "domain:workspace": "Workspace domain",
-  "domain:identity": "Identity domain",
-  "domain:activity": "Activity domain",
-  "interface:workspace-api": "Workspace API",
-  "interface:preferences-api": "Preferences API",
-  "interface:workspace-activity-api": "Workspace Activity API",
-  "interface:settings-api": "Settings API",
-  "interface:identity-api": "Identity API",
-  "interface:activity-api": "Activity API",
-  "interface:notice-api": "Notice API",
+  "environment-frame": "工作区环境",
+  "peer-environment:notifications": "通知服务",
+  "domain:workspace": "工作区领域",
+  "domain:identity": "身份领域",
+  "domain:activity": "动态领域",
+  "interface:workspace-api": "工作区 API",
+  "interface:preferences-api": "偏好设置 API",
+  "interface:workspace-activity-api": "工作区动态 API",
+  "interface:settings-api": "设置 API",
+  "interface:identity-api": "身份 API",
+  "interface:activity-api": "动态 API",
+  "interface:notice-api": "通知 API",
 };
 
 function wrapPortLabel(label: string, maximumCharacters = 14): string[] {
@@ -281,7 +281,7 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
     return <g className={styles.graphNode} data-graph-node-id={id}
       data-graph-port-side={portConstraint?.side} data-graph-port-slot-id={portConstraint?.slotId}
       data-graph-interactive={project ? "" : undefined}
-      role={project ? "button" : undefined} tabIndex={project ? 0 : undefined} aria-label={project ? `Select ${label}` : undefined}
+      role={project ? "button" : undefined} tabIndex={project ? 0 : undefined} aria-label={project ? `选择${label}` : undefined}
       aria-pressed={project ? selected : undefined} onClick={project ? () => onSelect(id) : undefined}
       onKeyDown={project ? event => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(id); }
@@ -298,45 +298,42 @@ function nodeRenderer(labels: Record<string, string>, project = false, selectedN
   };
 }
 
-export function GraphExamples() {
+export function GraphExamples({ showPortExample = true, showGraphs = true, showHeading = true }: { showPortExample?: boolean; showGraphs?: boolean; showHeading?: boolean }) {
   const [selectedProjectNode, setSelectedProjectNode] = useState("environment:workspace");
-  const [selectedFreePortItem, setSelectedFreePortItem] = useState("None");
-  const [selectedPortDemoId, setSelectedPortDemoId] = useState(portDemos[0].id);
-  const selectedPortDemo = portDemos.find(demo => demo.id === selectedPortDemoId) ?? portDemos[0];
+  const [selectedFreePortItem, setSelectedFreePortItem] = useState("无");
+  const selectedPortDemo = portDemos[0];
   const viewport = { width: 720, height: 420 };
-  return <section className={styles.graphExamples} aria-label="Relationship graph examples">
-    <div className={styles.graphExampleHeader}><span className={styles.sectionIndex}>PLAYGROUND / 03</span><h2>Relationships at two scales</h2>
-      <p>Keep graph structure and layout reusable. Your project supplies labels, node content, colors, and the visual rules.</p></div>
-    <div className={styles.graphGrid}>
-      <article className={styles.graphCard}><div><span>PROJECT RELATIONSHIPS</span><h3>Systems and dependencies</h3></div>
-        <p className={styles.graphHelp}>Drag to pan · scroll or use +/- to zoom · Fit or press 0 to recenter</p>
-        <GraphCanvas request={projectRequest(viewport)} className={styles.projectGraph} ariaLabel="Project relationship graph"
+  return <section className={styles.graphExamples} aria-label="关系图演示">
+    {showHeading ? <div className={styles.graphExampleHeader}><span className={styles.sectionIndex}>图布局演示 / 03</span><h2>展示不同层级的关系图</h2>
+      <p>图结构与布局能力保持可复用；使用方提供节点标签、内容、颜色与视觉规则。</p></div>
+      : null}
+    {showGraphs ? <div className={styles.graphGrid}>
+      <article className={styles.graphCard}><div><span>项目关系</span><h3>系统与依赖</h3></div>
+        <p className={styles.graphHelp}>拖动平移 · 滚轮或 +/- 缩放 · 点击适配或按 0 重新居中</p>
+        <GraphCanvas request={projectRequest(viewport)} className={styles.projectGraph} ariaLabel="项目关系图"
           renderNode={nodeRenderer(projectLabels, true, selectedProjectNode, setSelectedProjectNode)} />
-        <p className={styles.graphSelection} aria-live="polite">Selected: {projectLabels[selectedProjectNode] || selectedProjectNode}</p>
+        <p className={styles.graphSelection} aria-live="polite">当前选择：{projectLabels[selectedProjectNode] || selectedProjectNode}</p>
       </article>
-      <article className={styles.graphCard}><div><span>ENVIRONMENT DETAIL</span><h3>Domains, interfaces, and peers</h3></div>
-        <p className={styles.graphHelp}>Drag to pan · scroll or use +/- to zoom · Fit or press 0 to recenter</p>
-        <GraphCanvas request={environmentRequest(viewport)} className={styles.environmentGraph} ariaLabel="Environment dependency graph"
+      <article className={styles.graphCard}><div><span>环境结构</span><h3>领域、接口与外部服务</h3></div>
+        <p className={styles.graphHelp}>拖动平移 · 滚轮或 +/- 缩放 · 点击适配或按 0 重新居中</p>
+        <GraphCanvas request={environmentRequest(viewport)} className={styles.environmentGraph} ariaLabel="环境依赖图"
           renderNode={nodeRenderer(environmentLabels)} />
       </article>
-    </div>
-    <article className={`${styles.graphCard} ${styles.boundaryPortCard}`}>
-      <div><span>FREE 2D COMPONENT LAYOUT / PORT-AWARE ROUTING</span><h3>Different graphs, optimized layouts</h3></div>
-      <p className={styles.graphHelp}>每个示例都由唯一的 GPU Algorithm B 计算。选择一个图后再运行，切换示例会终止当前 Worker，避免同时执行多张耗时较长的布局。</p>
-      <label className={styles.portDemoSelector}><span>布局示例</span><select value={selectedPortDemo.id} onChange={event => { setSelectedPortDemoId(event.target.value); setSelectedFreePortItem("None"); }}>
-        {portDemos.map(demo => <option key={demo.id} value={demo.id}>{demo.title}</option>)}
-      </select></label>
+    </div> : null}
+    {showPortExample ? <article className={`${styles.graphCard} ${styles.boundaryPortCard}`}>
+      <div><span>自由二维图布局 / 端口感知布线</span><h3>项目工作台端口布局</h3></div>
+      <p className={styles.graphHelp}>使用项目工作台这一张代表性图观察 GPU 布局结果、端口位置和分叉连线。</p>
       <div className={styles.portOrderCompare}>
-        <div key={selectedPortDemo.id} className={styles.portOrderPanel}><header><strong>{selectedPortDemo.title}</strong><span>{selectedPortDemo.topology}</span></header><FreePortGraphCanvas graph={selectedPortDemo.graph} ariaLabel={`${selectedPortDemo.title} free-port graph`}
+        <div className={styles.portOrderPanel}><header><strong>{selectedPortDemo.title}</strong><span>{selectedPortDemo.topology}</span></header><FreePortGraphCanvas graph={selectedPortDemo.graph} ariaLabel={`${selectedPortDemo.title}自由端口图`}
           onSelect={({ kind, id }) => {
             const label = kind === "node"
               ? selectedPortDemo.graph.nodes.find(node => node.id === id)?.label || id
               : selectedPortDemo.graph.nodes.flatMap(node => node.groups).find(group => group.portIds.includes(id))?.portLabels?.[id] || id;
-            setSelectedFreePortItem(`${kind === "node" ? "Node" : "Port"}: ${label}`);
+            setSelectedFreePortItem(`${kind === "node" ? "节点" : "端口"}：${label}`);
           }} />
         </div>
       </div>
-      <p className={styles.graphSelection} aria-live="polite">Free-port selection: {selectedFreePortItem}</p>
-    </article>
+      <p className={styles.graphSelection} aria-live="polite">当前选择：{selectedFreePortItem}</p>
+    </article> : null}
   </section>;
 }

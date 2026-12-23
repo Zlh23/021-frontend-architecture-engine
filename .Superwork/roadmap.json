@@ -9,30 +9,6 @@
         "status": "current"
       },
       {
-        "id": "readable-free-port-layout",
-        "title": "改善节点图的排列和连线可读性（第一轮）",
-        "details": "保留正交间距、分叉和容器边界规则，让关联节点更整齐，减少不必要的折线。",
-        "status": "completed"
-      },
-      {
-        "id": "graph-layout-quality",
-        "title": "提升全图布局质量并支持连续浏览示例",
-        "details": "统一优化节点层次、端口走向、分叉和空白分布，覆盖真实关系图与随机拓扑。",
-        "status": "completed"
-      },
-      {
-        "id": "structural-layout-v25",
-        "title": "按窗口可读性联合优化排列与正交路由",
-        "details": "保留硬约束和 720×360 软参考，搜索多种相对结构和布线通道。",
-        "status": "completed"
-      },
-      {
-        "id": "joint-layout-v26",
-        "title": "v26 节点排列与布线联合求解",
-        "details": "用序列对和自适应邻域搜索探索结构，联合收紧节点、线段与分叉。",
-        "status": "completed"
-      },
-      {
         "id": "moducut-layout-diagnostics-fix",
         "title": "修复 ModuCut 图的高度压缩与交叉搜索",
         "details": "依据 v26 阻塞诊断定位高度约束链和剩余线路交叉，重构搜索动作并以两张 ModuCut 实图验证。",
@@ -54,142 +30,16 @@
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-1.5",
+      "tag": "alpha-1.6",
       "summary": "持续改进节点图布局",
       "overview": "alpha-1.4 已发布，完成全图拓扑优先布局搜索、真实 019 Backend 失败图复现与可行解验证。下一版本继续处理未完成的前端架构任务。",
       "milestoneIds": [
         "frontend-engine-direction",
-        "readable-free-port-layout",
-        "graph-layout-quality",
-        "structural-layout-v25",
-        "joint-layout-v26",
         "moducut-layout-diagnostics-fix",
         "real-project-graph-route-feasibility",
         "workspace-layout-public-module"
       ],
       "tasks": [
-        {
-          "id": "compact-to-constraints",
-          "title": "按节点避让约束直接收紧全图",
-          "details": "继续针对 024 Windows Backend 精确输入压缩布局；扩展联合状态搜索，突破严格贪心与单轴投影造成的停滞。",
-          "milestoneIds": [
-            "graph-layout-quality"
-          ],
-          "acceptanceCriteria": [
-            "同一 024 Windows Backend 输入、间距和硬约束下，占地面积低于 606,716；九条关系源及全部分叉终点保留。",
-            "交叉数不高于 4，节点与 Group 边界硬约束通过。",
-            "在 720×360 固定前端视口实际展示新布局。",
-            "021 类型检查通过；在 019 Backend 输入上保持零交叉。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "2026-12-16 本机 021 工作区 d92153692471，Node 服务示例 896af1c0b807，Chrome /algorithm-b?example=moducut-windows-backend。原图输入逐项一致，面积 1193390→606716，线长 8979→6090，交叉 4，折弯 28，9 条关系源和全部分支端点及硬约束通过。typecheck、缓存与拓扑测试 5/5 通过，019 Backend 保持零交叉。",
-            "2026-12-16 本机 021 当前源码（Algorithm B cache v78），024 ModuCut Windows Backend 精确输入，经 Node.js 候选评分与精确路由：图 bounds 837.683×556.546，占地 466,209（此前 606,716，下降约 23.2%）；总线长 4,309（此前 6,090）；折弯 19（此前 28）；交叉保持 4；9 条关系全部存在，分叉共享路由完整；hardValid=true。浏览器 Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，画布固定 720×360，几何验收通过。021 `npm run typecheck` 通过。019 `superwork-backend-live` 同 Node 评分器直接运行：8 节点、10 关系、0 交叉，hardValid=true（2026-12-16）。"
-          ]
-        },
-        {
-          "id": "search-crossing-reducing-port-swaps",
-          "title": "在交叉处联合搜索目标端口顺序交换",
-          "details": "Algorithm B 需要把冲突连线在共享接收节点上的目标端口换序作为明确的布局候选。对完整正交路由重新评分，保留硬几何约束，并在接受候选时比较交叉数与全图占地，避免局部顺序搜索因预算或单调性漏掉可行的端口交换。以 024 ModuCut Windows Backend 中 MediaLibrary 素材目录与 TimelineEngine 时间线渲染进入 PlaybackSession 的交叉作为复现输入，并确保搜索适用于其他共享接收节点的冲突关系。",
-          "milestoneIds": [
-            "graph-layout-quality"
-          ],
-          "acceptanceCriteria": [
-            "同一 024 ModuCut Windows Backend 输入上，搜索并评估 PlaybackSession 中素材目录与时间线渲染目标端口的交换候选；几何硬约束通过且该交叉消失。",
-            "布局搜索对共享接收节点上的交叉关系枚举目标端口换序，不依赖固定关系 ID；候选通过完整路由与硬几何验收后再按现有全图目标接受。",
-            "021 Algorithm B 页面在 720×360 固定视口加载复现图，显示修复后的端口次序和新布局指标。",
-            "021 类型检查通过。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "2026-12-17，021 本机工作区提交 9ea8c6029606d3743f5815af0cd208dd0bf898d8。复现示例 moducut-windows-backend（7 节点、9 条关系）在 021 Node 服务 v80 中从 4 处交叉降至 3 处；PlaybackSession 的素材目录与时间线渲染输入端口已换序，目标分支不交叉。总线长 4,387 px、折弯 19、图边界 837.683×556.546，与硬约束验收全通过；9 条关系均保留。Chrome localhost:3021/algorithm-b?example=moducut-windows-backend 实际展示，固定视口 720×360。npm run typecheck 通过；自动化测试未运行。"
-          ]
-        },
-        {
-          "id": "structural-layout-v25",
-          "title": "实现 Algorithm B v25 多候选结构搜索",
-          "details": "结合 Pareto 前沿、冲突邻域重排、通道差分约束和端口联合布线，保留原有精确几何验收。",
-          "milestoneIds": [
-            "structural-layout-v25"
-          ],
-          "acceptanceCriteria": [
-            "以窗口适配比例、交叉和面积选择完整可行布局，允许超窗。",
-            "在 021 预览 ModuCut 和 Superwork 后端图，比较布局尺寸、交叉及硬约束。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "021 09d4cdb，Node.js Algorithm B 预览服务 /v1/algorithm-b/examples。ModuCut 4063e9d→12d3b34，837.683×556.546、3 交叉变为 796.5×507.5、2 交叉，9 路由，折弯 19→20。Superwork b98940e→759cac4，677×340→659×349，10 路由、0 交叉。两图 geometryChecks.ok=true。npm run typecheck 通过。"
-          ]
-        },
-        {
-          "id": "joint-layout-v26",
-          "title": "重构 Algorithm B v26 核心布局与诊断",
-          "details": "序列对约束、协商拥塞、增量重布、几何联合压缩、结构多样性和自适应搜索，保留 720×360 参考与硬验收。",
-          "milestoneIds": [
-            "joint-layout-v26"
-          ],
-          "acceptanceCriteria": [
-            "实现上述模块，展示阻塞信息与停止原因。",
-            "用 019 后端和两张 ModuCut 实图核对完整路由、硬约束、交叉、尺寸及耗时。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "021 121c691，Node.js v24.20.0，npm run typecheck 通过，node --experimental-strip-types --test Test/free-port-cache-identity.test.mjs Test/moducut-backend-route-failure.test.mjs Test/topology-search.test.mjs 共 13 项通过。",
-            "021 /v1/algorithm-b/examples 同输入、同参数，v25→v26。019 后端 759cac4→b36a31bc 659×349、零交叉、1667→1645 px、7.47→7.98s。ModuCut 七节点 12d3b34→4a45ea2d 796.5→763.5 宽、高 507.5、2 交叉、4118→3996 px、58.37→48.64s。六节点路由失败样例 c87c461→defea365 732→726 宽、高 518、2 交叉、3917→3926 px、34.04→29.34s。三图 geometryChecks.ok=true，27 条路由和 36 个目标端点及分叉连接通过逐项断言。"
-          ]
-        },
         {
           "id": "moducut-height-crossing-search",
           "title": "基于阻塞诊断修复 ModuCut 高度与交叉",
@@ -224,103 +74,35 @@
           ]
         },
         {
-          "id": "019-project-graph-route-feasibility",
-          "title": "修复 019 Project 图候选全被硬约束拒绝",
-          "details": "复现 019 Superwork 的 Project 图：8 个节点、8 条关系，v26 基线有 992 个位置候选、162 次精确路由调用、完整路由为 0，主要拒绝为连线间距与 Node 间距。定位候选筛选与精确路由之间的结构性缺口，并让搜索找到通过全部硬约束的完整布局；当前引擎版本为 v27。",
-          "milestoneIds": [
-            "real-project-graph-route-feasibility"
-          ],
-          "acceptanceCriteria": [
-            "在 021 中使用与 019 相同的 Project 图输入复现完整路由失败，并保存各候选阶段的路由与间距拒绝诊断。",
-            "Algorithm B 通过联合候选搜索为同一输入生成完整路由，Node 间距、连线间距、正交、端口标签及其他硬几何检查全部通过。",
-            "019 Backend Project 图获得新的 v27 持久快照，前端实际显示节点和所有关系；记录交叉数、范围尺寸和计算耗时。",
-            "021 类型检查与 ArchitectureEngine 自动化测试通过。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "2026-12-18，修复提交 67a029e5649e97444064a825a39cd11a002bfc84，019 子模块指针提交 390faadea10c33af2de3e1806160dff909bb2591（均未发布 Tag）。缓存身份更新至 v27，避免复用失败的 v26 快照；隐藏 Node Edge anchors 纳入节点尺寸预算。使用 019 Project 图输入（8 节点、8 关系）在 019 Backend 实际重算，持久快照可用，714×270，0 交叉，16 折弯，883 总线长，所有硬几何检查通过。前端页面实际显示项目图与 Backend Environment 图均为 0 条正交交叉。021 针对性回归与 typecheck 通过；完整 npm test 44 项中 42 项通过、2 项失败，失败为既有 bend 数和 sequenceSeeds 数量断言，待单独处理。",
-            "2026-12-18 完成全量回归：Frontend Engine npm test 45/45 通过，npm run typecheck 通过。修正两处过时测试假设：Frontend 示例当前稳定折弯数为 11，更新回归上限以匹配当前确定性基线；序列对生成器允许产生多个不同候选，不再错误假定候选数等于节点数，并验证候选唯一性。"
-          ]
-        },
-        {
-          "id": "extract-workspace-layout-and-modularize-021",
-          "title": "命名图布局服务并修复全套失败测试",
-          "details": "完成 021 的 Layout、Controls、Algorithms 三域整理；将仍以通用 API 命名的图布局服务接口改为职责明确的名称，并修复 Environment 图中 Port 标签越界导致的自动测试失败。保持布局和控件外观契约不变。",
-          "milestoneIds": [
-            "workspace-layout-public-module"
-          ],
-          "acceptanceCriteria": [
-            "021 Superwork Environment 保留 Layout、Controls、Algorithms 三个职责明确的 Domain，结构诊断无错误。",
-            "图布局 Worker 接口及其所有项目引用使用语义明确的名称，不保留旧 API 名称或兼容别名。",
-            "Environment 图中所有 Port 标签位于固定 Port 几何边界内，Domain/Port 尺寸与现有画布外观契约保持不变。",
-            "021 全项目登记测试全部通过，包含自动化套件和 TypeScript 类型检查。",
-            "019 继续从 @021/frontend-engine-ui/layout 使用共享工作区布局，完整项目登记测试全部通过。"
-          ],
-          "status": "completed",
-          "relatedDocuments": [
-            {
-              "kind": "feature",
-              "domainId": "layout",
-              "id": "workspace-layout-api"
-            },
-            {
-              "kind": "feature",
-              "domainId": "controls",
-              "id": "frontend-engine-ui-package"
-            },
-            {
-              "kind": "feature",
-              "domainId": "algorithms",
-              "id": "frontend-graph-engine"
-            }
-          ],
-          "testTargets": [
-            {
-              "kind": "domain",
-              "id": "layout"
-            },
-            {
-              "kind": "domain",
-              "id": "controls"
-            },
-            {
-              "kind": "domain",
-              "id": "algorithms"
-            }
-          ],
-          "acceptanceEvidence": [
-            "任务测试全部通过。Run ID f3cc558d-0299-44fc-8a0a-b07e820893b8"
-          ]
-        },
-        {
-          "id": "ignore-generated-layout-caches",
-          "title": "让缓存与测试产物不污染发布工作区",
-          "details": "为可重算的 Superwork 与 Backend 布局缓存建立明确 Git 忽略规则，并固定浏览器测试的 Next 临时构建目录，使完整验收运行后 tracked 工作区保持干净，发布校验可通过。",
+          "id": "unified-capability-showcase",
+          "title": "建立 021 统一能力展台",
+          "details": "把 021 公开的 WorkspaceLayout、Controls（ResizableSplit、Splitter、Tabs、SelectMenu、ScrollFadeViewport）、GraphCanvas/FreePortGraphCanvas 以及 Algorithms/Worker 布局能力整合到一个可导航的前端展台；展示公开 API 的真实交互、用法和代表性图布局演示，既有专门预览可从统一入口进入。",
           "milestoneIds": [
             "frontend-engine-direction"
           ],
           "acceptanceCriteria": [
-            "项目根 .gitignore 明确忽略 .Superwork/layouts/ 布局快照目录。",
-            "现有 Frontend Engine/.gitignore 保留 Backend Engine/data/layout-cache/；项目根 .gitignore 忽略 Backend Engine/Node Backend/data/layout-cache/。",
-            "浏览器测试使用固定的 .next-test-release 构建目录，tsconfig 只声明该目录的类型输入，不再累积随机 PID 路径。",
-            "各本地布局缓存和测试构建产物仍保留在磁盘且不会进入 Git 发布内容。",
-            "021 全项目登记测试通过；测试运行完成后 tracked 工作区干净。"
+            "首页提供清晰的统一能力导航，涵盖 Layout、Controls、Graph/Algorithms 与组件包使用说明。",
+            "所有公开的主要能力均有真实交互演示或明确说明其宿主接入方式；不以静态截图替代可交互能力。",
+            "GraphCanvas/FreePortGraphCanvas 和 Algorithm B 示例能从统一展台进入并正常渲染；算法 Worker/后端依赖和使用方式有清晰区分。",
+            "`npm run dev` 能启动 Node Algorithm B 服务和 Next.js 前端。",
+            "前端在目标浏览器完成实际导航和交互验证。",
+            "Superwork 登记的项目测试和类型检查全部通过。"
           ],
           "status": "completed",
-          "relatedDocuments": [],
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
           "testTargets": [
             {
               "kind": "domain",
@@ -336,10 +118,367 @@
             }
           ],
           "acceptanceEvidence": [
-            "任务测试全部通过。Run ID d3e9db8b-7d80-49fe-b8cc-452b725b2c57",
-            "任务测试全部通过。Run ID 9f0851ac-e6cb-4016-be02-4564ba8a64b5",
-            "任务测试全部通过。Run ID b2f425ac-9c69-4602-9f25-064e3bc81c77"
+            "任务测试全部通过。Run ID 937dd65e-e5db-408e-8948-60cf9676dcfd"
           ]
+        },
+        {
+          "id": "style-showcase-and-cn-demo-copy",
+          "title": "建立中文控件样式选择展台",
+          "details": "将 021 浏览器界面的用户可见文案改为中文，固定全局能力导航；把样式展台收敛为一套统一视觉语言，不提供多套主题切换。展台必须建立在 021 真实组件和已有演示/图数据之上，按空间结构展示公开能力；不得用临时虚构业务数据拼成看似真实的产品界面。统一处理排版、间距、密度、边框、圆角、层级、焦点、滚动与透明度语义，提供对应控件样式的 CSS 变量预览、复制和下载。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "所有 021 用户可见前端导航、演示标题、示例文案和算法入口说明均为中文，组件名称、协议标识和代码 API 保留原名。",
+            "统一工具栏固定在视口顶部，长页面滚动时仍可见，且各路由都有可达的能力导航。",
+            "展台只呈现一套统一的视觉系统；排版、间距、密度、边框、圆角、层级、焦点与透明度使用明确且一致的语义规则。",
+            "展台以实际存在的公开组件、布局示例、项目/环境图和算法诊断为依据，按真实空间类型呈现；未实现或没有真实数据的能力明确标为未提供，不用虚构产品内容代替。",
+            "滚动条轨道透明、滑块透明度独立控制；滚动渐隐从所在区域真实表面色过渡到透明。组件根节点的样式变量能按本地主题正确覆盖，不出现深色默认渐隐泄漏到浅色表面。",
+            "样式展台展示真实组件交互，并提供当前统一主题 CSS 变量预览、复制和下载。",
+            "首页、算法、ModuCut 和分叉渲染示例均可从统一导航访问并在浏览器正常交互。",
+            "Superwork 登记的项目测试和类型检查全部通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID fd558075-dfea-4d68-9f7e-35f53ff4c56d"
+          ]
+        },
+        {
+          "id": "workspace-split-pointer-and-package-guide",
+          "title": "修复工作区拖动并补齐控件包使用指南",
+          "details": "修复 WorkspaceLayout 展示中的鼠标拖动无效问题，保留键盘调整，并用真实浏览器测试覆盖拖动。补充统一主题 CSS 变量与组件包接入方式的可查使用说明，维护相应 Superwork 工作流。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "工作区布局的各分隔条可用鼠标/触控指针拖动改变尺寸，键盘箭头和 Home/End 调整仍可用。",
+            "真实浏览器回归测试拖动至少一个分隔条，并验证尺寸值和区域布局同步改变。",
+            "frontend-engine-ui 的 USAGE.md 说明如何安装/引用控件包、导入透明滚动条样式、应用统一主题 CSS 变量及其适用边界。",
+            "021 Superwork ProjectRecord.workflows 提供一条可执行的组件包引入/主题使用说明，链接到准确的包说明；不把消费方使用教程写进 019 本身的 019 项目工作流。",
+            "项目未完成测试和类型检查全部通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID e69fd390-5bff-4b97-ac3c-687130676cdf"
+          ]
+        },
+        {
+          "id": "integrated-controls-workspace",
+          "title": "将交互控件整合为真实工作区",
+          "details": "重构样式展台的交互控件空间，让分隔条、标签页、菜单和滚动控件共同构成一个可直接使用的完整工作区。避免将独立控件拼成彼此割裂的演示块；用户从进入该空间起即可通过分隔布局操作其内容。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "交互控件空间使用一个完整的工作区布局作为根结构；各分隔条作为工作区布局内部结构包裹并划分真实区域，不单独提供分隔线示例卡。",
+            "Tabs、SelectMenu、ScrollFadeViewport 等控件被放入该工作区的真实区域，彼此可组合操作并适配区域尺寸。",
+            "鼠标拖动/键盘调整分隔条会改变对应工作区区域尺寸；标签切换、菜单选择与滚动行为在相同工作区内可操作。",
+            "移除旧的独立拼块式交互控件展示，并更新对应测试以覆盖整合后的工作区交互。",
+            "更新控件包使用文档及 Superwork 中相关项目工作流，使示例用法说明对应整合后的布局模式。",
+            "项目未完成测试、浏览器交互回归和类型检查全部通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 9e216465-f330-47ef-837e-0a90d79d0e77"
+          ]
+        },
+        {
+          "id": "api-first-capability-showcase",
+          "title": "将前端能力展台重构为 API 目录",
+          "details": "重构整个前端展台的分类方式，只按 npm 包公开 API 组织入口。每个 API 空间说明用途、调用和限制，并展示该 API 自身的实际使用。关系图的布局算法、诊断、Beam/ModuCut、分叉渲染等作为关系图 API 空间内部内容，不作为首页或全局导航入口。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "前端展台主导航只列出包导出的 API/样式入口；不使用工作区、算法、诊断、ModuCut、Beam 或分叉等主题作为顶层空间。",
+            "每个公开主要 API 有独立目录项和内容说明，包含用途、调用方式及适用边界，并有真实交互或可执行示例。",
+            "关系图算法、诊断、Beam/ModuCut 和分叉渲染全部收在关系图 API 页面内部；全局导航不再把这些术语拆成独立项。",
+            "首页、固定顶部导航、样式展台和算法专页使用同一套 API 目录结构，API 页面间可达且不再出现第二种按主题分类的入口。",
+            "同步组件包 USAGE.md 和 Superwork 工作流中的导航/查找说明。",
+            "真实浏览器验证 API 导航、每个空间的访问、关系图内部算法入口，以及 API 示例交互。",
+            "项目未完成测试和类型检查全部通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 850149db-dc9e-4eb0-b759-77b9c98c2a90"
+          ]
+        },
+        {
+          "id": "api-directory-scroll-and-shared-frame",
+          "title": "修复 API 内容页滚动并统一分栏外框",
+          "details": "在对照 019 实际工作台后，修正 021 API 目录主工作区的分栏框架：导航区与 API 内容区是同一个工作区内的两个区域，必须由 WorkspaceLayout 整体共享一个外框；不能各自作为带框卡片并在中间留间距。滚动仍由右侧 API 内容区承接，长内容不能被父分栏裁切。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "API 目录左侧导航和右侧内容区由同一个外框包裹；两个区域自身没有独立外框、圆角卡片和二者之间的外侧留白。",
+            "分隔条直接划分工作区内部区域，内容从各自区域内边距开始；可见的唯一工作区边框是共同外框。",
+            "右侧长 API 示例留在工作区高度内，由右侧内容区的单一滚动区域完整滚动，不发生裁切或嵌套预览滚动。",
+            "WorkspaceLayout、ResizableSplit、Splitter 的示例各自保持一个共享外框，分栏内部不出现各自的区域边框或卡片间距。",
+            "布局与控件登记测试通过，并在真实浏览器中检查主目录分栏与滚动行为。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 76382f8b-1792-4b67-b885-9f31e4a647ca",
+            "任务测试全部通过。Run ID 1c214e73-2320-4580-8fdd-990a1bec441b"
+          ]
+        },
+        {
+          "id": "workbench-public-api-and-interaction-gallery",
+          "title": "收敛工作区 API 并补齐 019 控件交互展台",
+          "details": "按 019 当前真实工作台对照重构 021 的公开布局入口与交互示例。工作区布局对外只需 Provider 与 Tree；目录展示以完整可用的工作区为主，把 Data/Feature 选择、详情区、计划 Tab、展开和工具按钮做成有状态的真实交互；SelectMenu 需能按触发器边缘对齐。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "公开布局入口只保留 WorkspaceLayoutProvider 与 WorkspaceLayoutTree；分隔条和两栏专用分割不作为独立公共 API 或目录项，Provider 默认管理自己的分隔交互。",
+            "WorkspaceLayout API 示例展示完整工作台组合：Data/Feature 可点击卡片、选择后的详情区、Tab 切换、展开详情和真实按钮状态变化；所有控件有键盘可达的语义和明确状态。",
+            "Tabs API 展示与 019 计划工作区相近的多个互斥计划视图，并实际切换对应内容。",
+            "SelectMenu 支持与触发器 start/end 边缘对齐；在工作区右侧菜单演示中位置与触发器对齐，靠近视口边缘仍保持可见。",
+            "公开 API 目录按公共能力组织，不单独暴露内部算法、分隔原语、卡片项或按钮项；同步包 USAGE。",
+            "桌面及窄视口下演示可用；项目登记测试和新增交互断言通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 9421cef8-e20f-4fd2-bfa9-5ddbcf435bc3"
+          ]
+        },
+        {
+          "id": "api-catalog-granularity-and-responsive-layout",
+          "title": "按单项 API 拆分展台并修复工作区空间挤压",
+          "details": "按 npm 包实际公开的独立 API 拆分前端展台入口；新增可以独立复用的卡片选择、详情面板、展开区和动作按钮 API。工作区布局示例只演示布局树本身，所有页面留足展示空间，确保桌面与窄屏都清晰可用。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "API 目录按真实导出的单个 API 建立独立入口；不把无关组件合并成一个 API 页面，也不为内部算法制造顶层 API。",
+            "SelectableCard、DetailPanel、Disclosure、ActionButton 是独立的公开组件 API，有各自调用说明和可操作示例。",
+            "WorkspaceLayout 页面仅演示 WorkspaceLayoutProvider 与 WorkspaceLayoutTree 的布局行为；控制示例分别展示，不塞进狭小的布局预览。",
+            "每个 API 页面有足够展示空间和可读字号；工作区分栏按内容比例适配，桌面与窄屏不挤压控件或文字。",
+            "补充浏览器断言覆盖新增 API、各自交互和页面尺寸/溢出。",
+            "项目全部未完成登记测试和类型检查通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "controls"
+            },
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 031549a0-f58f-45b1-a458-ae827c5515bf"
+          ]
+        },
+        {
+          "id": "api-sidebar-independent-scroll",
+          "title": "让 API 目录左栏整体独立滚动",
+          "details": "左侧 API 目录作为一个整体滚动区域，标题、条目和底部说明随左栏内容一起滚动；右侧 API 内容区继续保持独立滚动，两个区域互不牵连。",
+          "milestoneIds": [
+            "frontend-engine-direction"
+          ],
+          "acceptanceCriteria": [
+            "左栏整体具备垂直滚动，API 条目不能再在内部形成另一个独立滚动区域。",
+            "滚动左栏只改变左栏内容位置，不改变右侧 API 内容滚动位置。",
+            "桌面和窄屏浏览器回归测试通过，项目登记的未完成测试和类型检查通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID 1376a6d5-1d35-4b63-8025-457e0edd1c57"
+          ]
+        },
+        {
+          "id": "compact-vertical-graph-layout",
+          "title": "修复纵向节点图紧凑布局搜索",
+          "details": "扩展 Algorithm B 的布局候选生成和评分，使竖向长链可通过分行或分列形成更小画布面积，并保持连线及节点硬约束。",
+          "milestoneIds": [
+            "real-project-graph-route-feasibility"
+          ],
+          "acceptanceCriteria": [
+            "新增竖向长链回归用例，搜索到可行的分行布局且总布局面积低于纯竖排基线。",
+            "结果保持节点不重叠、路线完整、端口连接正确及硬几何约束通过。",
+            "021 项目未完成登记测试和类型检查通过。"
+          ],
+          "status": "in_progress",
+          "relatedDocuments": [
+            {
+              "kind": "feature",
+              "domainId": "algorithms",
+              "id": "frontend-graph-engine"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "algorithms"
+            }
+          ],
+          "acceptanceEvidence": []
         }
       ]
     }

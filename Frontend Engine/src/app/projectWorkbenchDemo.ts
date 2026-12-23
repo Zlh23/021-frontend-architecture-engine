@@ -9,27 +9,27 @@ type ProjectWorkbenchDemo = {
 };
 
 const nodeSpecs = [
-  { id: "project-data", label: "Project Data", color: "#8dd3c7", declaredPorts: [{ id: "project-data:unconnected-api", label: "Unconnected API" }] },
-  { id: "project-validation", label: "Validation", color: "#fb8072" },
-  { id: "workspace", label: "Workspace", color: "#ffffb3" },
-  { id: "project-agent", label: "Project Agent", color: "#bc80bd" },
-  { id: "test-index", label: "Test Index", color: "#80b1d3" },
-  { id: "frontend", label: "Frontend", color: "#bebada" },
-  { id: "test-runner", label: "Test Runner", color: "#fdb462" },
+  { id: "project-data", label: "项目数据", color: "#8dd3c7", declaredPorts: [{ id: "project-data:unconnected-api", label: "未连接 API" }] },
+  { id: "project-validation", label: "项目校验", color: "#fb8072" },
+  { id: "workspace", label: "工作区", color: "#ffffb3" },
+  { id: "project-agent", label: "项目代理", color: "#bc80bd" },
+  { id: "test-index", label: "测试索引", color: "#80b1d3" },
+  { id: "frontend", label: "前端", color: "#bebada" },
+  { id: "test-runner", label: "测试运行器", color: "#fdb462" },
 ];
 
 const edgeSpecs = [
-  ["snapshot-workspace", "project-data", "workspace", "Snapshot"],
-  ["context-agent", "project-data", "project-agent", "Task"],
-  ["roadmap-index", "project-data", "test-index", "Roadmap"],
-  ["report-workspace", "project-validation", "workspace", "Report"],
-  ["history-index", "project-validation", "test-index", "History"],
-  ["workspace-view", "workspace", "frontend", "Workspace"],
-  ["agent-conversation", "project-agent", "frontend", "Conversation"],
-  ["agent-run", "project-agent", "test-runner", "Run"],
-  ["index-selection", "test-index", "test-runner", "Select"],
-  ["workspace-test-control", "workspace", "test-runner", "Control"],
-  ["agent-status", "project-agent", "test-runner", "Agent"],
+  ["snapshot-workspace", "project-data", "workspace", "项目快照"],
+  ["context-agent", "project-data", "project-agent", "任务上下文"],
+  ["roadmap-index", "project-data", "test-index", "路线图"],
+  ["report-workspace", "project-validation", "workspace", "测试报告"],
+  ["history-index", "project-validation", "test-index", "测试历史"],
+  ["workspace-view", "workspace", "frontend", "工作区界面"],
+  ["agent-conversation", "project-agent", "frontend", "对话"],
+  ["agent-run", "project-agent", "test-runner", "执行测试"],
+  ["index-selection", "test-index", "test-runner", "选择测试"],
+  ["workspace-test-control", "workspace", "test-runner", "控制测试"],
+  ["agent-status", "project-agent", "test-runner", "代理状态"],
 ] as const;
 
 function createGraph(): FreePortGraph {
@@ -39,7 +39,7 @@ function createGraph(): FreePortGraph {
   const edges = edgeSpecs.map(([id, source, target, label]) => {
     const sourcePortId = `${id}:source-port`, targetPortId = `${id}:${target}:target-port`;
     labels[sourcePortId] = label;
-    labels[targetPortId] = `${nodeSpecs.find(node => node.id === target)!.label} Interface`;
+    labels[targetPortId] = `${nodeSpecs.find(node => node.id === target)!.label} 接口`;
     outgoing.set(source, [...(outgoing.get(source) ?? []), sourcePortId]);
     incoming.set(target, [...(incoming.get(target) ?? []), targetPortId]);
     return { id, label, sourcePortId, targetPortId };
@@ -57,8 +57,8 @@ function createGraph(): FreePortGraph {
 
 export const projectWorkbenchDemo: ProjectWorkbenchDemo = {
   id: "project-workbench",
-  title: "Project workbench",
-  topology: "Shared data, agent, workspace, and test services",
+  title: "项目工作台",
+  topology: "共享项目数据、代理、工作区与测试服务",
   nodes: nodeSpecs.map(({ id, label, color }) => ({ id, label, color })),
   graph: createGraph(),
 };

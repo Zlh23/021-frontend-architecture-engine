@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { CapabilityNavigation } from "./CapabilityNavigation";
 
 export const metadata: Metadata = {
   title: "021 Frontend Architecture Engine",
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body><CapabilityNavigation />{children}</body>
     </html>
   );
 }

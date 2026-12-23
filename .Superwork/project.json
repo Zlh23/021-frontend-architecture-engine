@@ -3,7 +3,7 @@
   "id": "021-frontend-architecture-engine",
   "name": "021 Frontend Architecture Engine",
   "purposeMarkdown": "021 提供可嵌入 Next.js 项目的可复用前端组件与基础结构，帮助项目快速搭建界面，并保留按需定制和扩展的自由。",
-  "startupInstructionsMarkdown": "进入 `Frontend Engine/`，运行 `npm run dev`，然后打开终端显示的本地地址。Algorithm B 纯前端验证页位于 `/algorithm-b-frontend`，直接在浏览器中运行 B 的 Worker、WebGL2 候选评分和精确路由，不需要布局后端。首页仍是组件演示工作台。",
+  "startupInstructionsMarkdown": "进入 `Frontend Engine/`，运行 `npm run dev`，然后打开终端显示的本地地址。根路径 `/` 会进入 `/style-showcase` 的公开 API 目录；左侧每个空间对应一个包导出的 API 或 CSS 资源，右侧提供用途、调用方式、限制与真实示例。GraphCanvas 和 FreePortGraphCanvas 的内部链接展开布局算法、Worker 诊断、ModuCut 和分叉示例，这些不作为并列目录项。组件包 API 细节见 `Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui/USAGE.md`。",
   "environmentIds": [
     "frontend-engine"
   ],
@@ -93,5 +93,17 @@
       }
     ],
     "callbackRelations": []
-  }
+  },
+  "workflows": [
+    {
+      "id": "browse-capability-showcase",
+      "title": "浏览公开 API 目录",
+      "descriptionMarkdown": "## 适用场景\n查找或展示 021 前端控件包中的公开 API，了解某个 API 的用途、调用方式、适用边界和可运行示例。\n\n## 前置条件\nNode.js 与 `Frontend Engine/` 中的 npm 依赖已安装。\n\n## 操作步骤\n1. 进入 `Frontend Engine/`，运行 `npm run dev` 并打开本地地址；`/` 会进入 `/style-showcase`。\n2. 在左侧按 API 名称选择单一 API 空间。每个目录项对应一个公开 API 或公开 CSS 资源；右侧显示用途、调用入口、限制和实际示例。\n3. 按 API 的操作方式试用示例。WorkspaceLayout、ResizableSplit 和 Splitter 分别按其 API 边界展示；Tabs、SelectMenu 和 ScrollFadeViewport 各自呈现对应交互。\n4. 打开 GraphCanvas 或 FreePortGraphCanvas API 后，使用页面内部的关系图示例和链接查看布局算法、Worker 结果、ModuCut 诊断与分叉路径。这些是关系图 API 内部内容，不列为全局目录项。\n5. 在 Theme CSS API 页面复制或下载主题 CSS，并查看透明滚动条资源的导入路径。\n6. 若示例失败，检查启动终端和页面错误；运行 `npm test` 与 `npm run typecheck`。Graph Layout Client 执行需要浏览器 Worker；Algorithm B 重新计算还需要 Node 布局后端。\n\n## 完成标准\n前台目录只按 API 分类；每个 API 都说明用途与调用方式；图算法和诊断留在关系图 API 内部；示例成功或错误状态清楚。"
+    },
+    {
+      "id": "consume-ui-package",
+      "title": "引入控件包与统一主题",
+      "descriptionMarkdown": "## 适用场景\n在消费项目中接入 `@021/frontend-engine-ui`、采用统一主题，或排查组件与样式资源没有生效时使用。\n\n## 前置条件\n消费项目使用 React 19 或更新版本。源码集成时，021 checkout 已添加为 Git submodule；包由 npm workspace 提供。\n\n## 接入 API\n1. 将 021 仓库放在消费项目稳定的子模块路径，例如 `vendor/021-frontend-architecture-engine`。\n2. 在消费项目 `package.json` 的 `workspaces` 加入 `vendor/021-frontend-architecture-engine/Frontend Engine/src/ArchitectureEngine/packages/*`，并在 `dependencies` 声明 `\"@021/frontend-engine-ui\": \"0.1.0\"`；运行 `npm install`。\n3. 在 Next.js App Router 项目中，若 bundler 没有自动转译 workspace package，把 `@021/frontend-engine-ui` 加到 `transpilePackages`。\n4. 在 `/style-showcase` 的 API 目录选择具体 API，查看该 API 的调用方式和适用边界。按需导入 WorkspaceLayout、ResizableSplit、Splitter、Tabs、SelectMenu、ScrollFadeViewport、GraphCanvas、FreePortGraphCanvas 或 `createGraphLayoutClient`。\n5. 多区域工作区用嵌套 WorkspaceLayout 定义区域并由布局树管理分隔条；双区域布局用 ResizableSplit；Splitter 只提供分隔条原语，需要宿主连接尺寸逻辑。各 API 的完整 props 与类型见 `Frontend Engine/src/ArchitectureEngine/packages/frontend-engine-ui/USAGE.md`。\n6. 在项目根样式文件导入一次 `@021/frontend-engine-ui/transparent-scrollbars.css`。在 API 目录的 Theme CSS 项复制或下载统一主题文件，再从根样式导入。\n\n## 使用主题\n1. 把统一主题放进消费项目样式目录并在根样式入口导入；`:root` 变量由控件继承，区域 class 可以覆盖变量。\n2. `--ui-*` 是消费项目共享令牌；控件用支持的 `--fe-*` 变量或公开 class hook 定制。滚动轨道透明、滑块透明度独立。ScrollFadeViewport 渐隐的起点使用局部表面色，终点为透明。\n3. GraphCanvas 支持 `--fe-graph-*` 和 class/style。FreePortGraphCanvas 使用固定视觉样式，不读取主题变量。\n\n## 验证与故障处理\n1. 运行消费项目类型检查和组件测试；021 源仓库运行 `cd \"Frontend Engine\" && npm run typecheck && npm test`。\n2. 在宿主页面实际操作对应 API。工作区分栏检查拖动和键盘；SelectMenu 检查定位、Escape 和焦点；Tabs 检查切换；ScrollFadeViewport 检查滚动。\n3. 样式未生效时检查根样式导入顺序及 API 是否支持该变量。包无法编译时检查 workspaces 路径、包版本和 `transpilePackages`。FreePortGraphCanvas 的固定视觉不能用 CSS 主题覆盖。\n\n## 完成标准\n目标 API 在消费项目中可导入并按其文档工作；支持的主题正确应用；鼠标、键盘、菜单、标签、滚动或图画布行为按 API 的实际能力验收。"
+    }
+  ]
 }

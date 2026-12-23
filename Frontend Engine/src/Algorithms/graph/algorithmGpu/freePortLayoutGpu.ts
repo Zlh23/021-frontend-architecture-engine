@@ -85,14 +85,20 @@ function footprint(c:Candidate,spacing:number):{width:number;height:number;area:
  const width=Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))+2*spacing,height=Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))+2*spacing;
  return{width,height,area:width*height,ratioError:Math.abs(width/Math.max(1,height)-2)};
 }
+export function compactnessCost(width:number,height:number,area=width*height):number{
+ // Keep viewport overflow and total footprint in balance. A raw pixel-height
+ // penalty made a very wide single row win even when a two-row arrangement
+ // used less canvas area and fit the viewport substantially better.
+ return viewportCost(width,height)+0.8*area/(720*360)+0.08*height/360;
+}
 function objective(c:Candidate,spacing:number):number{
  const f=footprint(c,spacing);
  // One crossing trades against 15% of a viewport dimension at full scale.
  // Crossing count is a hard ordering objective for feasible layouts: no amount
  // of footprint savings should make the solver keep a known avoidable
- // intersection. Height is the dominant geometric cost because tall DAGs were
- // previously preserved by the much weaker 10/360 linear term.
- return c.crossings*1_000_000+viewportCost(f.width,f.height)+0.12*f.area/(720*360)+360*f.height/360
+ // intersection. Footprint and viewport fit decide between feasible shapes;
+ // height only acts as a light tie-breaker so a flat row cannot dominate.
+ return c.crossings*1_000_000+compactnessCost(f.width,f.height,f.area)
    +(c.length+52*c.bends)/100000;
 }
 function rank(c:Candidate,spacing:number):number{return !(c.hard.ok&&c.routesClearOfNodes)?1e12+c.crossings*1e9+(c.hard.pairwiseClear?0:1e8)+(c.routesClearOfNodes?0:1e7)+(c.hard.laneClean?0:1e6):objective(c,spacing);}

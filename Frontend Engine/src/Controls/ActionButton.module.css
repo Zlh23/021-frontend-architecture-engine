@@ -1,0 +1,6 @@
+.button { display:inline-flex; min-height:36px; align-items:center; justify-content:center; gap:7px; padding:0 13px; border:1px solid var(--fe-action-border,#c9c6be); border-radius:5px; background:var(--fe-action-background,#fffefa); color:var(--fe-action-color,#292a27); font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.button:hover:not(:disabled) { border-color:var(--fe-action-hover-border,#a85f45); color:var(--fe-action-hover-color,#a85f45); }
+.button:focus-visible { outline:2px solid var(--fe-focus-color,#a85f45); outline-offset:2px; }
+.button:disabled { opacity:.48; cursor:not-allowed; }
+.primary { border-color:var(--fe-action-primary-border,#a85f45); background:var(--fe-action-primary-background,#a85f45); color:var(--fe-action-primary-color,#fffefa); }
+.primary:hover:not(:disabled) { background:var(--fe-action-primary-hover,#874b37); color:var(--fe-action-primary-color,#fffefa); }

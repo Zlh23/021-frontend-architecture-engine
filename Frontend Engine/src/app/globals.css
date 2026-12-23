@@ -1,8 +1,26 @@
+@import "@021/frontend-engine-ui/transparent-scrollbars.css";
+
 :root {
-  color-scheme: dark;
-  background: #10171d;
-  color: #e3ebf0;
-  font-family: Arial, Helvetica, sans-serif;
+  color-scheme: light;
+  background: var(--ui-canvas, #f3f1ec);
+  color: var(--ui-text, #292a27);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  --ui-canvas: #f3f1ec; --ui-surface: #fbfaf7; --ui-surface-raised: #fffefa; --ui-surface-recessed: #eeece6;
+  --ui-text: #292a27; --ui-text-muted: #696b65; --ui-border: #dedbd3; --ui-border-strong: #c9c6be;
+  --ui-accent: #a85f45; --ui-accent-subtle: #f3e9e3; --ui-success: #557c63; --ui-warning: #a77335; --ui-danger: #ad5148;
+  --ui-space-1: 4px; --ui-space-2: 8px; --ui-space-3: 12px; --ui-space-4: 16px; --ui-space-6: 24px; --ui-space-8: 32px; --ui-space-12: 48px;
+  --ui-radius-sm: 4px; --ui-radius-md: 8px; --ui-radius-lg: 12px; --ui-radius-pill: 999px;
+  --ui-shadow-panel: 0 1px 2px rgba(28,29,26,.05), 0 12px 28px rgba(28,29,26,.06);
+  --ui-scroll-track-opacity: 0; --ui-scroll-thumb-opacity: .38; --ui-scroll-thumb-hover-opacity: .62; --ui-scroll-thumb-active-opacity: .82;
+  --fe-graph-background: #fffefa; --fe-graph-border: 1px solid #dedbd3; --fe-graph-edge-color: #4b504a; --fe-graph-edge-width: 2.25; --fe-graph-color: #292a27;
+  --fe-tabs-border: #dedbd3; --fe-tab-hover-background: #f3e9e3; --fe-tab-hover-color: #292a27; --fe-tab-active-background: #fbfaf7; --fe-tab-active-color: #292a27; --fe-tab-color: #696b65; --fe-focus-color: #a85f45;
+  --fe-select-border: #c9c6be; --fe-select-active-border: #a85f45; --fe-select-chevron: #696b65; --fe-select-background: #fffefa; --fe-select-menu-background: #fffefa; --fe-select-option-active: #f3e9e3; --fe-select-color: #292a27; --fe-select-description: #696b65;
+  --fe-card-border: #d8d5cc; --fe-card-accent: #9ca6aa; --fe-card-selected-border: #c9a897; --fe-card-selected-accent: #a85f45; --fe-card-selected-background: #f3e9e3; --fe-card-color: #292a27; --fe-card-muted: #696b65;
+  --fe-detail-border: #d8d5cc; --fe-detail-background: #fffefa; --fe-detail-color: #292a27; --fe-detail-muted: #696b65;
+  --fe-disclosure-border: #d8d5cc; --fe-disclosure-color: #292a27; --fe-disclosure-muted: #696b65;
+  --fe-action-border: #c9c6be; --fe-action-background: #fffefa; --fe-action-color: #292a27; --fe-action-hover-border: #a85f45; --fe-action-primary-background: #a85f45; --fe-action-primary-hover: #874b37; --fe-action-primary-color: #fffefa;
+  --fe-splitter-line-color: #dedbd3; --fe-splitter-active-color: #a85f45; --fe-splitter-focus-color: #a85f45; --fe-splitter-grip-color: #696b65; --fe-splitter-grip-opacity: .38;
+  --fe-fade-background: #fbfaf7; --fe-select-shadow: var(--ui-shadow-panel);
   --color-distribution-1: #8dd3c7;
   --color-distribution-2: #ffffb3;
   --color-distribution-3: #bebada;
@@ -29,10 +47,11 @@ body {
 
 body {
   min-height: 100%;
+  padding-top: 60px;
   display: flex;
   flex-direction: column;
   color: inherit;
-  background: inherit;
+  background: var(--ui-canvas);
   font-family: inherit;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

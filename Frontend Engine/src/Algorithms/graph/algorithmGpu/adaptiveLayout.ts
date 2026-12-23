@@ -101,7 +101,16 @@ export function* sequenceSeeds(graph: FreePortRoutedGraph, spacing: number, base
   const sources=order.filter(id=>degree.get(id)!>=0), sinks=order.filter(id=>degree.get(id)!<0);
   const degreeFirst=[...sources,...sinks],degreeSecond=[...sinks,...sources];
   if(!seen.has(JSON.stringify(degreeSecond))){seen.add(JSON.stringify(degreeSecond));yield decode(graph,degreeFirst,degreeSecond,spacing,base);}
-  for (let width = 1; width <= order.length; width++) {
+  // Visit the aspect-ratio-matched band counts first. The old ascending order
+  // spent the bounded structural search on one-column stacks before it ever
+  // reached the broad layouts near the target 2:1 canvas shape.
+  const meanWidth = order.reduce((sum, id) => sum + nodeById.get(id)!.width, 0) / Math.max(1, order.length);
+  const meanHeight = order.reduce((sum, id) => sum + layoutNodeHeight(nodeById.get(id)!), 0) / Math.max(1, order.length);
+  const targetWidth = Math.sqrt(order.length * 2 * meanHeight / Math.max(1, meanWidth));
+  const widths = Array.from({ length: order.length }, (_, index) => index + 1)
+    .sort((a, b) => Math.abs(a / Math.ceil(order.length / a) - targetWidth / Math.ceil(order.length / targetWidth))
+      - Math.abs(b / Math.ceil(order.length / b) - targetWidth / Math.ceil(order.length / targetWidth)) || a - b);
+  for (const width of widths) {
     const second: string[] = [];
     for (let i = 0; i < order.length; i += width) second.unshift(...order.slice(i, i + width));
     const key = JSON.stringify(second);

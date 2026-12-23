@@ -1,6 +1,6 @@
 /* Opt-in, browser-native scrollbar styling for hosts that want transparent tracks. */
 * {
-  scrollbar-color: rgba(142, 154, 167, 0.48) transparent;
+  scrollbar-color: rgba(105, 107, 101, var(--ui-scroll-thumb-opacity, .38)) transparent;
   scrollbar-width: thin;
 }
 
@@ -19,16 +19,16 @@
   min-height: 24px;
   border: 3px solid transparent;
   border-radius: 999px;
-  background: rgba(142, 154, 167, 0.4);
+  background: rgba(105, 107, 101, var(--ui-scroll-thumb-opacity, .38));
   background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(174, 187, 201, 0.68);
+  background: rgba(105, 107, 101, var(--ui-scroll-thumb-hover-opacity, .62));
   background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:active {
-  background: rgba(204, 216, 228, 0.82);
+  background: rgba(105, 107, 101, var(--ui-scroll-thumb-active-opacity, .82));
   background-clip: content-box;
 }

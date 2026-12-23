@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildAlgorithmBExamples, algorithmBExampleSearch } from "../src/app/algorithmBExamples.shared.mjs";
 import { measureFreePortNodeSize } from "../src/Algorithms/graph/freePortCore/freePortNodeSize.mjs";
-import { layoutFreePortGraphGpu } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
+import { compactnessCost, layoutFreePortGraphGpu } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutGpu.ts";
 import { scoreFreePortCandidatesOnNode } from "../src/Algorithms/graph/algorithmGpu/freePortLayoutNodeScorer.ts";
 import { topologyPlacements } from "../src/Algorithms/graph/algorithmGpu/topologySearch.ts";
 
@@ -98,6 +98,35 @@ test("sequence pairs span rows and columns on both ModuCut inputs", async () => 
       }
     }
   }
+});
+
+test("sequence seeds expose a viewport-fitting band layout before the bounded search fills with tall stacks", async () => {
+  const { sequenceSeeds } = await import("../src/Algorithms/graph/algorithmGpu/adaptiveLayout.ts");
+  const { resolveFreePortGraph } = await import("../src/Algorithms/graph/freePortCore/freePortGraph.ts");
+  const { viewportCost } = await import("../src/Algorithms/graph/algorithmGpu/structuralSearch.ts");
+  const graph = resolveFreePortGraph({
+    nodes: Array.from({ length: 16 }, (_, i) => ({ id: `node-${i}`, width: 160, height: 72, groups: [] })),
+    edges: [],
+  });
+  const seeds = [...sequenceSeeds(graph, 18)].slice(0, 12);
+  const footprint = positions => {
+    const boxes = graph.nodes.map(node => ({ x: positions[node.id].x - node.width / 2,
+      y: positions[node.id].y - node.height / 2, width: node.width, height: node.height }));
+    const width = Math.max(...boxes.map(box => box.x + box.width)) - Math.min(...boxes.map(box => box.x));
+    const height = Math.max(...boxes.map(box => box.y + box.height)) - Math.min(...boxes.map(box => box.y));
+    return { width, height };
+  };
+  assert.ok(seeds.length >= 12);
+  const initialCost = (() => { const box = footprint(seeds[0]); return viewportCost(box.width, box.height); })();
+  assert.ok(Math.min(...seeds.slice(1).map(positions => {
+    const box = footprint(positions); return viewportCost(box.width, box.height);
+  })) < initialCost * 0.5,
+  "the bounded structural search must see a balanced band candidate with much lower canvas overflow than the initial vertical stack");
+});
+
+test("compactness ranking favors a smaller two-row footprint over an oversized flat row", () => {
+  assert.ok(compactnessCost(2500, 300, 750_000) > compactnessCost(1300, 500, 650_000),
+    "a taller arrangement with lower area and viewport overflow should outrank the flat row");
 });
 
 test("incremental routing invalidates moved endpoints and keeps independent lanes", async () => {

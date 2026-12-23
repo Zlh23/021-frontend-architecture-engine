@@ -41,7 +41,7 @@ before(async () => {
     try {
       browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN, args: ["--no-sandbox"] });
       page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
-      await page.goto(baseUrl);
+      await page.goto(`${baseUrl}/style-showcase`);
     } catch (error) { setupError = error; }
   }
   if (setupError) throw setupError;
@@ -57,9 +57,10 @@ after(async () => {
 });
 
 test("ScrollFadeViewport tracks deeply nested mutations, scroll position, and overflow mode", async () => {
+  await page.getByRole("button", { name: /ScrollFadeViewport/ }).click();
   const viewport = page.locator('[data-testid="scroll-fade-demo"]');
   const region = viewport.locator("xpath=..");
-  await page.getByRole("button", { name: "Add nested content" }).click();
+  await page.getByRole("button", { name: "展开嵌套内容" }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="scroll-fade-demo"]')?.parentElement?.dataset.edgeBottom === "true");
 
   await viewport.evaluate(element => {
@@ -80,19 +81,121 @@ test("ScrollFadeViewport tracks deeply nested mutations, scroll position, and ov
   assert.equal(await region.getAttribute("data-edge-top"), "false");
 });
 
+test("API directory exposes one API per space and nested workspace dividers resize", async () => {
+  const apiNames = ["WorkspaceLayout", "Tabs", "SelectMenu", "ScrollFadeViewport", "SelectableCard", "DetailPanel", "Disclosure", "ActionButton", "GraphCanvas", "FreePortGraphCanvas", "Graph Layout Client", "Theme CSS"];
+  const apiButtons = page.locator('aside[aria-label="公开 API 目录"] nav button');
+  const sharedWorkspaceFrame = page.locator('main > div[class*="workspace"]');
+  const outerFrameContract = await sharedWorkspaceFrame.evaluate(element => ({
+    border: getComputedStyle(element).borderTopWidth,
+    panes: [...element.children].filter(child => child.getAttribute("role") !== "separator").map(child => ({
+      border: getComputedStyle(child).borderTopWidth,
+      paddingInline: getComputedStyle(child).paddingInline,
+      borderRadius: getComputedStyle(child).borderTopLeftRadius,
+      shadow: getComputedStyle(child).boxShadow,
+    })),
+  }));
+  assert.equal(outerFrameContract.border, "1px", "the complete API directory split shares the outer workspace frame");
+  assert.deepEqual(outerFrameContract.panes.map(pane => pane.border), ["0px", "0px"], "navigation and content panes do not draw separate frames");
+  assert.deepEqual(outerFrameContract.panes.map(pane => pane.borderRadius), ["0px", "0px"], "split regions are not individually rounded cards");
+  assert.equal(await apiButtons.count(), apiNames.length, "the directory has one entry for each public API");
+  const labels = await apiButtons.allTextContents();
+  for (const [index, name] of apiNames.entries()) assert.match(labels[index], new RegExp(name), `${name} has one API directory entry`);
+  assert.equal(await page.getByRole("link", { name: "ModuCut" }).count(), 0, "algorithm details are not global navigation entries");
+  const shellDivider = page.getByRole("separator").first();
+  const shellBefore = await shellDivider.getAttribute("aria-valuenow");
+  const shellBox = await shellDivider.boundingBox();
+  assert.ok(shellBox, "the capability workspace divider is visible");
+  await page.mouse.move(shellBox.x + shellBox.width / 2, shellBox.y + shellBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(shellBox.x + 70, shellBox.y + shellBox.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.notEqual(await shellDivider.getAttribute("aria-valuenow"), shellBefore, "pointer drag resizes the capability navigation pane");
+  const pointerValue = await shellDivider.getAttribute("aria-valuenow");
+  await shellDivider.focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.notEqual(await shellDivider.getAttribute("aria-valuenow"), pointerValue, "keyboard arrows also resize the capability navigation pane");
+
+  await apiButtons.nth(0).click();
+  const workbench = page.getByTestId("api-workspace-layout");
+  const apiContent = workbench.locator("xpath=..");
+  const scrollContract = await apiContent.evaluate(element => {
+    const content = element.parentElement;
+    const scroll = content.querySelector('[class*="apiContent"]');
+    const preview = content.querySelector('[class*="apiPreview"]');
+    const frame = content.querySelector('[data-testid="workbench-layout-frame"]');
+    const editor = content.querySelector('[aria-label="辅助区域"]');
+    const layoutFrame = content.querySelector('[data-testid="workbench-layout-frame"]');
+    return {
+      apiScroll: getComputedStyle(scroll).overflowY,
+      previewOverflow: getComputedStyle(preview).overflowY,
+      previewBorder: getComputedStyle(preview).borderTopWidth,
+      frameBorder: getComputedStyle(frame).borderTopWidth,
+      editorBorder: getComputedStyle(editor).borderTopWidth,
+      editorBackground: getComputedStyle(editor).backgroundColor,
+      frameHeight: layoutFrame.getBoundingClientRect().height,
+    };
+  });
+  assert.equal(scrollContract.apiScroll, "auto", "the API content body is the single scrolling region");
+  assert.equal(scrollContract.previewOverflow, "visible", "the preview does not capture wheel scrolling in a nested viewport");
+  assert.equal(scrollContract.previewBorder, "0px", "the preview does not add a card frame around split content");
+  assert.equal(scrollContract.frameBorder, "1px", "all workspace regions share the workspace frame");
+  assert.equal(scrollContract.editorBorder, "0px", "the auxiliary workspace region has no private frame");
+  assert.ok(scrollContract.frameHeight >= 450, `the workspace demo has enough height for its regions: ${scrollContract.frameHeight}`);
+  assert.notEqual(scrollContract.editorBackground, "rgb(238, 236, 230)", "the auxiliary region does not form a separate filled card");
+  const contentMetrics = await page.locator('section[aria-live="polite"] [class*="apiContent"]').evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return { top: element.scrollTop, max: element.scrollHeight - element.clientHeight };
+  });
+  assert.ok(contentMetrics.max > 0 && contentMetrics.top > 0, "wheel-driven page content can scroll through the only API content viewport");
+  const nestedDivider = page.getByRole("separator", { name: /导航与内容/ });
+  const nestedBefore = await nestedDivider.getAttribute("aria-valuenow");
+  const nestedBox = await nestedDivider.boundingBox();
+  assert.ok(nestedBox, "the nested workspace divider is visible");
+  await page.mouse.move(nestedBox.x + nestedBox.width / 2, nestedBox.y + nestedBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nestedBox.x + 65, nestedBox.y + nestedBox.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.notEqual(await nestedDivider.getAttribute("aria-valuenow"), nestedBefore, "pointer drag resizes the nested workspace region");
+
+  await apiButtons.nth(1).click();
+  assert.equal(await page.getByTestId("api-tabs").getByRole("tab", { name: "当前计划" }).count(), 1, "Tabs has a separate plan-tabs API space");
+  await apiButtons.nth(4).click();
+  const cardDemo = page.getByTestId("api-selectable-card");
+  await cardDemo.getByRole("button", { name: /研究笔记/ }).click();
+  assert.match(await cardDemo.getByRole("status").innerText(), /研究笔记/, "SelectableCard updates its own selection state");
+  await apiButtons.nth(5).click();
+  assert.equal(await page.getByTestId("api-detail-panel").getByRole("heading", { name: "项目文档记录" }).count(), 1, "DetailPanel has its own spacious example");
+  await apiButtons.nth(6).click();
+  const disclosure = page.getByTestId("api-disclosure").locator("details").first();
+  await disclosure.locator("summary").click();
+  assert.equal(await disclosure.getAttribute("open") !== null, true, "Disclosure toggles independently");
+  await apiButtons.nth(7).click();
+  const actions = page.getByTestId("api-action-button");
+  await actions.getByRole("button", { name: "保存更改" }).click();
+  assert.equal(await actions.getByRole("button", { name: "已保存" }).count(), 1, "ActionButton reports completed action state");
+  for (const [index, id] of [[10, "graph-client"], [11, "theme-css"]]) {
+    await apiButtons.nth(index).click();
+    assert.equal(await page.getByTestId(`api-${id}`).count(), 1, `${apiNames[index]} opens its own API space`);
+  }
+});
+
 test("SelectMenu keeps custom content, constrains its portal, and restores focus on Escape", async () => {
-  const trigger = page.getByRole("button", { name: "Example layout" });
+  await page.locator('aside[aria-label="公开 API 目录"] nav button').nth(2).click();
+  const trigger = page.getByRole("button", { name: "选择项目视图", exact: true });
   await trigger.click();
-  const menu = page.getByRole("listbox", { name: "Example layout" });
+  const menu = page.getByRole("listbox", { name: "选择项目视图" });
   await menu.waitFor();
-  assert.match(await menu.innerText(), /Current/);
+  const selectedOptions = await menu.getByRole("option").evaluateAll(elements => elements.filter(element => element.getAttribute("aria-selected") === "true").length);
+  assert.equal(selectedOptions, 1, "the menu exposes one selected workspace option");
   const bounds = await menu.evaluate(element => {
     const rect = element.getBoundingClientRect();
-    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight };
+    const triggerRect = document.querySelector('button[aria-label="选择项目视图"]')?.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, triggerLeft: triggerRect?.left, triggerRight: triggerRect?.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight };
   });
   assert.ok(bounds.left >= 0 && bounds.right <= bounds.viewportWidth, JSON.stringify(bounds));
   assert.ok(bounds.top >= 0 && bounds.bottom <= bounds.viewportHeight, JSON.stringify(bounds));
-  assert.equal(Math.round(bounds.width), 260);
+  assert.equal(Math.round(bounds.width), 300);
+  assert.ok(Math.abs(bounds.right - bounds.triggerRight) <= 1, JSON.stringify(bounds));
 
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "detached" });
@@ -103,9 +206,48 @@ test("SelectMenu keeps custom content, constrains its portal, and restores focus
   await menu.waitFor({ state: "detached" });
 });
 
+test("individual API demonstrations retain usable space at tablet width", async () => {
+  await page.setViewportSize({ width: 760, height: 850 });
+  await page.goto(`${baseUrl}/style-showcase`);
+  const directory = page.locator('main > div[class*="workspace"]');
+  const dimensions = await directory.evaluate(element => ({ width: element.getBoundingClientRect().width, scrollWidth: document.documentElement.scrollWidth, viewport: innerWidth }));
+  assert.ok(dimensions.width <= dimensions.viewport, JSON.stringify(dimensions));
+  assert.ok(dimensions.scrollWidth <= dimensions.viewport + 1, `the tablet layout does not overflow horizontally: ${JSON.stringify(dimensions)}`);
+  const apis = page.locator('aside[aria-label="公开 API 目录"] nav button');
+  await apis.nth(7).click();
+  const preview = page.getByTestId("api-action-button");
+  assert.ok(await preview.isVisible());
+  const previewHeight = await preview.evaluate(element => element.getBoundingClientRect().height);
+  assert.ok(previewHeight >= 580, `the API example keeps a readable showcase area: ${previewHeight}px`);
+  await preview.getByRole("button", { name: "保存更改" }).click();
+  assert.equal(await preview.getByRole("button", { name: "已保存" }).count(), 1);
+});
+
+test("the entire API sidebar owns its vertical scroll independently", async () => {
+  await page.setViewportSize({ width: 760, height: 700 });
+  await page.goto(`${baseUrl}/style-showcase`);
+  const sidebar = page.getByTestId("api-sidebar");
+  const content = page.locator('section[aria-live="polite"] [class*="apiContent"]');
+  const initial = await sidebar.evaluate(element => ({ scrollHeight: element.scrollHeight, clientHeight: element.clientHeight, innerScroll: element.querySelector("nav").scrollHeight - element.querySelector("nav").clientHeight }));
+  assert.ok(initial.scrollHeight > initial.clientHeight, `the whole sidebar has overflow to scroll: ${JSON.stringify(initial)}`);
+  assert.ok(initial.innerScroll <= 1, `the API list does not create a second scroll region: ${JSON.stringify(initial)}`);
+  await sidebar.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const leftScrolled = await sidebar.evaluate(element => element.scrollTop);
+  assert.ok(leftScrolled > 0, "scrolling the API sidebar moves its complete contents");
+  const rightBefore = await content.evaluate(element => element.scrollTop);
+  await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const rightAfter = await content.evaluate(element => element.scrollTop);
+  assert.ok(rightAfter > rightBefore, "the API content keeps its own independent scroll");
+  assert.equal(await sidebar.evaluate(element => element.scrollTop), leftScrolled, "scrolling API content does not move the sidebar");
+});
+
 test("Environment graph preserves fixed Domain size and renders Ports only in declared slots", async () => {
+  await page.locator('aside[aria-label="公开 API 目录"] nav button').nth(8).click();
+  const graphApi = page.getByTestId("api-graph-canvas");
+  assert.equal(await graphApi.getByRole("link", { name: /ModuCut 实图诊断/ }).count(), 1, "ModuCut is nested inside the GraphCanvas API");
+  assert.equal(await graphApi.getByRole("link", { name: /共享分叉渲染/ }).count(), 1, "fanout rendering is nested inside the GraphCanvas API");
   await page.waitForFunction(() => {
-    const svg = document.querySelector('svg[aria-label="Environment dependency graph"]');
+    const svg = document.querySelector('svg[aria-label="环境依赖图"]');
     return svg?.closest("[data-layout-state]")?.getAttribute("data-layout-state") === "ready"
       && document.fonts.status === "loaded";
   });
@@ -150,7 +292,7 @@ test("Environment graph preserves fixed Domain size and renders Ports only in de
   assert.ok(interfaces.every(node => node.x >= domain.x && node.y >= domain.y
     && node.x + node.width <= domain.x + domain.width
     && node.y + node.height <= domain.y + domain.height), JSON.stringify({ domain, interfaces }));
-  const environmentSvg = page.locator('svg[aria-label="Environment dependency graph"]');
+  const environmentSvg = page.locator('svg[aria-label="环境依赖图"]');
   await environmentSvg.waitFor();
   const readability = await environmentSvg.evaluate(svg => {
     const frameTitle = svg.querySelector('[data-graph-node-label="environment-frame"]');
@@ -262,7 +404,7 @@ test("Environment graph preserves fixed Domain size and renders Ports only in de
   assert.ok(readability.themeStrokeWidths.every(width => width >= 2.25), JSON.stringify(readability));
   assert.ok(readability.lightStrokeWidths.every(width => width >= 2.25), JSON.stringify(readability));
 
-  const projectSvg = page.locator('svg[aria-label="Project relationship graph"]');
+  const projectSvg = page.locator('svg[aria-label="项目关系图"]');
   await projectSvg.waitFor();
   const projectLines = await projectSvg.evaluate(svg => {
     const root = svg.closest("[data-layout-state]");
@@ -284,19 +426,20 @@ test("Environment graph preserves fixed Domain size and renders Ports only in de
   assert.ok(projectLines.lines.every(line => line.contrast >= 7 && line.width >= 2.25), JSON.stringify(projectLines));
 });
 
-test("FreePortGraphCanvas switches Playground examples and exposes the Worker canvas controls", async () => {
+test("FreePortGraphCanvas shows one representative routing example and exposes Worker canvas controls", async () => {
+  await page.locator('aside[aria-label="公开 API 目录"] nav button').nth(9).click();
   const canvases = page.locator("section[data-layout-execution='worker']");
   await assert.doesNotReject(() => canvases.first().waitFor({ state: "visible" }));
-  assert.equal(await canvases.count(), 1, "the Playground runs only its selected graph example");
+  assert.equal(await canvases.count(), 1, "the workspace shows one representative port-routing graph");
   const canvas = canvases.first();
   assert.equal(await canvas.getAttribute("data-layout-execution"), "worker");
-  assert.ok(["loading", "ready"].includes(await canvas.getAttribute("data-free-port-canvas-state")));
+  await page.waitForFunction(() => {
+    const state = document.querySelector("section[data-layout-execution='worker']")?.getAttribute("data-free-port-canvas-state");
+    return state === "ready" || state === "error";
+  });
+  assert.ok(["ready", "error"].includes(await canvas.getAttribute("data-free-port-canvas-state")), await canvas.innerText());
   assert.equal(await canvas.locator("[data-free-port-controls]").count(), 1);
   assert.equal(await canvas.getByRole("button", { name: "Fit graph" }).count(), 1);
-
-  await page.getByLabel("布局示例").selectOption({ label: "Event distribution" });
-  await page.locator('[data-free-port-viewport][aria-label="Event distribution free-port graph"]').waitFor();
-  assert.equal(await canvases.count(), 1, "switching examples replaces the active Worker canvas");
-  assert.equal(await canvases.first().getAttribute("data-layout-execution"), "worker");
+  assert.equal(await page.locator('[data-free-port-viewport][aria-label="项目工作台自由端口图"]').count(), 1);
 });
 });

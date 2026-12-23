@@ -19,6 +19,7 @@ export type SelectMenuProps = {
   menuClassName?: string;
   optionClassName?: string;
   menuWidth?: "trigger" | "content" | number;
+  menuAlign?: "start" | "end";
   menuMaxHeight?: number;
   viewportPadding?: number;
   menuGap?: number;
@@ -26,7 +27,7 @@ export type SelectMenuProps = {
   renderOption?: (option: SelectMenuOption, state: SelectMenuOptionState) => ReactNode;
 };
 
-export function SelectMenu({ options, value, defaultValue, onValueChange, placeholder = "Select an option", ariaLabel, className = "", triggerClassName = "", menuClassName = "", optionClassName = "", menuWidth = "content", menuMaxHeight = 320, viewportPadding = 12, menuGap = 5, renderTriggerContent, renderOption }: SelectMenuProps) {
+export function SelectMenu({ options, value, defaultValue, onValueChange, placeholder = "Select an option", ariaLabel, className = "", triggerClassName = "", menuClassName = "", optionClassName = "", menuWidth = "content", menuAlign = "start", menuMaxHeight = 320, viewportPadding = 12, menuGap = 5, renderTriggerContent, renderOption }: SelectMenuProps) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -51,7 +52,13 @@ export function SelectMenu({ options, value, defaultValue, onValueChange, placeh
       const availableWidth = Math.max(0, window.innerWidth - padding * 2);
       const preferredWidth = menuWidth === "trigger" ? rect.width : typeof menuWidth === "number" ? menuWidth : Math.max(rect.width, Math.min(420, availableWidth));
       const width = Math.min(availableWidth, Math.max(0, preferredWidth));
-      const left = Math.max(padding, Math.min(rect.left, window.innerWidth - width - padding));
+      const startLeft = rect.left;
+      const endLeft = rect.right - width;
+      const primaryLeft = menuAlign === "end" ? endLeft : startLeft;
+      const alternateLeft = menuAlign === "end" ? startLeft : endLeft;
+      const maxLeft = window.innerWidth - width - padding;
+      const fits = (left: number) => left >= padding && left <= maxLeft;
+      const left = fits(primaryLeft) ? primaryLeft : fits(alternateLeft) ? alternateLeft : Math.max(padding, Math.min(primaryLeft, maxLeft));
       const below = Math.max(0, window.innerHeight - rect.bottom - padding);
       const above = Math.max(0, rect.top - padding);
       const maxHeight = Math.min(Math.max(0, menuMaxHeight), Math.max(0, window.innerHeight - padding * 2), Math.max(below, above));
@@ -82,7 +89,7 @@ export function SelectMenu({ options, value, defaultValue, onValueChange, placeh
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [activeIndex, menuGap, menuMaxHeight, menuWidth, open, viewportPadding]);
+  }, [activeIndex, menuAlign, menuGap, menuMaxHeight, menuWidth, open, viewportPadding]);
 
   const choose = (next: string) => {
     if (value === undefined) setInternalValue(next);

@@ -2,19 +2,64 @@
 
 `@021/frontend-engine-ui` contains React building blocks for Next.js projects. Each component documents its supported extension points; `FreePortGraphCanvas` uses a fixed visual design and accepts node colors through graph data.
 
+The public API catalog at `/style-showcase` has one entry per public component or stylesheet export: `WorkspaceLayout`, `Tabs`, `SelectMenu`, `ScrollFadeViewport`, `SelectableCard`, `DetailPanel`, `Disclosure`, `ActionButton`, `GraphCanvas`, `FreePortGraphCanvas`, `Graph Layout Client`, and `Theme CSS`. Each entry has its own readable example space. Workspace layout is one Provider/Tree API. Graph algorithms, route diagnostics, ModuCut, and fan-out examples stay inside the graph API spaces because they describe those APIs' behavior.
+
 ## Transparent scrollbars
 
 Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host application's root stylesheet entry to apply the shared scrollbar appearance to native scroll containers. Scroll tracks and corners stay transparent; the thumb remains visible and gains contrast on hover and active drag. The browser continues to provide scrolling, pointer dragging, touchpad/touch, and keyboard behavior. The stylesheet is opt-in and does not change overflow or layout.
 
 ## Components
 
-- `ResizableSplit` lays out two regions side by side or vertically. `defaultSize` is the first region's initial share from `0` to `1`; `minFirst` and `minSecond` set minimum sizes in pixels. Pass `size` and `onSizeChange` when the parent owns the layout state. Pointer and keyboard resizing are supported.
-- `Splitter` exposes the accessible divider primitive for layouts owned by the host. Set `orientation="vertical"` for a column resize handle or `orientation="horizontal"` for a row resize handle, provide a `label`, and attach the host's pointer and keyboard handlers. Optional `valueNow`, `valueMin`, and `valueMax` expose adjustable separator state. Its line, focus, grip, and background use scoped `--fe-splitter-*` variables. `ResizableSplit` uses this same primitive internally.
+- `WorkspaceLayoutProvider` and `WorkspaceLayoutTree` are the public workspace layout API. The tree creates accessible, pointer-draggable and keyboard-adjustable dividers from one nested definition; the host renders named regions and can optionally persist the `{ splits }` state. There is no separate public divider or two-pane splitter API.
 - `Tabs` accepts an `items` list with an `id`, `label`, and `content`. Use `defaultValue` for internal state or `value` with `onValueChange` for parent-controlled state. Labels and panel content are React nodes.
+- `SelectableCard` is a semantic button with title, optional subtitle/description, and a `selected` state. Use `onClick` to update selection in the host; the component exposes the state through `aria-pressed` and `data-state`.
+- `DetailPanel` provides a header, optional eyebrow and action slot, body, and optional footer. The host supplies its data and any nested controls.
+- `Disclosure` wraps native expandable details. It accepts a React-node `title`, children, and an optional `defaultOpen`; each disclosure controls its own open state.
+- `ActionButton` is a styled native button. It supports primary/secondary variants and forwards standard button attributes, including `disabled`, event handlers, and accessible labels.
 - `ScrollFadeViewport` provides an independently scrolling viewport and shows top/bottom fades only when the viewport's computed `overflow-y` is `auto` or `scroll` and content overflows. It tracks scroll, window resize, viewport and descendant size changes, and nested content/text/attribute mutations. Its ref targets the scrolling `HTMLDivElement`; div attributes and `onScroll` are forwarded to it.
-- `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
+- `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuAlign="start"|"end"` aligns the matching trigger edge and switches edges when viewport space requires it. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
+
+## Build one usable workspace
+
+Use `WorkspaceLayoutProvider` and `WorkspaceLayoutTree` as the workbench structure. Define the navigation, editor, and activity regions in one nested split tree; the tree creates its accessible dividers between those regions. Put `Tabs`, `SelectMenu`, and `ScrollFadeViewport` inside the regions they serve. This makes separators part of the working layout and gives each control a place in the same workflow, instead of displaying isolated control cards. Persist the provider's `{ splits }` value in host storage and give every split a stable `id`.
+
+```tsx
+const activityLayout = {
+  id: "editor-activity", axis: "vertical", sizes: [.7, .3], minSizes: [320, 140],
+  cascade: true, labels: ["编辑器", "活动"],
+  children: [{ region: "editor" }, { region: "activity" }],
+};
+const workbench = {
+  id: "workbench", axis: "horizontal", sizes: [.24, .76], minSizes: [200, 500],
+  cascade: true, labels: ["导航", "工作区"],
+  children: [{ region: "navigation" }, { region: "workspace", layout: activityLayout }],
+};
+
+<WorkspaceLayoutProvider
+  definitions={workbench}
+  readPersistedLayout={() => JSON.parse(localStorage.getItem("workbench-layout") ?? "null")}
+  writePersistedLayout={value => localStorage.setItem("workbench-layout", JSON.stringify(value))}
+>
+  <WorkspaceLayoutTree definition={workbench} renderRegion={renderRegion} />
+</WorkspaceLayoutProvider>
+```
+
+In `renderRegion`, return the supplied nested tree for `workspace`, place a `Tabs` editor in `editor`, and put a scrolling activity/history view in `activity`. Keep enough height and width around the tree to satisfy its declared `minSizes`. The Provider and Tree own the divider mechanics so callers define regions and content instead of assembling low-level layout controls.
 
 The components that support styling expose scoped class hooks. For `ScrollFadeViewport`, `className` targets its wrapper, `viewportClassName` the scroll container, `contentClassName` the inner content, and `edgeClassName`/`topEdgeClassName`/`bottomEdgeClassName` the fade overlays. `--fe-fade-background` and `--fe-fade-size` configure the fade. `SelectMenu` exposes root, trigger, menu, and option class hooks; `renderTriggerContent(state)` and `renderOption(option, state)` customize inner presentation while the component retains button/listbox behavior. Trigger content state contains `selectedOption`, `placeholder`, and `open`. Option state (`SelectMenuOptionState`, also exported from the package root) contains `selected`, `active`, and `disabled`. Select border, radius, colors, focus ring, option highlight, description color, and menu shadow use scoped `--fe-*` variables. Menu width, max height, viewport padding, and trigger-to-menu gap use the props above. `FreePortGraphCanvas` does not accept class/style or CSS overrides. No global theme is required.
+
+## Apply the 021 theme export
+
+The live unified theme can be previewed and exported from `/style-showcase` → **主题变量**. Use **下载 CSS** to save `021-unified-theme.css`, or copy the displayed declarations into the host application's theme stylesheet. Import the transparent scrollbar stylesheet once from the host's root stylesheet, then include the downloaded theme:
+
+```css
+@import "@021/frontend-engine-ui/transparent-scrollbars.css";
+@import "./021-unified-theme.css";
+```
+
+The export defines `--ui-*` surface, text, accent, spacing, radius, shadow, and scrollbar opacity tokens plus the supported `--fe-*` variables for Tabs, SelectMenu, ScrollFadeViewport, GraphCanvas, SelectableCard, DetailPanel, Disclosure, and ActionButton. Keep it at the host's root to share the theme; define the same variables on a component wrapper to override them for that local subtree. Scrollbar track opacity remains `0` (transparent); thumb opacity is controlled separately by `--ui-scroll-thumb-opacity`, `--ui-scroll-thumb-hover-opacity`, and `--ui-scroll-thumb-active-opacity`. Fade color and opacity are separate: `--fe-fade-background` supplies the local surface and the fade gradient ends at `transparent`.
+
+`GraphCanvas` accepts the exported `--fe-graph-*` variables and also supports per-instance `className`, `svgClassName`, and `style`. `FreePortGraphCanvas` intentionally keeps its fixed visual treatment and does not read this theme export; it accepts graph data and selection callbacks. The export supplies UI tokens, not host data or a complete application shell.
 
 ```tsx
 import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
@@ -34,31 +79,13 @@ import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
   value={workspaceId}
   onValueChange={setWorkspaceId}
   menuWidth={260}
+  menuAlign="end"
   menuMaxHeight={320}
   menuClassName="workspace-menu"
 />
 ```
 
-Use `Splitter` when the host owns a more complex layout than one two-pane `ResizableSplit`. Importing the dedicated subpath avoids loading unrelated UI exports:
-
-```tsx
-import { Splitter } from "@021/frontend-engine-ui/splitter";
-
-<Splitter
-  orientation="vertical"
-  label="Resize media panel"
-  valueNow={mediaPanelWidth}
-  valueMin={180}
-  valueMax={480}
-  onPointerDown={beginResize}
-  onPointerMove={continueResize}
-  onPointerUp={finishResize}
-  onKeyDown={resizeFromKeyboard}
-  className="media-panel-splitter"
-/>
-```
-
-The sample page includes a nested-content toggle and a custom SelectMenu option renderer to show these extension points.
+The sample page gives every component a separate API entry and a readable demonstration area. The WorkspaceLayout example only demonstrates named regions, nested resizing, and saved proportions; selection cards, detail panels, disclosure, and action buttons are shown on their own pages. The menu example is aligned to the end edge like a right-side workbench toolbar.
 
 ## Relationship graph engine
 

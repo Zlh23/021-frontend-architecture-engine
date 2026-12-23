@@ -9,7 +9,10 @@ import styles from "./page.module.css";
 
 type Run = { exampleId: string; backend: BackendLayout };
 
-function SearchDetails({ report }: { report: BackendLayout["diagnostics"] }) {
+function SearchDetails({ report }: { report?: BackendLayout["diagnostics"] }) {
+  if (!report || !report.height || !report.tight || !report.operators || !report.blocked || !report.routerRejects || !report.seedCandidates || !report.remaining) {
+    return <section><h4>v28 联合搜索</h4><p>此布局缓存没有完整的当前版本搜索诊断；布局与几何验收结果仍可查看。</p></section>;
+  }
   const labels = { swap:"交换", insert:"插入", reverse:"反转", negotiate:"协商布线", compress:"联合压缩", portOrder:"共享接收端同时换序", portSide:"冲突端口换边", height:"关键高度链重排", routeConflict:"全图冲突重布" };
   return <section style={{overflowWrap:"anywhere",lineHeight:1.7}}>
     <h4>v28 联合搜索</h4>
@@ -41,15 +44,15 @@ function Metrics({ result, elapsed, elapsedLabel, workMeta, showGpu = false }: {
     {elapsedLabel || elapsed !== undefined ? <div><dt>总耗时</dt><dd>{elapsedLabel || `${((elapsed ?? 0) / 1000).toFixed(2)} 秒`}</dd></div> : null}
     {layout.geometryChecks ? <>
       <div><dt>节点间距</dt><dd>{layout.geometryChecks.pairwiseClear ? "通过" : "失败"}</dd></div>
-      <div><dt>连线避开 Node</dt><dd>{layout.geometryChecks.routesClearOfNodes === false ? "失败" : "通过"}</dd></div>
+      <div><dt>连线避开节点</dt><dd>{layout.geometryChecks.routesClearOfNodes === false ? "失败" : "通过"}</dd></div>
       <div><dt>连线间距</dt><dd>{layout.geometryChecks.laneClean ? "通过" : "失败"}</dd></div>
       <div><dt>平行路线重叠</dt><dd>{layout.geometryChecks.noParallelRouteOverlap === undefined ? "—" : layout.geometryChecks.noParallelRouteOverlap ? "无" : "失败"}</dd></div>
       <div><dt>每对路线交点</dt><dd>{layout.geometryChecks.atMostOneIntersectionPerPair === undefined ? "—" : layout.geometryChecks.atMostOneIntersectionPerPair ? "至多一个" : "超过一个"}</dd></div>
       <div><dt>端口文字 / 正交</dt><dd>{layout.geometryChecks.portLabelsClean ? "通过" : "失败"} / {layout.geometryChecks.orthogonal ? "通过" : "失败"}</dd></div>
-      <div><dt>Group 边界</dt><dd>{layout.geometryChecks.groupBoundaryClean === false ? "失败" : "通过"}</dd></div>
-      <div><dt>外部 Node 留在 Group 外</dt><dd>{layout.geometryChecks.nodesOutsideGroups === false ? "失败" : "通过"}</dd></div>
+      <div><dt>分组边界</dt><dd>{layout.geometryChecks.groupBoundaryClean === false ? "失败" : "通过"}</dd></div>
+      <div><dt>外部节点留在分组外</dt><dd>{layout.geometryChecks.nodesOutsideGroups === false ? "失败" : "通过"}</dd></div>
       {layout.geometryChecks.laneClean ? null : <div><dt>线距违规 ID</dt><dd>{layout.geometryFailureIds?.lane.join("、") || "—"}</dd></div>}
-      {layout.geometryChecks.routesClearOfNodes === false ? <div><dt>穿过 Node 的路线 ID</dt><dd>{layout.geometryFailureIds?.node?.join("、") || "—"}</dd></div> : null}
+      {layout.geometryChecks.routesClearOfNodes === false ? <div><dt>穿过节点的路线编号</dt><dd>{layout.geometryFailureIds?.node?.join("、") || "—"}</dd></div> : null}
       {layout.geometryChecks.orthogonal ? null : <div><dt>非正交路线 ID</dt><dd>{layout.geometryFailureIds?.orthogonal.join("、") || "—"}</dd></div>}
     </> : null}
     {workMeta ? <>
@@ -87,7 +90,7 @@ export function AlgorithmBComparison({ initialExampleId }: { initialExampleId?: 
   const run = useCallback(async () => {
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
     const exampleId = example.id;
-    setRunningExampleId(exampleId); setErrorState(null); setProgressState({ exampleId, message: "Node.js 后端正在执行候选评分与精确正交路由验收…" });
+    setRunningExampleId(exampleId); setErrorState(null); setProgressState({ exampleId, message: "布局后端正在执行候选评分与正交连线路径验收…" });
     try {
       const request = { contractVersion: 1, graph: example.graph, options: ALGORITHM_B_EXAMPLE_SEARCH };
       const progressHandler = (message: string) => setProgressState({ exampleId, message });
@@ -141,7 +144,7 @@ export function AlgorithmBComparison({ initialExampleId }: { initialExampleId?: 
     {error ? <p className={styles.algorithmBError} role="alert">{error}</p> : null}
     {visibleRun && layout ? <section className={styles.algorithmBCandidate}>
       <div className={styles.algorithmBGraph}>
-        <FreePortGraphCanvas key={selected} graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} Algorithm B layout`} />
+        <FreePortGraphCanvas key={selected} graph={example.graph} layoutSnapshot={backendSnapshot} ariaLabel={`${example.label} 布局图`} />
       </div>
       <div className={styles.layoutSummary}>
         <span>{example.graph.nodes.length} 个节点</span><span>{example.graph.edges.length} 条关系</span>
