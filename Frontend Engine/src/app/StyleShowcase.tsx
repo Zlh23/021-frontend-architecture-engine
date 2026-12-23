@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ActionButton, DetailPanel, Disclosure, SelectableCard, SelectMenu, Tabs, WorkspaceLayoutProvider, WorkspaceLayoutTree, type SelectMenuOption, type WorkspaceSplitDefinition } from "@021/frontend-engine-ui";
+import { ActionButton, DetailPanel, Disclosure, SelectableCard, SelectMenu, Tabs, type SelectMenuOption } from "@021/frontend-engine-ui/controls";
+import { WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@021/frontend-engine-ui/layout";
 import { WorkspaceLayoutExample } from "./WorkspaceLayoutExample";
 import { GraphExamples } from "./GraphExamples";
 import { ScrollContentExample } from "./ScrollContentExample";

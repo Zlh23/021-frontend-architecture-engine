@@ -24,13 +24,13 @@
         "id": "workspace-layout-public-module",
         "title": "按布局、控件、算法划分 021 Domain",
         "details": "将前端架构边界明确拆为 Layout、Controls、Algorithms 三个 Domain；同一 npm 包作为分发入口，公开模块和内部源码分别落在对应职责下。019 通过布局模块消费，项目功能保持不变。",
-        "status": "current"
+        "status": "completed"
       }
     ]
   },
   "launchPlans": {
     "current": {
-      "tag": "alpha-1.6",
+      "tag": "alpha-1.7",
       "summary": "持续改进节点图布局",
       "overview": "alpha-1.4 已发布，完成全图拓扑优先布局搜索、真实 019 Backend 失败图复现与可行解验证。下一版本继续处理未完成的前端架构任务。",
       "milestoneIds": [
@@ -100,6 +100,46 @@
             }
           ],
           "acceptanceEvidence": []
+        },
+        {
+          "id": "separate-layout-tree-from-graph-canvas-api",
+          "title": "拆分布局树与图画布公开入口",
+          "details": "修正 frontend-engine-ui 的 ./layout 入口，把 WorkspaceLayoutProvider/WorkspaceLayoutTree 与 GraphCanvas/FreePortGraphCanvas 图画布 API 分开导出；为各自的图画布 API 提供明确独立入口，并同步包文档和测试。",
+          "milestoneIds": [
+            "workspace-layout-public-module"
+          ],
+          "acceptanceCriteria": [
+            "@021/frontend-engine-ui/layout 只公开 WorkspaceLayoutProvider、WorkspaceLayoutTree 及其布局定义/持久化类型，不导出 GraphCanvas 或 FreePortGraphCanvas。",
+            "GraphCanvas 与 FreePortGraphCanvas 分别拥有独立且明确的 package subpath 入口，组件与类型都从对应入口导出。",
+            "根入口和 API 展台仍按既定设计公开并展示各 API；布局 API 页面不再把关系图画布混入布局树。",
+            "USAGE 逐一写明布局树、GraphCanvas 和 FreePortGraphCanvas 的导入路径与边界。",
+            "新增公开入口回归断言，所有未完成项目测试和 TypeScript 检查通过。"
+          ],
+          "status": "completed",
+          "relatedDocuments": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "testTargets": [
+            {
+              "kind": "domain",
+              "id": "layout"
+            },
+            {
+              "kind": "domain",
+              "id": "controls"
+            }
+          ],
+          "acceptanceEvidence": [
+            "任务测试全部通过。Run ID b449fabf-0642-43a3-b7fa-c5597b7fe4b9",
+            "里程碑本机验收通过。Run ID 9c5006d8-9ae8-4a0e-a7f1-8b8618094237"
+          ]
         }
       ]
     }

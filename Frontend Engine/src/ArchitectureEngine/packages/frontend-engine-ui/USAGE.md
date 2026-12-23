@@ -4,6 +4,10 @@
 
 The public API catalog at `/style-showcase` has one entry per public component or stylesheet export: `WorkspaceLayout`, `Tabs`, `SelectMenu`, `ScrollFadeViewport`, `SelectableCard`, `DetailPanel`, `Disclosure`, `ActionButton`, `GraphCanvas`, `FreePortGraphCanvas`, `Graph Layout Client`, and `Theme CSS`. Each entry has its own readable example space. Workspace layout is one Provider/Tree API. Graph algorithms, route diagnostics, ModuCut, and fan-out examples stay inside the graph API spaces because they describe those APIs' behavior.
 
+## Package entry points
+
+Import the workspace layout tree from `@021/frontend-engine-ui/layout`. This entry exports only `WorkspaceLayoutProvider`, `WorkspaceLayoutTree`, and their layout state/definition types. It does not load or re-export either graph canvas. Import `GraphCanvas` from `@021/frontend-engine-ui/graph-canvas`, and `FreePortGraphCanvas` from `@021/frontend-engine-ui/free-port-graph-canvas`. Graph data types and layout algorithms come from `@021/frontend-engine-ui/algorithms`; controls come from `@021/frontend-engine-ui/controls`. The package root is an aggregate entry point when a host intentionally wants several APIs together.
+
 ## Transparent scrollbars
 
 Import `@021/frontend-engine-ui/transparent-scrollbars.css` once from the host application's root stylesheet entry to apply the shared scrollbar appearance to native scroll containers. Scroll tracks and corners stay transparent; the thumb remains visible and gains contrast on hover and active drag. The browser continues to provide scrolling, pointer dragging, touchpad/touch, and keyboard behavior. The stylesheet is opt-in and does not change overflow or layout.
@@ -33,6 +37,8 @@ For per-Domain or per-Environment colors, define `--domain-accent` on the matchi
 - `SelectMenu` accepts options with a label, optional description, and optional disabled state. Use `value` plus `onValueChange` for a controlled value, or `defaultValue` for internal state. The portal menu follows viewport scroll and resize, fits the available viewport, opens above when that side has more useful space, closes on outside pointer or Escape, and restores focus to its trigger after selection or Escape. `menuWidth` accepts `"trigger"`, `"content"` (default; at least trigger width, capped at 420px when the trigger fits), or a pixel number. `menuAlign="start"|"end"` aligns the matching trigger edge and switches edges when viewport space requires it. `menuMaxHeight`, `viewportPadding`, and `menuGap` tune placement constraints; defaults are 320px, 12px, and 5px.
 
 ## Build one usable workspace
+
+Import `WorkspaceLayoutProvider` and `WorkspaceLayoutTree` from `@021/frontend-engine-ui/layout`; import controls used inside the regions from `@021/frontend-engine-ui/controls`.
 
 Use `WorkspaceLayoutProvider` and `WorkspaceLayoutTree` as the workbench structure. Define the navigation, editor, and activity regions in one nested split tree; the tree creates its accessible dividers between those regions. Put `Tabs`, `SelectMenu`, and `ScrollFadeViewport` inside the regions they serve. This makes separators part of the working layout and gives each control a place in the same workflow, instead of displaying isolated control cards. Persist the provider's `{ splits }` value in host storage and give every split a stable `id`.
 
@@ -75,7 +81,7 @@ The theme defines the `--ui-*` host palette and component tokens. Keep it at the
 `GraphCanvas` accepts the exported `--fe-graph-*` variables and also supports per-instance `className`, `svgClassName`, and `style`. `FreePortGraphCanvas` accepts per-instance `className` and `style` for frame and control colors; graph node and edge colors remain supplied by graph data. The theme supplies UI tokens, not host data or a complete application shell.
 
 ```tsx
-import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui";
+import { ScrollFadeViewport, SelectMenu } from "@021/frontend-engine-ui/controls";
 
 <ScrollFadeViewport
   className="activity"
@@ -102,12 +108,13 @@ The sample page gives every component a separate API entry and a readable demons
 
 ## Relationship graph engine
 
-`@021/frontend-engine-ui` exports `GraphCanvas`, `createGraphLayoutClient`, `GraphLayoutRequest`, `GraphLayoutResult`, and geometry helpers from its package root. The graph API accepts ELK-compatible serializable candidates. The host adapts business records into nodes and edges, supplies measured sizes and available viewport dimensions, and owns every label, node renderer, color, and style.
+`@021/frontend-engine-ui/graph-canvas` exports `GraphCanvas` and its rendering types. `@021/frontend-engine-ui/algorithms` exports `createGraphLayoutClient`, `GraphLayoutRequest`, `GraphLayoutResult`, and geometry helpers. The graph API accepts ELK-compatible serializable candidates. The host adapts business records into nodes and edges, supplies measured sizes and available viewport dimensions, and owns every label, node renderer, color, and style.
 
 ```tsx
 "use client";
 
-import { GraphCanvas, type GraphLayoutRequest } from "@021/frontend-engine-ui";
+import { GraphCanvas } from "@021/frontend-engine-ui/graph-canvas";
+import type { GraphLayoutRequest } from "@021/frontend-engine-ui/algorithms";
 
 const request: GraphLayoutRequest = {
   mode: "project",
@@ -192,12 +199,13 @@ The bounded module-level LRU keeps at most 8 entries and 5 MiB. `graphLayoutCach
 
 ### Free-position graphs and fixed Ports
 
-`FreePortGraphCanvas` renders the free-position `FreePortGraph` model. Without a host-provided snapshot, it runs the GPU-native Algorithm B in a dedicated module Worker. The Worker requires WebGL2, `OffscreenCanvas`, and a hardware GPU; if these are unavailable, layout fails visibly and does not switch to another algorithm. Hosts that precompute and persist layouts can pass a matching `layoutSnapshot` and keep `layoutSnapshotLoading` true while waiting; this prevents browser computation. Import the component and graph types from the package root; do not start a layout during render or from a browser event handler.
+`@021/frontend-engine-ui/free-port-graph-canvas` exports `FreePortGraphCanvas`. Import `FreePortGraph` and other graph data types from `@021/frontend-engine-ui/algorithms`. Without a host-provided snapshot, the canvas runs the GPU-native Algorithm B in a dedicated module Worker. The Worker requires WebGL2, `OffscreenCanvas`, and a hardware GPU; if these are unavailable, layout fails visibly and does not switch to another algorithm. Hosts that precompute and persist layouts can pass a matching `layoutSnapshot` and keep `layoutSnapshotLoading` true while waiting; this prevents browser computation. Do not start a layout during render or from a browser event handler.
 
 ```tsx
 "use client";
 
-import { FreePortGraphCanvas, type FreePortGraph } from "@021/frontend-engine-ui";
+import { FreePortGraphCanvas } from "@021/frontend-engine-ui/free-port-graph-canvas";
+import type { FreePortGraph } from "@021/frontend-engine-ui/algorithms";
 
 const graph: FreePortGraph = {
   nodes: [
@@ -215,11 +223,11 @@ const graph: FreePortGraph = {
 />
 ```
 
-The public props are `graph`, optional `layoutSnapshot`, `layoutSnapshotLoading`, `layoutSnapshotStatusMessage`, `layoutSnapshotFailed`, `ariaLabel`, `onSelect`, and `onLayout`. `onSelect` receives `{ kind: "node" | "port", id }`: node selections use `FreePortNode.id`, and Port selections use the stable ID declared in its owning group's `portIds`. The graph carries node/Port labels and optional node colors; color is the only visual value hosts can customize. Canvas dimensions, spacing, SVG presentation, and controls are fixed by the component. The component measures its viewport only for Fit and zoom. It provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial/optimized result and its stable `FreePortLayoutSnapshot` after local Worker completion. A host may pass a precomputed snapshot; `layoutSnapshotLoading` suppresses local computation, and the optional message/failure props describe the host's pending state.
+The public props are `graph`, optional `className` and `style` hooks, `layoutSnapshot`, `layoutSnapshotLoading`, `layoutSnapshotStatusMessage`, `layoutSnapshotFailed`, `ariaLabel`, `onSelect`, and `onLayout`. `onSelect` receives `{ kind: "node" | "port", id }`: node selections use `FreePortNode.id`, and Port selections use the stable ID declared in its owning group's `portIds`. The graph carries node/Port labels and optional node colors; node and edge identity colors stay data-driven while frame, controls, status, and focus colors use semantic CSS variables. Canvas dimensions and spacing are fixed by the component. The component measures its viewport only for Fit and zoom. It provides pointer panning, wheel zoom, keyboard navigation, Fit, and +/- controls. `onLayout` receives the initial/optimized result and its stable `FreePortLayoutSnapshot` after local Worker completion. A host may pass a precomputed snapshot; `layoutSnapshotLoading` suppresses local computation, and the optional message/failure props describe the host's pending state.
 
 FreePort layout uses Algorithm B as its only layout search. B evaluates node-position populations on WebGL2, then performs exact port assignment, orthogonal routing, geometry acceptance, and compaction in the same Worker. Hard geometry failure is reported to the host; there is no algorithm fallback. The public graph contract permits zero or one Group: ungrouped graphs stay ungrouped, and an explicitly declared Group keeps its members and boundary constraints. Hosts may persist a `FreePortLayoutSnapshot` returned by `onLayout` and pass it back through `layoutSnapshot`. Its stable key covers the normalized graph, Algorithm B version, GPU search settings, and fixed spacing; viewport size does not affect the key. Matching snapshots bypass Worker computation. 021 does not choose the host's filesystem persistence strategy; a host can generate and save snapshots when graph documents are discovered or changed, then expose them as read-only data to the canvas.
 
-Put node labels and colors on each node, Port labels in the owning group's `portLabels`, and relationship labels on edges. `FreePortGraphCanvasProps` intentionally has no size, spacing, renderer, class/style, or theme overrides. The canvas renders fixed Node/Port/Group/Edge shapes, exact Port anchors, route gradients, and border gaps where routes cross Groups or Nodes. A `FreePortEdge` uses either one `targetPortId` for an ordinary relation or `targetPortIds` with at least two distinct IDs for a single-source fanout. Set `bidirectional: true` on either a Port Edge or Node Edge to render an arrow at both ends while keeping one logical edge, one route, one edge ID, and one source-to-target gradient. Without the flag, the existing one-way rendering is unchanged. A fanout remains one logical edge: the layout creates one shared trunk, one private visible junction, and a branch to each real target Port. The junction is route geometry only; it is not a Node, Domain, Interface, selectable item, or separately labeled relation. The same source Port cannot feed multiple logical edges, target Ports cannot be shared by different edges, and many-to-one/many-to-many relations are rejected. Crossing and route scoring compares one fanout as one relationship, while checking its complete sections against other relationships. Node and Port selections share the `onSelect` callback and discriminated `kind` value; callback IDs are the corresponding stable graph IDs.
+Put node labels and colors on each node, Port labels in the owning group's `portLabels`, and relationship labels on edges. `FreePortGraphCanvasProps` has no size, spacing, or renderer overrides; hosts may use the documented / hooks for frame and control colors. The canvas renders fixed Node/Port/Group/Edge shapes, exact Port anchors, route gradients, and border gaps where routes cross Groups or Nodes. A `FreePortEdge` uses either one `targetPortId` for an ordinary relation or `targetPortIds` with at least two distinct IDs for a single-source fanout. Set `bidirectional: true` on either a Port Edge or Node Edge to render an arrow at both ends while keeping one logical edge, one route, one edge ID, and one source-to-target gradient. Without the flag, the existing one-way rendering is unchanged. A fanout remains one logical edge: the layout creates one shared trunk, one private visible junction, and a branch to each real target Port. The junction is route geometry only; it is not a Node, Domain, Interface, selectable item, or separately labeled relation. The same source Port cannot feed multiple logical edges, target Ports cannot be shared by different edges, and many-to-one/many-to-many relations are rejected. Crossing and route scoring compares one fanout as one relationship, while checking its complete sections against other relationships. Node and Port selections share the `onSelect` callback and discriminated `kind` value; callback IDs are the corresponding stable graph IDs.
 
 The Next.js playground demonstrates project and Environment graphs with labels and colors carried in graph data. It uses only the public graph, accessibility, and business callback props.
 

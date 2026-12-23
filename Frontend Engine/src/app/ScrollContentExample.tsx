@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ScrollFadeViewport } from "@021/frontend-engine-ui";
+import { ScrollFadeViewport } from "@021/frontend-engine-ui/controls";
 import styles from "./page.module.css";
 
 const entries = ["更新深层嵌套内容", "观察底部渐隐随内容移动", "调整边缘尺寸和背景色"];

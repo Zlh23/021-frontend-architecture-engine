@@ -1,4 +1,5 @@
-import { FreePortGraphCanvas, freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult } from "@021/frontend-engine-ui";
+import { FreePortGraphCanvas } from "@021/frontend-engine-ui/free-port-graph-canvas";
+import { freePortLayoutSnapshotKey, type FreePortGraph, type FreePortLayout, type FreePortLayoutResult } from "@021/frontend-engine-ui/algorithms";
 import styles from "./fanoutRendering.module.css";
 
 const graph: FreePortGraph = {

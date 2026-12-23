@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { FreePortGraphCanvas, GraphCanvas, measureFreePortNodeSize, type FreePortGraph, type GraphInputNode, type GraphLayoutRequest, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui";
+import { FreePortGraphCanvas } from "@021/frontend-engine-ui/free-port-graph-canvas";
+import { GraphCanvas, type GraphNodeBounds, type GraphNodeRenderPhase } from "@021/frontend-engine-ui/graph-canvas";
+import { measureFreePortNodeSize, type FreePortGraph, type GraphInputNode, type GraphLayoutRequest } from "@021/frontend-engine-ui/algorithms";
 import type { ElkNode } from "elkjs";
 import { projectWorkbenchDemo } from "./projectWorkbenchDemo";
 import styles from "./page.module.css";

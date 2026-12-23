@@ -1,6 +1,6 @@
 "use client";
 
-import { SelectMenu, type SelectMenuOption } from "@021/frontend-engine-ui";
+import { SelectMenu, type SelectMenuOption } from "@021/frontend-engine-ui/controls";
 import styles from "./page.module.css";
 
 export function SelectMenuExample({ options }: { options: SelectMenuOption[] }) {

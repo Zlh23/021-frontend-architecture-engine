@@ -3,7 +3,7 @@ import capturedBackend from "../../Test/fixtures/superwork-backend-019.json";
 import fixture from "../../Test/fixtures/project-graph-019.json";
 import moducutFixture from "../../Test/fixtures/moducut-backend-route-failure.json";
 import cursorBridgeGroupBoundary from "../../Test/fixtures/cursor-bridge-group-boundary.json";
-import { measureFreePortNodeSize, type FreePortGraph } from "@021/frontend-engine-ui";
+import { measureFreePortNodeSize, type FreePortGraph } from "@021/frontend-engine-ui/algorithms";
 import { buildAlgorithmBExamples, algorithmBExampleSearch } from "./algorithmBExamples.shared.mjs";
 
 type AlgorithmBExample = { id: string; label: string; graph: FreePortGraph };

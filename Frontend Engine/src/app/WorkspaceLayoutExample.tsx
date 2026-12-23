@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@021/frontend-engine-ui";
+import { WorkspaceLayoutProvider, WorkspaceLayoutTree, type WorkspaceSplitDefinition } from "@021/frontend-engine-ui/layout";
 import styles from "./workspaceLayoutExample.module.css";
 
 const storageKey = "021-workspace-layout-example-v3";
